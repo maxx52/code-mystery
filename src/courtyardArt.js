@@ -1,7 +1,7 @@
 import {MeshBuilder,StandardMaterial,DynamicTexture,Color3,Vector3,TransformNode} from '@babylonjs/core';
 export function decorateCourtyard(scene,shadows,sites){
- const mat=(name,color)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=Color3.FromHexString(color);return m};
- const gold=mat('ornamental brass','#d4a348'),purple=mat('royal violet','#58318d'),cream=mat('limestone','#d8c0ab');
+ const mat=(name,color)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=Color3.FromHexString(color);m.specularColor=new Color3(.12,.12,.12);return m};
+ const gold=mat('ornamental brass','#997039'),purple=mat('royal violet','#58318d'),cream=mat('limestone','#d8c0ab');
  const add=(kind,name,options,material,x,y,z)=>{const m=MeshBuilder[kind](name,options,scene);m.position.set(x,y,z);m.material=material;m.receiveShadows=true;return m};
  const box=(n,w,h,d,m,x,y,z)=>add('CreateBox',n,{width:w,height:h,depth:d},m,x,y,z);
  const disk=(n,d,h,m,x,y,z)=>add('CreateCylinder',n,{diameter:d,height:h,tessellation:64},m,x,y,z);
@@ -14,7 +14,7 @@ export function decorateCourtyard(scene,shadows,sites){
  for(const x of [-4.5,4.5]){const b=add('CreatePlane','academy banner',{width:1.35,height:2.7},banner,x,3.8,18.48);box('banner rail',1.65,.09,.13,gold,x,5.2,18.38)}
  for(const x of [-10,10]){add('CreatePlane','tower banner',{width:1.1,height:2.25},banner,x,4.8,10.96);box('banner rail',1.4,.09,.14,gold,x,5.98,10.86)}
  // Gold-edged bases retain the existing interaction centres.
- for(const s of sites){disk('foundation',3.65,.13,cream,s.x,.065,s.z);disk('brass rim',3.25,.075,gold,s.x,.22,s.z);disk('violet plinth',2.92,.17,purple,s.x,.30,s.z);disk('top brass edge',2.98,.055,gold,s.x,.39,s.z)}
+ for(const s of sites){disk('foundation',3.65,.13,cream,s.x,.065,s.z);disk('brass rim',3.25,.075,gold,s.x,.22,s.z);disk('violet plinth',2.92,.17,purple,s.x,.30,s.z);disk('top brass edge',2.98,.055,gold,s.x,.39,s.z);disk('violet inset',2.72,.035,purple,s.x,.435,s.z)}
  const p=sites.find(s=>s.id==='portal');
  for(const x of [-1,1]){box('portal support',.25,1.3,.5,cream,p.x+x*1.35,.8,p.z);disk('portal foot',.65,.16,gold,p.x+x*1.35,.22,p.z)}
  const frame=add('CreateTorus','brass portal frame',{diameter:3.56,thickness:.15,tessellation:64},gold,p.x,2,p.z);frame.rotation.x=Math.PI/2;
