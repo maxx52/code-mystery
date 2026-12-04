@@ -56,6 +56,15 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  for(const side of [-1,1]){ball('eye',.13,eye,side*.23,.43,.72,dragon);const horn=cyl('horn',.25,0,.15,belly,side*.2,.75,.35,dragon);horn.rotation.z=-side*.25;}
  const wings=[-1,1].map(side=>{const pivot=new TransformNode('wing pivot',scene);pivot.parent=dragon;pivot.position.set(side*.28,.12,-.1);const w=ball('wing',.8,wingMat,side*.38,0,0,pivot);w.scaling.set(1.3,.12,.65);return pivot});
  for(let i=0;i<5;i++)ball('tail',.32-i*.045,scales,0,-.08+i*.045,-.48-i*.18,dragon);
+ const prototypeDragon=dragon.getChildMeshes();
+ let pixelModel=null;
+ const pixelAnchor=new TransformNode('Pixel model anchor',scene);pixelAnchor.parent=dragon;pixelAnchor.position.y=-.45;
+ loadModel(scene,'dragon',pixelAnchor,1.15,shadows).then(model=>{
+ if(!model||scene.isDisposed)return;
+ const flight=model.animations.find(a=>/fly|flight|flying|hover|flap/i.test(a.name)&&a.to>a.from);
+ if(!flight){model.root.setEnabled(false);console.warn('Pixel: no flight animation');return}
+ flight.start(true);pixelModel=model;prototypeDragon.forEach(m=>m.setEnabled(false));
+ }).catch(console.warn);
  const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17}];
  for(const s of sites){cyl('pedestal',.35,2.8,3.2,stone,s.x,.18,s.z);const ring=mesh('CreateTorus','rune',{diameter:2.7,thickness:.12,tessellation:48},magic,s.x,.4,s.z);s.ring=ring;
  if(s.id==='portal'){s.art=mesh('CreateTorus','portal',{diameter:3.1,thickness:.32,tessellation:48},magic,s.x,2,s.z);s.art.rotation.x=Math.PI/2}
