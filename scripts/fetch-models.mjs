@@ -1,5 +1,5 @@
 import {mkdir,writeFile} from 'node:fs/promises'
-const files={hero:'mini-characters/character-female-a',tree:'nature-kit/tree-detailed',tower:'castle-kit/tower-square'}
+const files={hero:'mini-characters/character-female-a',tree:'nature-kit/tree-detailed',tower:'castle-kit/tower-square',rock:'castle-kit/rocks-large',wall:'castle-kit/wall-half',flower:'nature-kit/flower-purplea',oak:'nature-kit/tree-oak'}
 await mkdir('public/models',{recursive:true})
 for(const [key,file] of Object.entries(files)){
  const response=await fetch('https://raw.githubusercontent.com/Hidencod/tge-assets/main/packs/'+file+'.glb')
