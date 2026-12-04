@@ -4,10 +4,10 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone}){
  scene.clearColor=new Color4(.55,.69,.94,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.012;scene.fogColor=new Color3(.55,.69,.94);
  const camera=new ArcRotateCamera('camera',-Math.PI/2,1.05,12,new Vector3(0,1,0),scene);
  camera.lowerRadiusLimit=5;camera.upperRadiusLimit=19;camera.lowerBetaLimit=.35;camera.upperBetaLimit=1.48;camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');camera.panningSensibility=0;
- const ambient=new HemisphericLight('sky',new Vector3(0,1,0),scene);ambient.intensity=.85;
- const sun=new DirectionalLight('sun',new Vector3(-.6,-1,.4),scene);sun.position=new Vector3(20,35,-20);sun.intensity=1.7;
+ const ambient=new HemisphericLight('sky',new Vector3(0,1,0),scene);ambient.intensity=.65;
+ const sun=new DirectionalLight('sun',new Vector3(-.6,-1,.4),scene);sun.position=new Vector3(20,35,-20);sun.intensity=.85;
  const shadows=new ShadowGenerator(1024,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=12;
- const glow=new GlowLayer('magic',scene,{blurKernelSize:32});glow.intensity=.65;
+ const glow=new GlowLayer('magic',scene,{blurKernelSize:32});glow.intensity=.28;
  function mat(n,hex,em=0){const m=new StandardMaterial(n,scene);m.diffuseColor=Color3.FromHexString(hex);m.specularColor=new Color3(.12,.12,.12);if(em)m.emissiveColor=m.diffuseColor.scale(em);return m}
  const grass=mat('grass','#63b89b'),stone=mat('stone','#e6c6a9'),roof=mat('roof','#7051b8'),gold=mat('gold','#ffc56b'),wood=mat('wood','#805b70'),leaf=mat('leaf','#429d86'),pink=mat('pink','#dc83cb'),magic=mat('magic','#a26cff',.9),cyan=mat('cyan','#53dfff',.8),path=mat('path','#e6d4bb'),cloth=mat('cloth','#6546b7'),skin=mat('skin','#ffcfac'),hair=mat('hair','#503052');
  const obstacles=[];
@@ -27,6 +27,13 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone}){
  const avatar=new TransformNode('hero',scene);avatar.position.set(0,0,-6);
  const body=cyl('robe',1.05,.48,.86,cloth,0,.9,0,avatar);const head=ball('head',.65,skin,0,1.7,0,avatar);ball('hair',.69,hair,0,1.83,-.06,avatar);cyl('hat brim',.12,1.05,1.05,roof,0,2.03,0,avatar);cyl('hat',.75,0,.76,roof,0,2.44,0,avatar);
  const legs=[box('boot',.25,.48,.34,wood,-.22,.28,0,avatar),box('boot',.25,.48,.34,wood,.22,.28,0,avatar)];const arms=[ball('arm',.28,cloth,-.39,1.05,0,avatar),ball('arm',.28,cloth,.39,1.05,0,avatar)];shadows.addShadowCaster(body);shadows.addShadowCaster(head);
+ const dragon=new TransformNode('Pixel',scene);dragon.position.set(1.7,1.8,-7);
+ const scales=mat('dragon scales','#45bca7'),belly=mat('dragon belly','#f4c778'),wingMat=mat('dragon wings','#9264c9'),eye=mat('dragon eyes','#201b39');
+ const torso=ball('Pixel body',.8,scales,0,0,0,dragon);torso.scaling.z=1.4;
+ ball('Pixel head',.68,scales,0,.32,.49,dragon);ball('snout',.39,belly,0,.18,.77,dragon);
+ for(const side of [-1,1]){ball('eye',.13,eye,side*.23,.43,.72,dragon);const horn=cyl('horn',.25,0,.15,belly,side*.2,.75,.35,dragon);horn.rotation.z=-side*.25;}
+ const wings=[-1,1].map(side=>{const pivot=new TransformNode('wing pivot',scene);pivot.parent=dragon;pivot.position.set(side*.28,.12,-.1);const w=ball('wing',.8,wingMat,side*.38,0,0,pivot);w.scaling.set(1.3,.12,.65);return pivot});
+ for(let i=0;i<5;i++)ball('tail',.32-i*.045,scales,0,-.08+i*.045,-.48-i*.18,dragon);
  const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17}];
  for(const s of sites){cyl('pedestal',.35,2.8,3.2,stone,s.x,.18,s.z);const ring=mesh('CreateTorus','rune',{diameter:2.7,thickness:.12,tessellation:48},magic,s.x,.4,s.z);s.ring=ring;
  if(s.id==='portal'){s.art=mesh('CreateTorus','portal',{diameter:3.1,thickness:.32,tessellation:48},magic,s.x,2,s.z);s.art.rotation.x=Math.PI/2}
@@ -43,6 +50,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone}){
  function step(dx,dz){const x=avatar.position.x+dx,z=avatar.position.z+dz;if(Math.abs(x)>32||Math.abs(z)>32||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+.4))return;avatar.position.x=x;avatar.position.z=z}
  engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);phase+=dt;let moving=false;if(isPaused())clear();else{let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));if(x||z){const forward=camera.target.subtract(camera.position);forward.y=0;forward.normalize();const right=new Vector3(forward.z,0,-forward.x);const dir=forward.scale(z).add(right.scale(x)).normalize();const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?8:4.5;step(dir.x*dt*speed,0);step(0,dir.z*dt*speed);avatar.rotation.y=Math.atan2(dir.x,dir.z);moving=true}if(keys.has('Space')&&jump===0){velocity=5;jump=.001}}
  if(jump>0){jump=Math.max(0,jump+velocity*dt);velocity-=13*dt}avatar.position.y=jump;legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(phase*12+i*Math.PI)*.65:0);arms.forEach((l,i)=>l.position.z=moving?Math.sin(phase*12+i*Math.PI)*.13:0);
+ const offset=new Vector3(1.65,0,-1.25);const target=avatar.position.add(offset);target.y=1.7+Math.sin(phase*3)*.22;dragon.position.copyFrom(Vector3.Lerp(dragon.position,target,Math.min(1,dt*3)));dragon.rotation.y=avatar.rotation.y;wings.forEach((w,i)=>w.rotation.z=Math.sin(phase*13)*.65*(i?1:-1));
  camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,1.2,0)),Math.min(1,dt*9)));
  const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){s.ring.material=isDone(s.id)?cyan:magic;s.art.rotation.y+=dt*.5;s.art.position.y+=(Math.sin(phase*2)-Math.sin((phase-dt)*2))*.12}scene.render()});
  return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
