@@ -1,15 +1,21 @@
-import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer } from '@babylonjs/core';
+import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight } from '@babylonjs/core';
 export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect}){
  const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
- scene.clearColor=new Color4(.55,.69,.94,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.012;scene.fogColor=new Color3(.55,.69,.94);
+ scene.clearColor=new Color4(.37,.40,.65,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.018;scene.fogColor=new Color3(.37,.40,.65);
  const camera=new ArcRotateCamera('camera',-Math.PI/2,1.05,12,new Vector3(0,1,0),scene);
  camera.lowerRadiusLimit=5;camera.upperRadiusLimit=19;camera.lowerBetaLimit=.35;camera.upperBetaLimit=1.48;camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');camera.panningSensibility=0;
- const ambient=new HemisphericLight('sky',new Vector3(0,1,0),scene);ambient.intensity=.65;
- const sun=new DirectionalLight('sun',new Vector3(-.6,-1,.4),scene);sun.position=new Vector3(20,35,-20);sun.intensity=.85;
+ const ambient=new HemisphericLight('sky',new Vector3(0,1,0),scene);ambient.intensity=.55;ambient.groundColor=new Color3(.22,.18,.35);
+ const sun=new DirectionalLight('sun',new Vector3(-.6,-1,.4),scene);sun.position=new Vector3(20,35,-20);sun.intensity=.95;sun.diffuse=new Color3(1,.83,.68);
  const shadows=new ShadowGenerator(1024,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=12;
  const glow=new GlowLayer('magic',scene,{blurKernelSize:32});glow.intensity=.28;
  function mat(n,hex,em=0){const m=new StandardMaterial(n,scene);m.diffuseColor=Color3.FromHexString(hex);m.specularColor=new Color3(.12,.12,.12);if(em)m.emissiveColor=m.diffuseColor.scale(em);return m}
- const grass=mat('grass','#63b89b'),stone=mat('stone','#e6c6a9'),roof=mat('roof','#7051b8'),gold=mat('gold','#ffc56b'),wood=mat('wood','#805b70'),leaf=mat('leaf','#429d86'),pink=mat('pink','#dc83cb'),magic=mat('magic','#a26cff',.9),cyan=mat('cyan','#53dfff',.8),path=mat('path','#e6d4bb'),cloth=mat('cloth','#6546b7'),skin=mat('skin','#ffcfac'),hair=mat('hair','#503052');
+ const grass=mat('grass','#467b59'),stone=mat('stone','#e6c6a9'),roof=mat('roof','#7051b8'),gold=mat('gold','#ffc56b'),wood=mat('wood','#805b70'),leaf=mat('leaf','#429d86'),pink=mat('pink','#dc83cb'),magic=mat('magic','#a26cff',.9),cyan=mat('cyan','#53dfff',.8),path=mat('path','#e6d4bb'),cloth=mat('cloth','#6546b7'),skin=mat('skin','#ffcfac'),hair=mat('hair','#503052');
+ // Local, deterministic painted textures; no external asset requests.
+ function texture(material,name,paint,repeat){const t=new DynamicTexture(name,{width:512,height:512},scene,true);paint(t.getContext());t.update();t.uScale=repeat;t.vScale=repeat;material.diffuseTexture=t;material.diffuseColor=Color3.White()}
+ let ts=19;const tr=()=>{ts=(Math.imul(ts,1664525)+1013904223)>>>0;return ts/4294967296};
+ texture(grass,'meadow',c=>{c.fillStyle='#456b48';c.fillRect(0,0,512,512);for(let i=0;i<11000;i++){c.fillStyle=['#527b4e','#365b40','#65834d','#82935b'][i%4];c.fillRect(tr()*512,tr()*512,1+tr()*4,2+tr()*7)}},12);
+ texture(path,'cobblestones',c=>{c.fillStyle='#51465a';c.fillRect(0,0,512,512);for(let y=0;y<8;y++)for(let x=-1;x<9;x++){const a=x*64+(y%2)*32,b=y*64;c.fillStyle=['#9c8b91','#b5a19b','#847c91','#c1aa99'][Math.floor(tr()*4)];c.beginPath();c.roundRect(a+2,b+2,60,60,9);c.fill();c.strokeStyle='#ffffff22';c.stroke()}},5);
+ texture(stone,'masonry',c=>{c.fillStyle='#625365';c.fillRect(0,0,512,512);for(let y=0;y<8;y++)for(let x=-1;x<5;x++){c.fillStyle=['#b6a5a4','#c9b5a7','#a597a8'][Math.floor(tr()*3)];c.fillRect(x*128+(y%2)*64+2,y*64+2,124,60)}},2);
  const obstacles=[];
  function mesh(kind,n,opts,m,x,y,z,parent=null){const a=MeshBuilder[kind](n,opts,scene);a.material=m;a.position.set(x,y,z);if(parent)a.parent=parent;a.receiveShadows=true;return a}
  const box=(n,w,h,d,m,x,y,z,p)=>mesh('CreateBox',n,{width:w,height:h,depth:d},m,x,y,z,p);
@@ -21,11 +27,23 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  for(let i=0;i<4;i++){const x=i%2?10:-10,z=i<2?13:-13;const tower=cyl('tower',7,3.8,4.2,stone,x,3.5,z);shadows.addShadowCaster(tower);cyl('spire',4,0,5,roof,x,9,z);ball('finial',.45,gold,x,11.1,z);block(x,z,2.4);for(let k=0;k<4;k++){const a=k*Math.PI/2;box('window',.7,1.5,.15,cyan,x+Math.sin(a)*1.95,4.6,z+Math.cos(a)*1.95).rotation.y=a}}
  box('academy',13,6,6,stone,0,3,22);block(0,22,7);const top=box('academy roof',14,1.2,7,roof,0,6.6,22);shadows.addShadowCaster(top);
  for(let i=-5;i<=5;i+=2)box('window',.9,1.7,.1,cyan,i,4,18.95);
+ const trim=mat('carved trim','#bda2a0'),dark=mat('dark oak','#44354e'),warm=mat('lantern glass','#ffbd65',.65),silver=mat('silver','#b8c5db');
+ // Academy facade: columns, pointed entrance, stained glass and roof detailing.
+ for(let x=-6;x<=6;x+=3){box('buttress',.65,5.8,.85,trim,x,2.9,18.55);box('capital',.95,.28,1.1,gold,x,5.8,18.45)}
+ box('door',2.4,3.2,.22,dark,0,1.6,18.45);const arch=mesh('CreateTorus','entrance arch',{diameter:2.6,thickness:.24,tessellation:32},trim,0,3.1,18.35);arch.rotation.x=Math.PI/2;
+ for(let i=0;i<4;i++)box('entrance step',3.6-i*.25,.16,1.4-i*.2,trim,0,.08+i*.15,17.8+i*.18);
+ for(let x=-6;x<=6;x+=1.2)box('roof crenellation',.65,.7,.7,trim,x,7.45,18.8);
+ for(const x of [-10,10])for(const z of [-13,13]){for(let k=0;k<12;k++){const a=k*Math.PI/6;box('tower corbel',.35,.45,.5,trim,x+Math.sin(a)*1.95,6.6,z+Math.cos(a)*1.95).rotation.y=a}cyl('tower belt',.22,4.35,4.35,trim,x,2.1,z);cyl('tower cornice',.28,4.45,4.45,trim,x,6.9,z)}
+ for(const z of [-24,-12,0,12])for(const x of [-3.1,3.1]){cyl('lamp post',2.3,.13,.23,dark,x,1.15,z);box('lantern',.36,.48,.36,warm,x,2.48,z);cyl('lantern roof',.25,0,.62,dark,x,2.85,z);if(z===-12||z===12){const l=new PointLight('lantern light',new Vector3(x,2.5,z),scene);l.diffuse=new Color3(1,.63,.3);l.intensity=.45;l.range=5}}
+ // Distant silhouettes frame the playable courtyard.
+ for(let i=0;i<14;i++){const a=i*Math.PI/7;const hill=ball('distant hill',16,leaf,Math.cos(a)*43,-3,Math.sin(a)*43);hill.scaling.set(1,1.5,1)}
  let seed=73;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
- for(let i=0;i<85;i++){const x=rand()*62-31,z=rand()*62-31;if(Math.abs(x)<4||Math.abs(z)<4||Math.hypot(x,z)<9||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2))continue;const h=2+rand()*2;const trunk=cyl('trunk',h,.38,.55,wood,x,h/2,z);const crown=ball('crown',2.5+rand()*1.7,i%3?leaf:pink,x,h+.8,z);crown.scaling.y=1.25;shadows.addShadowCaster(trunk);shadows.addShadowCaster(crown);block(x,z,.65)}
+ for(let i=0;i<85;i++){const x=rand()*62-31,z=rand()*62-31;if(Math.abs(x)<4||Math.abs(z)<4||Math.hypot(x,z)<9||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2))continue;const h=2+rand()*2;const trunk=cyl('trunk',h,.38,.55,wood,x,h/2,z);const crown=ball('crown',2.5+rand()*1.7,i%3?leaf:pink,x,h+.8,z);crown.scaling.y=1.25;for(let j=0;j<3;j++){const a=j*2.094;const b=ball('foliage cluster',1.8,i%3?leaf:pink,x+Math.cos(a)*.95,h+.45,z+Math.sin(a)*.95);b.scaling.y=1.2}shadows.addShadowCaster(trunk);shadows.addShadowCaster(crown);block(x,z,.65)}
  for(let i=0;i<100;i++){const x=rand()*60-30,z=rand()*60-30;if(Math.abs(x)<3||Math.abs(z)<3)continue;ball('flower',.18,i%2?pink:gold,x,.12,z)}
+ for(let i=0;i<45;i++){const x=rand()*58-29,z=rand()*58-29;if(Math.abs(x)<4||Math.abs(z)<4||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+1))continue;for(let j=0;j<3;j++){const a=j*2.1;const stem=cyl('flower stem',.35,.035,.045,leaf,x+Math.cos(a)*.25,.18,z+Math.sin(a)*.25);ball('blossom',.23,i%2?pink:gold,stem.position.x,.39,stem.position.z)}}
  const avatar=new TransformNode('hero',scene);avatar.position.set(0,0,-6);
  const body=cyl('robe',1.05,.48,.86,cloth,0,.9,0,avatar);const head=ball('head',.65,skin,0,1.7,0,avatar);ball('hair',.69,hair,0,1.83,-.06,avatar);cyl('hat brim',.12,1.05,1.05,roof,0,2.03,0,avatar);cyl('hat',.75,0,.76,roof,0,2.44,0,avatar);
+ const cape=box('embroidered cape',.72,.92,.09,roof,0,.92,-.32,avatar);cape.rotation.x=-.14;box('belt',.65,.12,.48,gold,0,.85,0,avatar);ball('brooch',.15,gold,0,1.25,.28,avatar);for(const x of [-.13,.13])ball('hero eye',.075,dark,x,1.73,.29,avatar);ball('hat jewel',.17,cyan,0,2.1,.42,avatar);
  const legs=[box('boot',.25,.48,.34,wood,-.22,.28,0,avatar),box('boot',.25,.48,.34,wood,.22,.28,0,avatar)];const arms=[ball('arm',.28,cloth,-.39,1.05,0,avatar),ball('arm',.28,cloth,.39,1.05,0,avatar)];shadows.addShadowCaster(body);shadows.addShadowCaster(head);
  const dragon=new TransformNode('Pixel',scene);dragon.position.set(1.7,1.8,-7);
  const scales=mat('dragon scales','#45bca7'),belly=mat('dragon belly','#f4c778'),wingMat=mat('dragon wings','#9264c9'),eye=mat('dragon eyes','#201b39');
