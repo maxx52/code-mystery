@@ -1,24 +1,30 @@
-import {SceneLoader,TransformNode,Vector3} from '@babylonjs/core'
+import {SceneLoader,TransformNode} from '@babylonjs/core'
 import '@babylonjs/loaders/glTF'
-const files={hero:'mini-characters/character-female-a',tree:'nature-kit/tree-detailed',tower:'castle-kit/tower-square'}
+const caches=new WeakMap()
+const keys=new Set(['hero','tree','tower','dragon'])
+function containerFor(scene,key){
+ let cache=caches.get(scene)
+ if(!cache){cache=new Map();caches.set(scene,cache);scene.onDisposeObservable.addOnce(()=>{for(const p of cache.values())p.then(c=>c.dispose()).catch(()=>{});cache.clear()})}
+ if(!cache.has(key))cache.set(key,SceneLoader.LoadAssetContainerAsync(import.meta.env.BASE_URL+'models/',key+'.glb',scene))
+ return cache.get(key)
+}
 export async function loadModel(scene,key,parent,height,shadows){
- const file=files[key];if(!file)return null
- let result
- try{result=await SceneLoader.ImportMeshAsync('',import.meta.env.BASE_URL+'models/',key+'.glb',scene)}
- catch(e){console.warn('Local GLB unavailable:',key);return null}
+ if(!keys.has(key))return null
+ let container
+ try{container=await containerFor(scene,key)}catch(e){console.warn('Local GLB unavailable:',key);return null}
  if(scene.isDisposed)return null
+ const instance=container.instantiateModelsToScene(undefined,false,{doNotInstantiate:key==='hero'||key==='dragon'})
  const root=new TransformNode(key+'-model',scene)
- for(const m of result.meshes)if(!m.parent)m.parent=root
- for(const n of result.transformNodes||[])if(!n.parent)n.parent=root
+ for(const n of instance.rootNodes)n.parent=root
  root.computeWorldMatrix(true)
  const bounds=root.getHierarchyBoundingVectors(true)
  const h=bounds.max.y-bounds.min.y
- if(!Number.isFinite(h)||h<=0){root.dispose();return null}
+ if(!Number.isFinite(h)||h<=0){instance.dispose();root.dispose();return null}
  const scale=height/h
  root.scaling.setAll(scale)
  root.position.set(-(bounds.min.x+bounds.max.x)*scale/2,-bounds.min.y*scale,-(bounds.min.z+bounds.max.z)*scale/2)
  root.parent=parent
- for(const m of result.meshes){m.receiveShadows=true;if(m.getTotalVertices()>0)shadows.addShadowCaster(m)}
- for(const a of result.animationGroups)a.stop()
- return {root,animations:result.animationGroups}
+ for(const m of root.getChildMeshes()){m.receiveShadows=true;if(m.getTotalVertices()>0)shadows.addShadowCaster(m)}
+ for(const a of instance.animationGroups)a.stop()
+ return {root,animations:instance.animationGroups}
 }
