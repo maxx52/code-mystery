@@ -86,9 +86,15 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  // Replace selected trees without changing their collision footprints.
  const trunks=scene.meshes.filter(m=>m.name==='trunk');
  const crowns=scene.meshes.filter(m=>m.name==='crown'||m.name==='foliage cluster');
- for(const trunk of trunks.slice(0,12)){
+ for(const trunk of trunks){
  const p=new TransformNode('tree anchor',scene);p.position.set(trunk.position.x,0,trunk.position.z);
  loadModel(scene,'tree',p,5,shadows).then(model=>{if(!model||scene.isDisposed)return;trunk.setEnabled(false);crowns.filter(m=>Math.hypot(m.position.x-p.position.x,m.position.z-p.position.z)<1.1).forEach(m=>m.setEnabled(false))}).catch(console.warn);
+ }
+ // Imported castle towers replace the original geometry only after successful loading.
+ for(const x of [-10,10])for(const z of [-13,13]){
+ const anchor=new TransformNode('castle tower anchor',scene);anchor.position.set(x,0,z);
+ const old=scene.meshes.filter(m=>['tower','spire','finial','window','tower corbel','tower belt','tower cornice'].includes(m.name)&&Math.hypot(m.position.x-x,m.position.z-z)<2.6);
+ loadModel(scene,'tower',anchor,11.3,shadows).then(model=>{if(!model||scene.isDisposed)return;old.forEach(m=>m.setEnabled(false))}).catch(console.warn);
  }
  const keys=new Set();let nearest=null,phase=0,jump=0,velocity=0;
  const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
