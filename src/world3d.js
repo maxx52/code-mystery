@@ -25,7 +25,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  const cyl=(n,h,top,bottom,m,x,y,z,p)=>mesh('CreateCylinder',n,{height:h,diameterTop:top,diameterBottom:bottom,tessellation:12},m,x,y,z,p);
  function block(x,z,r){obstacles.push({x,z,r})}
  mesh('CreateGround','island',{width:70,height:70},grass,0,-.05,0);
- const road=(n,w,h,x,z)=>{const m=path.clone(n+' material');m.diffuseTexture=path.diffuseTexture.clone();m.diffuseTexture.uScale=w/4;m.diffuseTexture.vScale=h/4;return mesh('CreateGround',n,{width:w,height:h},m,x,.012,z)};
+ const road=(n,w,h,x,z)=>{const m=path.clone(n+' material');m.diffuseTexture=path.diffuseTexture;m.diffuseTexture.uScale=w/4;m.diffuseTexture.vScale=h/4;const roadMesh=mesh('CreateGround',n,{width:w,height:h},m,x,.035,z);return roadMesh};
  road('avenue north',5,27,0,15.5);road('avenue south',5,27,0,-15.5);road('crossroad',58,4,0,0);
  for(let i=0;i<4;i++){const x=i%2?10:-10,z=i<2?13:-13;const tower=cyl('tower',7,3.8,4.2,stone,x,3.5,z);shadows.addShadowCaster(tower);cyl('spire',4,0,5,roof,x,9,z);ball('finial',.45,gold,x,11.1,z);block(x,z,2.4);for(let k=0;k<4;k++){const a=k*Math.PI/2;box('window',.7,1.5,.15,cyan,x+Math.sin(a)*1.95,4.6,z+Math.cos(a)*1.95).rotation.y=a}}
  box('academy',13,6,6,stone,0,3,22);block(0,22,7);const top=box('academy roof',14,1.2,7,roof,0,6.6,22);shadows.addShadowCaster(top);
@@ -84,7 +84,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  // Swap only the visual hero; movement and quests remain on the existing parent.
  let heroModel=null,activeAnimation=null;
  const oldHero=avatar.getChildMeshes();
- loadModel(scene,'hero',avatar,2.4,shadows).then(model=>{if(!model||scene.isDisposed)return;if(!model.animations.some(a=>/idle/i.test(a.name))||!model.animations.some(a=>/walk|run/i.test(a.name))){model.root.setEnabled(false);return}heroModel=model;oldHero.forEach(m=>m.setEnabled(false))}).catch(console.warn);
+ loadModel(scene,'hero',avatar,2.4,shadows).then(model=>{if(!model||scene.isDisposed)return;if(!model.animations.some(a=>/idle/i.test(a.name)&&a.to>a.from)||!model.animations.some(a=>/walk|run/i.test(a.name)&&a.to>a.from)){model.root.setEnabled(false);return}heroModel=model;oldHero.forEach(m=>m.setEnabled(false))}).catch(console.warn);
  // Replace selected trees without changing their collision footprints.
  const trunks=scene.meshes.filter(m=>m.name==='trunk');
  const crowns=scene.meshes.filter(m=>m.name==='crown'||m.name==='foliage cluster');
