@@ -1,18 +1,19 @@
 import {loadModel} from './models.js';
-import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight } from '@babylonjs/core';
+import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight, Vector4, DefaultRenderingPipeline } from '@babylonjs/core';
 export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect}){
  const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
- scene.clearColor=new Color4(.37,.40,.65,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.018;scene.fogColor=new Color3(.37,.40,.65);
- const camera=new ArcRotateCamera('camera',-Math.PI/2,1.05,12,new Vector3(0,1,0),scene);
+ scene.clearColor=new Color4(.65,.79,.92,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.009;scene.fogColor=new Color3(.65,.79,.92);
+ const camera=new ArcRotateCamera('camera',-Math.PI/2,1.24,10,new Vector3(0,1,0),scene);
  camera.lowerRadiusLimit=5;camera.upperRadiusLimit=19;camera.lowerBetaLimit=.35;camera.upperBetaLimit=1.48;camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');camera.panningSensibility=0;
- const ambient=new HemisphericLight('sky',new Vector3(0,1,0),scene);ambient.intensity=.55;ambient.groundColor=new Color3(.22,.18,.35);
- const sun=new DirectionalLight('sun',new Vector3(-.6,-1,.4),scene);sun.position=new Vector3(20,35,-20);sun.intensity=.95;sun.diffuse=new Color3(1,.83,.68);
- const shadows=new ShadowGenerator(1024,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=12;
- const glow=new GlowLayer('magic',scene,{blurKernelSize:32});glow.intensity=.28;
+ const ambient=new HemisphericLight('sky',new Vector3(0,1,0),scene);ambient.intensity=.85;ambient.groundColor=new Color3(.22,.18,.35);
+ const sun=new DirectionalLight('sun',new Vector3(-.6,-1,.4),scene);sun.position=new Vector3(20,35,-20);sun.intensity=1.2;sun.diffuse=new Color3(1,.83,.68);
+ const shadows=new ShadowGenerator(2048,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=12;
+ const glow=new GlowLayer('magic',scene,{blurKernelSize:32});glow.intensity=.18;
+ const pipeline=new DefaultRenderingPipeline('cinematic',true,scene,[camera]);pipeline.fxaaEnabled=true;pipeline.samples=2;scene.imageProcessingConfiguration.contrast=1.12;scene.imageProcessingConfiguration.exposure=1.05;
  function mat(n,hex,em=0){const m=new StandardMaterial(n,scene);m.diffuseColor=Color3.FromHexString(hex);m.specularColor=new Color3(.12,.12,.12);if(em)m.emissiveColor=m.diffuseColor.scale(em);return m}
  const grass=mat('grass','#467b59'),stone=mat('stone','#e6c6a9'),roof=mat('roof','#7051b8'),gold=mat('gold','#ffc56b'),wood=mat('wood','#805b70'),leaf=mat('leaf','#429d86'),pink=mat('pink','#dc83cb'),magic=mat('magic','#a26cff',.9),cyan=mat('cyan','#53dfff',.8),path=mat('path','#e6d4bb'),cloth=mat('cloth','#6546b7'),skin=mat('skin','#ffcfac'),hair=mat('hair','#503052');
  // Local, deterministic painted textures; no external asset requests.
- function texture(material,name,paint,repeat){const t=new DynamicTexture(name,{width:512,height:512},scene,true);paint(t.getContext());t.update();t.uScale=repeat;t.vScale=repeat;material.diffuseTexture=t;material.diffuseColor=Color3.White()}
+ function texture(material,name,paint,repeat){const t=new DynamicTexture(name,{width:512,height:512},scene,true);paint(t.getContext());t.update();t.uScale=repeat;t.vScale=repeat;t.wrapU=1;t.wrapV=1;material.diffuseTexture=t;material.diffuseColor=Color3.White()}
  let ts=19;const tr=()=>{ts=(Math.imul(ts,1664525)+1013904223)>>>0;return ts/4294967296};
  texture(grass,'meadow',c=>{c.fillStyle='#456b48';c.fillRect(0,0,512,512);for(let i=0;i<11000;i++){c.fillStyle=['#527b4e','#365b40','#65834d','#82935b'][i%4];c.fillRect(tr()*512,tr()*512,1+tr()*4,2+tr()*7)}},12);
  texture(path,'cobblestones',c=>{c.fillStyle='#51465a';c.fillRect(0,0,512,512);for(let y=0;y<8;y++)for(let x=-1;x<9;x++){const a=x*64+(y%2)*32,b=y*64;c.fillStyle=['#9c8b91','#b5a19b','#847c91','#c1aa99'][Math.floor(tr()*4)];c.beginPath();c.roundRect(a+2,b+2,60,60,9);c.fill();c.strokeStyle='#ffffff22';c.stroke()}},5);
@@ -23,8 +24,9 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  const ball=(n,d,m,x,y,z,p)=>mesh('CreateSphere',n,{diameter:d,segments:12},m,x,y,z,p);
  const cyl=(n,h,top,bottom,m,x,y,z,p)=>mesh('CreateCylinder',n,{height:h,diameterTop:top,diameterBottom:bottom,tessellation:12},m,x,y,z,p);
  function block(x,z,r){obstacles.push({x,z,r})}
- box('island',70,.8,70,grass,0,-.45,0);
- box('avenue',5,.06,58,path,0,.01,0);box('crossroad',58,.06,4,path,0,.02,0);
+ mesh('CreateGround','island',{width:70,height:70},grass,0,-.05,0);
+ const road=(n,w,h,x,z)=>{const m=path.clone(n+' material');m.diffuseTexture=path.diffuseTexture.clone();m.diffuseTexture.uScale=w/4;m.diffuseTexture.vScale=h/4;return mesh('CreateGround',n,{width:w,height:h},m,x,.012,z)};
+ road('avenue north',5,27,0,15.5);road('avenue south',5,27,0,-15.5);road('crossroad',58,4,0,0);
  for(let i=0;i<4;i++){const x=i%2?10:-10,z=i<2?13:-13;const tower=cyl('tower',7,3.8,4.2,stone,x,3.5,z);shadows.addShadowCaster(tower);cyl('spire',4,0,5,roof,x,9,z);ball('finial',.45,gold,x,11.1,z);block(x,z,2.4);for(let k=0;k<4;k++){const a=k*Math.PI/2;box('window',.7,1.5,.15,cyan,x+Math.sin(a)*1.95,4.6,z+Math.cos(a)*1.95).rotation.y=a}}
  box('academy',13,6,6,stone,0,3,22);block(0,22,7);const top=box('academy roof',14,1.2,7,roof,0,6.6,22);shadows.addShadowCaster(top);
  for(let i=-5;i<=5;i+=2)box('window',.9,1.7,.1,cyan,i,4,18.95);
@@ -82,19 +84,19 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  // Swap only the visual hero; movement and quests remain on the existing parent.
  let heroModel=null,activeAnimation=null;
  const oldHero=avatar.getChildMeshes();
- loadModel(scene,'hero',avatar,2.4,shadows).then(model=>{if(!model||scene.isDisposed)return;heroModel=model;oldHero.forEach(m=>m.setEnabled(false))}).catch(console.warn);
+ loadModel(scene,'hero',avatar,2.4,shadows).then(model=>{if(!model||scene.isDisposed)return;if(!model.animations.some(a=>/idle/i.test(a.name))||!model.animations.some(a=>/walk|run/i.test(a.name))){model.root.setEnabled(false);return}heroModel=model;oldHero.forEach(m=>m.setEnabled(false))}).catch(console.warn);
  // Replace selected trees without changing their collision footprints.
  const trunks=scene.meshes.filter(m=>m.name==='trunk');
  const crowns=scene.meshes.filter(m=>m.name==='crown'||m.name==='foliage cluster');
  for(const trunk of trunks){
  const p=new TransformNode('tree anchor',scene);p.position.set(trunk.position.x,0,trunk.position.z);
- loadModel(scene,'tree',p,5,shadows).then(model=>{if(!model||scene.isDisposed)return;trunk.setEnabled(false);crowns.filter(m=>Math.hypot(m.position.x-p.position.x,m.position.z-p.position.z)<1.1).forEach(m=>m.setEnabled(false))}).catch(console.warn);
+ loadModel(scene,rand()<.55?'oak':'tree',p,3.8+rand()*2.2,shadows).then(model=>{if(!model||scene.isDisposed)return;trunk.setEnabled(false);crowns.filter(m=>Math.hypot(m.position.x-p.position.x,m.position.z-p.position.z)<1.1).forEach(m=>m.setEnabled(false))}).catch(console.warn);
  }
  // Imported castle towers replace the original geometry only after successful loading.
  for(const x of [-10,10])for(const z of [-13,13]){
  const anchor=new TransformNode('castle tower anchor',scene);anchor.position.set(x,0,z);
  const old=scene.meshes.filter(m=>['tower','spire','finial','window','tower corbel','tower belt','tower cornice'].includes(m.name)&&Math.hypot(m.position.x-x,m.position.z-z)<2.6);
- loadModel(scene,'tower',anchor,11.3,shadows).then(model=>{if(!model||scene.isDisposed)return;old.forEach(m=>m.setEnabled(false))}).catch(console.warn);
+ // Keep the roofed original silhouette until a suitable complete tower asset is available.
  }
  // Decorative perimeter ruins and garden clusters, outside the quest routes.
  const scenery=[
