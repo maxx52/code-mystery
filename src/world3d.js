@@ -1,3 +1,4 @@
+import {loadModel} from './models.js';
 import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight } from '@babylonjs/core';
 export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect}){
  const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
@@ -78,6 +79,17 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(s.id==='robot'){s.art.material=done?cyan:dormant;const bob=done ? .12*Math.sin(phase*4) : 0;s.art.position.y=1.4+bob;s.robotHead.position.y=2.25+bob;s.robotEyes.forEach(e=>{e.setEnabled(done);e.position.y=2.3+bob})}
  if(s.id==='forest'){s.gates.forEach((g,i)=>g.rotation.y=(i?1:-1)*p*Math.PI/2)}
  }
+ // Swap only the visual hero; movement and quests remain on the existing parent.
+ let heroModel=null,activeAnimation=null;
+ const oldHero=avatar.getChildMeshes();
+ loadModel(scene,'hero',avatar,2.4,shadows).then(model=>{if(!model||scene.isDisposed)return;heroModel=model;oldHero.forEach(m=>m.setEnabled(false))}).catch(console.warn);
+ // Replace selected trees without changing their collision footprints.
+ const trunks=scene.meshes.filter(m=>m.name==='trunk');
+ const crowns=scene.meshes.filter(m=>m.name==='crown'||m.name==='foliage cluster');
+ for(const trunk of trunks.slice(0,12)){
+ const p=new TransformNode('tree anchor',scene);p.position.set(trunk.position.x,0,trunk.position.z);
+ loadModel(scene,'tree',p,5,shadows).then(model=>{if(!model||scene.isDisposed)return;trunk.setEnabled(false);crowns.filter(m=>Math.hypot(m.position.x-p.position.x,m.position.z-p.position.z)<1.1).forEach(m=>m.setEnabled(false))}).catch(console.warn);
+ }
  const keys=new Set();let nearest=null,phase=0,jump=0,velocity=0;
  const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
  function down(e){if(isPaused()||e.target?.closest?.('input,textarea,select,[contenteditable=true]')||e.ctrlKey||e.altKey||e.metaKey)return;if(movement.has(e.code)){e.preventDefault();keys.add(e.code)}if(e.code==='KeyE'&&!e.repeat){e.preventDefault();if(nearest)onInteract(nearest.id)}}
@@ -87,6 +99,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  function step(dx,dz){const x=avatar.position.x+dx,z=avatar.position.z+dz;if(Math.abs(x)>32||Math.abs(z)>32||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+.4))return;avatar.position.x=x;avatar.position.z=z}
  engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);phase+=dt;let moving=false;if(isPaused())clear();else{let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));if(x||z){const forward=camera.target.subtract(camera.position);forward.y=0;forward.normalize();const right=new Vector3(forward.z,0,-forward.x);const dir=forward.scale(z).add(right.scale(x)).normalize();const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?8:4.5;step(dir.x*dt*speed,0);step(0,dir.z*dt*speed);avatar.rotation.y=Math.atan2(dir.x,dir.z);moving=true}if(keys.has('Space')&&jump===0){velocity=5;jump=.001}}
  if(jump>0){jump=Math.max(0,jump+velocity*dt);velocity-=13*dt}avatar.position.y=jump;legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(phase*12+i*Math.PI)*.65:0);arms.forEach((l,i)=>l.position.z=moving?Math.sin(phase*12+i*Math.PI)*.13:0);
+ if(heroModel){const groups=heroModel.animations;const next=groups.find(a=>moving?/walk|run/i.test(a.name):/idle/i.test(a.name));if(next&&next!==activeAnimation){activeAnimation?.stop();next.start(true);activeAnimation=next}}
  const offset=new Vector3(1.65,0,-1.25);const target=avatar.position.add(offset);target.y=1.7+Math.sin(phase*3)*.22;dragon.position.copyFrom(Vector3.Lerp(dragon.position,target,Math.min(1,dt*3)));dragon.rotation.y=avatar.rotation.y;wings.forEach((w,i)=>w.rotation.z=Math.sin(phase*13)*.65*(i?1:-1));
  camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,1.2,0)),Math.min(1,dt*9)));
  const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.id==='forest')s.art.rotation.y+=dt*.5}scene.render()});
