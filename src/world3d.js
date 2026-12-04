@@ -1,0 +1,49 @@
+import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer } from '@babylonjs/core';
+export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone}){
+ const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
+ scene.clearColor=new Color4(.55,.69,.94,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.012;scene.fogColor=new Color3(.55,.69,.94);
+ const camera=new ArcRotateCamera('camera',-Math.PI/2,1.05,12,new Vector3(0,1,0),scene);
+ camera.lowerRadiusLimit=5;camera.upperRadiusLimit=19;camera.lowerBetaLimit=.35;camera.upperBetaLimit=1.48;camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');camera.panningSensibility=0;
+ const ambient=new HemisphericLight('sky',new Vector3(0,1,0),scene);ambient.intensity=.85;
+ const sun=new DirectionalLight('sun',new Vector3(-.6,-1,.4),scene);sun.position=new Vector3(20,35,-20);sun.intensity=1.7;
+ const shadows=new ShadowGenerator(1024,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=12;
+ const glow=new GlowLayer('magic',scene,{blurKernelSize:32});glow.intensity=.65;
+ function mat(n,hex,em=0){const m=new StandardMaterial(n,scene);m.diffuseColor=Color3.FromHexString(hex);m.specularColor=new Color3(.12,.12,.12);if(em)m.emissiveColor=m.diffuseColor.scale(em);return m}
+ const grass=mat('grass','#63b89b'),stone=mat('stone','#e6c6a9'),roof=mat('roof','#7051b8'),gold=mat('gold','#ffc56b'),wood=mat('wood','#805b70'),leaf=mat('leaf','#429d86'),pink=mat('pink','#dc83cb'),magic=mat('magic','#a26cff',.9),cyan=mat('cyan','#53dfff',.8),path=mat('path','#e6d4bb'),cloth=mat('cloth','#6546b7'),skin=mat('skin','#ffcfac'),hair=mat('hair','#503052');
+ const obstacles=[];
+ function mesh(kind,n,opts,m,x,y,z,parent=null){const a=MeshBuilder[kind](n,opts,scene);a.material=m;a.position.set(x,y,z);if(parent)a.parent=parent;a.receiveShadows=true;return a}
+ const box=(n,w,h,d,m,x,y,z,p)=>mesh('CreateBox',n,{width:w,height:h,depth:d},m,x,y,z,p);
+ const ball=(n,d,m,x,y,z,p)=>mesh('CreateSphere',n,{diameter:d,segments:12},m,x,y,z,p);
+ const cyl=(n,h,top,bottom,m,x,y,z,p)=>mesh('CreateCylinder',n,{height:h,diameterTop:top,diameterBottom:bottom,tessellation:12},m,x,y,z,p);
+ function block(x,z,r){obstacles.push({x,z,r})}
+ box('island',70,.8,70,grass,0,-.45,0);
+ box('avenue',5,.06,58,path,0,.01,0);box('crossroad',58,.06,4,path,0,.02,0);
+ for(let i=0;i<4;i++){const x=i%2?10:-10,z=i<2?13:-13;const tower=cyl('tower',7,3.8,4.2,stone,x,3.5,z);shadows.addShadowCaster(tower);cyl('spire',4,0,5,roof,x,9,z);ball('finial',.45,gold,x,11.1,z);block(x,z,2.4);for(let k=0;k<4;k++){const a=k*Math.PI/2;box('window',.7,1.5,.15,cyan,x+Math.sin(a)*1.95,4.6,z+Math.cos(a)*1.95).rotation.y=a}}
+ box('academy',13,6,6,stone,0,3,22);block(0,22,7);const top=box('academy roof',14,1.2,7,roof,0,6.6,22);shadows.addShadowCaster(top);
+ for(let i=-5;i<=5;i+=2)box('window',.9,1.7,.1,cyan,i,4,18.95);
+ let seed=73;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+ for(let i=0;i<85;i++){const x=rand()*62-31,z=rand()*62-31;if(Math.abs(x)<4||Math.abs(z)<4||Math.hypot(x,z)<9||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2))continue;const h=2+rand()*2;const trunk=cyl('trunk',h,.38,.55,wood,x,h/2,z);const crown=ball('crown',2.5+rand()*1.7,i%3?leaf:pink,x,h+.8,z);crown.scaling.y=1.25;shadows.addShadowCaster(trunk);shadows.addShadowCaster(crown);block(x,z,.65)}
+ for(let i=0;i<100;i++){const x=rand()*60-30,z=rand()*60-30;if(Math.abs(x)<3||Math.abs(z)<3)continue;ball('flower',.18,i%2?pink:gold,x,.12,z)}
+ const avatar=new TransformNode('hero',scene);avatar.position.set(0,0,-6);
+ const body=cyl('robe',1.05,.48,.86,cloth,0,.9,0,avatar);const head=ball('head',.65,skin,0,1.7,0,avatar);ball('hair',.69,hair,0,1.83,-.06,avatar);cyl('hat brim',.12,1.05,1.05,roof,0,2.03,0,avatar);cyl('hat',.75,0,.76,roof,0,2.44,0,avatar);
+ const legs=[box('boot',.25,.48,.34,wood,-.22,.28,0,avatar),box('boot',.25,.48,.34,wood,.22,.28,0,avatar)];const arms=[ball('arm',.28,cloth,-.39,1.05,0,avatar),ball('arm',.28,cloth,.39,1.05,0,avatar)];shadows.addShadowCaster(body);shadows.addShadowCaster(head);
+ const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17}];
+ for(const s of sites){cyl('pedestal',.35,2.8,3.2,stone,s.x,.18,s.z);const ring=mesh('CreateTorus','rune',{diameter:2.7,thickness:.12,tessellation:48},magic,s.x,.4,s.z);s.ring=ring;
+ if(s.id==='portal'){s.art=mesh('CreateTorus','portal',{diameter:3.1,thickness:.32,tessellation:48},magic,s.x,2,s.z);s.art.rotation.x=Math.PI/2}
+ else if(s.id==='robot'){s.art=box('robot',1,1.1,.8,cyan,s.x,1.4,s.z);ball('robot head',.75,stone,s.x,2.25,s.z)}
+ else if(s.id==='library'){s.art=box('book',1.2,.22,.85,roof,s.x,1.5,s.z);box('pages',1.1,.15,.78,stone,s.x,1.65,s.z)}
+ else{s.art=mesh('CreatePolyhedron','crystal',{type:1,size:.95},cyan,s.x,1.7,s.z)}
+ }
+ const keys=new Set();let nearest=null,phase=0,jump=0,velocity=0;
+ const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
+ function down(e){if(isPaused()||e.target?.closest?.('input,textarea,select,[contenteditable=true]')||e.ctrlKey||e.altKey||e.metaKey)return;if(movement.has(e.code)){e.preventDefault();keys.add(e.code)}if(e.code==='KeyE'&&!e.repeat){e.preventDefault();if(nearest)onInteract(nearest.id)}}
+ function up(e){keys.delete(e.code)}function clear(){keys.clear()}function resize(){engine.resize()}
+ window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',clear);window.addEventListener('resize',resize);
+ const observer=new ResizeObserver(resize);observer.observe(canvas.parentElement);
+ function step(dx,dz){const x=avatar.position.x+dx,z=avatar.position.z+dz;if(Math.abs(x)>32||Math.abs(z)>32||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+.4))return;avatar.position.x=x;avatar.position.z=z}
+ engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);phase+=dt;let moving=false;if(isPaused())clear();else{let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));if(x||z){const forward=camera.target.subtract(camera.position);forward.y=0;forward.normalize();const right=new Vector3(forward.z,0,-forward.x);const dir=forward.scale(z).add(right.scale(x)).normalize();const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?8:4.5;step(dir.x*dt*speed,0);step(0,dir.z*dt*speed);avatar.rotation.y=Math.atan2(dir.x,dir.z);moving=true}if(keys.has('Space')&&jump===0){velocity=5;jump=.001}}
+ if(jump>0){jump=Math.max(0,jump+velocity*dt);velocity-=13*dt}avatar.position.y=jump;legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(phase*12+i*Math.PI)*.65:0);arms.forEach((l,i)=>l.position.z=moving?Math.sin(phase*12+i*Math.PI)*.13:0);
+ camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,1.2,0)),Math.min(1,dt*9)));
+ const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){s.ring.material=isDone(s.id)?cyan:magic;s.art.rotation.y+=dt*.5;s.art.position.y+=(Math.sin(phase*2)-Math.sin((phase-dt)*2))*.12}scene.render()});
+ return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
+}
