@@ -1,15 +1,17 @@
 <script setup>
 import { computed,ref,onMounted,onUnmounted,watch,nextTick } from 'vue'
 import { quests,validateQuest } from './quests.js'
+import LessonMovie from './LessonMovie.vue'
 import { createWorld } from './world3d.js'
 const canvas=ref(null),done=ref([]),active=ref(null),code=ref(""),result=ref(""),nearby=ref(null),error=ref(""),dialog=ref("Добро пожаловать! Исследуй Академию и раскрой тайны магического кода.")
+const showLesson=ref(true)
 let world=null
 const xp=computed(()=>quests.filter(q=>done.value.includes(q.id)).reduce((sum,q)=>sum+q.xp,0))
 const level=computed(()=>Math.floor(xp.value/150)+1)
 const quest=computed(()=>quests.find(q=>q.id===active.value))
 function move(x,z){if(!active.value)world?.move(x,z)}
 function interact(){if(!nearby.value){dialog.value="Подойди к светящемуся предмету.";return}openQuest(nearby.value)}
-function openQuest(id){active.value=id;code.value=quests.find(q=>q.id===id)?.starter||"";result.value=""}
+function openQuest(id){showLesson.value=true;active.value=id;code.value=quests.find(q=>q.id===id)?.starter||"";result.value=""}
 function solve(){if(!quest.value)return;if(!validateQuest(quest.value,code.value)){result.value="Заклинание не сработало. Проверь код и воспользуйся подсказкой.";return}if(!done.value.includes(active.value))done.value=[...done.value,active.value];result.value="✨ Магия пробудилась! +"+quest.value.xp+" XP";dialog.value=quest.value.name+" — выполнено!"}
 function close(){active.value=null}
 function key(event){if(event.code==="Escape"&&active.value){event.preventDefault();close()}}
@@ -31,6 +33,6 @@ onUnmounted(()=>{world?.dispose();window.removeEventListener("keydown",key)})
 <section class="card"><div class="heading"><h2>Книга приключений</h2><span class="tag">{{done.length}}/4</span></div><button v-for="q in quests" :key="q.id" class="quest" @click="openQuest(q.id)"><span>{{done.includes(q.id)?'✅':'🔮'}}</span><span><strong>{{q.name}}</strong><small>{{q.topic}} · +{{q.xp}} XP</small></span><b>›</b></button><p class="note">Задания можно открыть здесь или найти на карте.</p></section>
 <section class="card"><h2>📖 Как играть</h2><p class="note">Подойди к светящемуся предмету, нажми E, прочитай историю и напиши код. Ошибаться можно — подсказки помогут!</p></section></aside>
 </main><footer>CODE MYSTERY · Твоя история начинается с одной строки кода ✦</footer>
-<div v-if="quest" class="overlay" @click.self="close"><section class="card modal" role="dialog" aria-modal="true" aria-labelledby="quest-title"><button class="close" @click="close" aria-label="Закрыть">✕</button><small class="purple">МИССИЯ · {{quest.topic}} · +{{quest.xp}} XP</small><h2 id="quest-title">{{quest.name}}</h2><p>{{quest.description}}</p><label for="spell">Твой магический код:</label><textarea id="spell" v-model="code" maxlength="2000" spellcheck="false"></textarea><details><summary>💡 Подсказка</summary><pre>{{quest.hint}}</pre></details><div class="modal-actions"><button class="muted" @click="close">На карту</button><button @click="solve">▶ Применить заклинание</button></div><p v-if="result" class="result" role="status">{{result}}</p><small class="note">Проверка кода выполняется без запуска произвольного JavaScript.</small></section></div>
+<div v-if="quest" class="overlay" @click.self="close"><section class="card modal" role="dialog" aria-modal="true" aria-labelledby="quest-title"><button class="close" @click="close" aria-label="Закрыть">✕</button><small class="purple">МИССИЯ · {{quest.topic}} · +{{quest.xp}} XP</small><h2 id="quest-title">{{quest.name}}</h2><LessonMovie v-if="showLesson" :id="quest.id" @finish="showLesson=false"/><template v-else><button class="muted" @click="showLesson=true">📖 Повторить объяснение</button><p>{{quest.description}}</p><label for="spell">Твой магический код:</label><textarea id="spell" v-model="code" maxlength="2000" spellcheck="false"></textarea><details><summary>💡 Подсказка</summary><pre>{{quest.hint}}</pre></details><div class="modal-actions"><button class="muted" @click="close">На карту</button><button @click="solve">▶ Применить заклинание</button></div><p v-if="result" class="result" role="status">{{result}}</p><small class="note">Проверка кода выполняется без запуска произвольного JavaScript.</small></template></section></div>
 </div>
 </template>
