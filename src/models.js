@@ -1,7 +1,7 @@
 import {SceneLoader,TransformNode} from '@babylonjs/core'
 import '@babylonjs/loaders/glTF'
 const caches=new WeakMap()
-const keys=new Set(['hero','tree','tower','dragon'])
+const keys=new Set(['hero','tree','tower','dragon','rock','wall','flower','oak'])
 function containerFor(scene,key){
  let cache=caches.get(scene)
  if(!cache){cache=new Map();caches.set(scene,cache);scene.onDisposeObservable.addOnce(()=>{for(const p of cache.values())p.then(c=>c.dispose()).catch(()=>{});cache.clear()})}
