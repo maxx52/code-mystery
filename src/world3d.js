@@ -1,5 +1,5 @@
 import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer } from '@babylonjs/core';
-export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone}){
+export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect}){
  const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
  scene.clearColor=new Color4(.55,.69,.94,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.012;scene.fogColor=new Color3(.55,.69,.94);
  const camera=new ArcRotateCamera('camera',-Math.PI/2,1.05,12,new Vector3(0,1,0),scene);
@@ -41,6 +41,25 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone}){
  else if(s.id==='library'){s.art=box('book',1.2,.22,.85,roof,s.x,1.5,s.z);box('pages',1.1,.15,.78,stone,s.x,1.65,s.z)}
  else{s.art=mesh('CreatePolyhedron','crystal',{type:1,size:.95},cyan,s.x,1.7,s.z)}
  }
+ const dormant=mat('dormant','#514a70'), awakened=mat('awakened','#ffd76b',.65);
+ for(const s of sites){
+ s.progress=0;s.activated=false;
+ s.sparks=Array.from({length:12},(_,i)=>{const p=ball('magic spark',.12,awakened,s.x,1,s.z);p.setEnabled(false);return p});
+ if(s.id==='portal'){s.art.material=dormant;s.disc=cyl('portal surface',.06,2.7,2.7,magic,s.x,2,s.z);s.disc.rotation.x=Math.PI/2;s.disc.setEnabled(false)}
+ if(s.id==='library'){s.light=ball('book light',.55,awakened,s.x,2.1,s.z);s.light.setEnabled(false)}
+ if(s.id==='robot'){s.art.material=dormant;s.robotHead=scene.meshes.find(m=>m.name==='robot head');s.robotEyes=[-.16,.16].map(x=>ball('robot eye',.13,cyan,s.x+x,2.3,s.z+.33));s.robotEyes.forEach(e=>e.setEnabled(false))}
+ if(s.id==='forest'){s.gates=[-1,1].map(side=>{const pivot=new TransformNode('gate hinge',scene);pivot.position.set(s.x+side*2,0,s.z-2);for(let i=0;i<5;i++)box('gate bar',.13,2.6,.15,wood,-side*(i*.38+.15),1.3,0,pivot);box('gate rail',2,.16,.18,gold,-side,1.9,0,pivot);return pivot});}
+ }
+ function updateMagic(s,dt,phase){
+ const done=isDone(s.id);if(done&&!s.activated){s.activated=true;onEffect?.(s.id)}
+ s.progress=Math.min(1,Math.max(0,s.progress+(done?dt:-dt)*.8));
+ const p=s.progress;s.ring.material=done?cyan:magic;
+ s.sparks.forEach((m,i)=>{m.setEnabled(done);const a=phase*1.6+i*Math.PI/6;m.position.set(s.x+Math.cos(a)*(1.3+.3*Math.sin(phase+i)),.8+(i%4)*.5+.25*Math.sin(phase*3+i),s.z+Math.sin(a)*1.3)});
+ if(s.id==='portal'){s.art.material=done?magic:dormant;s.disc.setEnabled(done);s.disc.scaling.set(p,1,p);s.art.rotation.y=0}
+ if(s.id==='library'){s.light.setEnabled(done);s.light.position.y=2.1+.2*Math.sin(phase*2);s.light.scaling.setAll(p)}
+ if(s.id==='robot'){s.art.material=done?cyan:dormant;const bob=done ? .12*Math.sin(phase*4) : 0;s.art.position.y=1.4+bob;s.robotHead.position.y=2.25+bob;s.robotEyes.forEach(e=>{e.setEnabled(done);e.position.y=2.3+bob})}
+ if(s.id==='forest'){s.gates.forEach((g,i)=>g.rotation.y=(i?1:-1)*p*Math.PI/2)}
+ }
  const keys=new Set();let nearest=null,phase=0,jump=0,velocity=0;
  const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
  function down(e){if(isPaused()||e.target?.closest?.('input,textarea,select,[contenteditable=true]')||e.ctrlKey||e.altKey||e.metaKey)return;if(movement.has(e.code)){e.preventDefault();keys.add(e.code)}if(e.code==='KeyE'&&!e.repeat){e.preventDefault();if(nearest)onInteract(nearest.id)}}
@@ -52,6 +71,6 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone}){
  if(jump>0){jump=Math.max(0,jump+velocity*dt);velocity-=13*dt}avatar.position.y=jump;legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(phase*12+i*Math.PI)*.65:0);arms.forEach((l,i)=>l.position.z=moving?Math.sin(phase*12+i*Math.PI)*.13:0);
  const offset=new Vector3(1.65,0,-1.25);const target=avatar.position.add(offset);target.y=1.7+Math.sin(phase*3)*.22;dragon.position.copyFrom(Vector3.Lerp(dragon.position,target,Math.min(1,dt*3)));dragon.rotation.y=avatar.rotation.y;wings.forEach((w,i)=>w.rotation.z=Math.sin(phase*13)*.65*(i?1:-1));
  camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,1.2,0)),Math.min(1,dt*9)));
- const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){s.ring.material=isDone(s.id)?cyan:magic;s.art.rotation.y+=dt*.5;s.art.position.y+=(Math.sin(phase*2)-Math.sin((phase-dt)*2))*.12}scene.render()});
+ const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.id==='forest')s.art.rotation.y+=dt*.5}scene.render()});
  return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
 }
