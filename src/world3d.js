@@ -1,3 +1,4 @@
+import {decorateCourtyard} from './courtyardArt.js';
 import {loadModel} from './models.js';
 import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight, Vector4, DefaultRenderingPipeline } from '@babylonjs/core';
 export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect}){
@@ -27,9 +28,9 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  mesh('CreateGround','island',{width:70,height:70},grass,0,-.05,0);
  const road=(n,w,h,x,z)=>{const m=mat(n+' material','#ffffff');texture(m,n+' paving',c=>{c.fillStyle='#64584d';c.fillRect(0,0,512,512);for(let y=0;y<8;y++)for(let x=-1;x<9;x++){c.fillStyle=['#b8a58d','#cbb79c','#a89783'][(x+y+9)%3];c.beginPath();c.roundRect(x*64+(y%2)*32+2,y*64+2,60,60,6);c.fill()}},1);m.diffuseTexture.uScale=w/4;m.diffuseTexture.vScale=h/4;const roadMesh=mesh('CreateGround',n,{width:w,height:h},m,x,.035,z);return roadMesh};
  road('avenue north',5,27,0,15.5);road('avenue south',5,27,0,-15.5);road('crossroad',58,4,0,0);
- for(let i=0;i<4;i++){const x=i%2?10:-10,z=i<2?13:-13;const tower=cyl('tower',7,3.8,4.2,stone,x,3.5,z);shadows.addShadowCaster(tower);cyl('spire',4,0,5,roof,x,9,z);ball('finial',.45,gold,x,11.1,z);block(x,z,2.4);for(let k=0;k<4;k++){const a=k*Math.PI/2;box('window',.7,1.5,.15,cyan,x+Math.sin(a)*1.95,4.6,z+Math.cos(a)*1.95).rotation.y=a}}
- box('academy',13,6,6,stone,0,3,22);block(0,22,7);const top=box('academy roof',14,1.2,7,roof,0,6.6,22);shadows.addShadowCaster(top);
- for(let i=-5;i<=5;i+=2)box('window',.9,1.7,.1,cyan,i,4,18.95);
+ for(let i=0;i<4;i++){const x=i%2?10:-10,z=i<2?13:-13;const tower=cyl('tower',7,3.8,4.2,stone,x,3.5,z);shadows.addShadowCaster(tower);cyl('spire',4,0,5,roof,x,9,z);ball('finial',.45,gold,x,11.1,z);block(x,z,2.4);for(let k=0;k<4;k++){const a=k*Math.PI/2;box('window',.7,1.5,.15,gold,x+Math.sin(a)*1.95,4.6,z+Math.cos(a)*1.95).rotation.y=a}}
+ box('academy',13,6,6,stone,0,3,22);block(0,22,7);const top=mesh('CreateCylinder','academy roof',{diameterTop:0,diameterBottom:1,height:3,tessellation:4},roof,0,7.5,22);top.rotation.y=Math.PI/4;top.scaling.set(20,1,10);shadows.addShadowCaster(top);
+ for(let i=-5;i<=5;i+=2)box('window',.9,1.7,.1,gold,i,4,18.95);
  const trim=mat('carved trim','#bda2a0'),dark=mat('dark oak','#44354e'),warm=mat('lantern glass','#ffbd65',.65),silver=mat('silver','#b8c5db');
  // Academy facade: columns, pointed entrance, stained glass and roof detailing.
  for(let x=-6;x<=6;x+=3){box('buttress',.65,5.8,.85,trim,x,2.9,18.55);box('capital',.95,.28,1.1,gold,x,5.8,18.45)}
@@ -62,6 +63,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  else if(s.id==='library'){s.art=box('book',1.2,.22,.85,roof,s.x,1.5,s.z);box('pages',1.1,.15,.78,stone,s.x,1.65,s.z)}
  else{s.art=mesh('CreatePolyhedron','crystal',{type:1,size:.95},cyan,s.x,1.7,s.z)}
  }
+ const courtyard=decorateCourtyard(scene,shadows,sites);
  const dormant=mat('dormant','#514a70'), awakened=mat('awakened','#ffd76b',.65);
  for(const s of sites){
  s.progress=0;s.activated=false;
@@ -76,7 +78,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  s.progress=Math.min(1,Math.max(0,s.progress+(done?dt:-dt)*.8));
  const p=s.progress;s.ring.material=done?cyan:magic;
  s.sparks.forEach((m,i)=>{m.setEnabled(done);const a=phase*1.6+i*Math.PI/6;m.position.set(s.x+Math.cos(a)*(1.3+.3*Math.sin(phase+i)),.8+(i%4)*.5+.25*Math.sin(phase*3+i),s.z+Math.sin(a)*1.3)});
- if(s.id==='portal'){s.art.material=done?magic:dormant;s.disc.setEnabled(done);s.disc.scaling.set(p,1,p);s.art.rotation.y=0}
+ if(s.id==='portal'){s.art.material=done?magic:dormant;s.disc.setEnabled(false);s.disc.scaling.set(p,1,p);s.art.rotation.y=0}
  if(s.id==='library'){s.light.setEnabled(done);s.light.position.y=2.1+.2*Math.sin(phase*2);s.light.scaling.setAll(p)}
  if(s.id==='robot'){s.art.material=done?cyan:dormant;const bob=done ? .12*Math.sin(phase*4) : 0;s.art.position.y=1.4+bob;s.robotHead.position.y=2.25+bob;s.robotEyes.forEach(e=>{e.setEnabled(done);e.position.y=2.3+bob})}
  if(s.id==='forest'){s.gates.forEach((g,i)=>g.rotation.y=(i?1:-1)*p*Math.PI/2)}
@@ -119,6 +121,6 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(heroModel){const groups=heroModel.animations;const next=groups.find(a=>moving?/walk|run/i.test(a.name):/idle/i.test(a.name));if(next&&next!==activeAnimation){activeAnimation?.stop();next.start(true);activeAnimation=next}}
  const offset=new Vector3(1.65,0,-1.25);const target=avatar.position.add(offset);target.y=1.7+Math.sin(phase*3)*.22;dragon.position.copyFrom(Vector3.Lerp(dragon.position,target,Math.min(1,dt*3)));dragon.rotation.y=avatar.rotation.y;wings.forEach((w,i)=>w.rotation.z=Math.sin(phase*13)*.65*(i?1:-1));
  camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,1.2,0)),Math.min(1,dt*9)));
- const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.id==='forest')s.art.rotation.y+=dt*.5}for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
+ const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.id==='forest')s.art.rotation.y+=dt*.5}courtyard.tick(phase,isDone('portal'));for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
  return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
 }
