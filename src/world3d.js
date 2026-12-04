@@ -4,7 +4,7 @@ import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLig
 export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect}){
  const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
  scene.clearColor=new Color4(.65,.79,.92,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.009;scene.fogColor=new Color3(.65,.79,.92);
- const camera=new ArcRotateCamera('camera',-Math.PI/2,1.24,10,new Vector3(0,1,0),scene);
+ const camera=new ArcRotateCamera('camera',-Math.PI/2,1.32,12,new Vector3(0,2.1,0),scene);
  camera.lowerRadiusLimit=5;camera.upperRadiusLimit=19;camera.lowerBetaLimit=.35;camera.upperBetaLimit=1.48;camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');camera.panningSensibility=0;
  const ambient=new HemisphericLight('sky',new Vector3(0,1,0),scene);ambient.intensity=.85;ambient.groundColor=new Color3(.22,.18,.35);
  const sun=new DirectionalLight('sun',new Vector3(-.6,-1,.4),scene);sun.position=new Vector3(20,35,-20);sun.intensity=1.2;sun.diffuse=new Color3(1,.83,.68);
@@ -120,7 +120,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(jump>0){jump=Math.max(0,jump+velocity*dt);velocity-=13*dt}avatar.position.y=jump;legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(phase*12+i*Math.PI)*.65:0);arms.forEach((l,i)=>l.position.z=moving?Math.sin(phase*12+i*Math.PI)*.13:0);
  if(heroModel){const groups=heroModel.animations;const next=groups.find(a=>moving?/walk|run/i.test(a.name):/idle/i.test(a.name));if(next&&next!==activeAnimation){activeAnimation?.stop();next.start(true);activeAnimation=next}}
  const offset=new Vector3(1.65,0,-1.25);const target=avatar.position.add(offset);target.y=1.7+Math.sin(phase*3)*.22;dragon.position.copyFrom(Vector3.Lerp(dragon.position,target,Math.min(1,dt*3)));dragon.rotation.y=avatar.rotation.y;wings.forEach((w,i)=>w.rotation.z=Math.sin(phase*13)*.65*(i?1:-1));
- camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,1.2,0)),Math.min(1,dt*9)));
+ camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,2.1,0)),Math.min(1,dt*9)));
  const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.id==='forest')s.art.rotation.y+=dt*.5}courtyard.tick(phase,isDone('portal'));for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
  return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
 }
