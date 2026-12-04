@@ -96,6 +96,15 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  const old=scene.meshes.filter(m=>['tower','spire','finial','window','tower corbel','tower belt','tower cornice'].includes(m.name)&&Math.hypot(m.position.x-x,m.position.z-z)<2.6);
  loadModel(scene,'tower',anchor,11.3,shadows).then(model=>{if(!model||scene.isDisposed)return;old.forEach(m=>m.setEnabled(false))}).catch(console.warn);
  }
+ // Decorative perimeter ruins and garden clusters, outside the quest routes.
+ const scenery=[
+ ...[-26,-22,-18,18,22,26].flatMap(x=>[{key:'wall',x,z:28,h:2.1},{key:'wall',x,z:-28,h:2.1}]),
+ ...[-24,-16,16,24].flatMap(z=>[{key:'rock',x:-27,z,h:1.6},{key:'rock',x:27,z,h:2.1}]),
+ ...[-1,1].flatMap(side=>Array.from({length:8},(_,i)=>({key:'flower',x:side*(3.7+(i%2)*.5),z:-13+i*3.6,h:.65})))
+ ];
+ for(const item of scenery){const anchor=new TransformNode(item.key+' scenery',scene);anchor.position.set(item.x,0,item.z);anchor.rotation.y=item.key==='rock'?rand()*Math.PI*2:0;loadModel(scene,item.key,anchor,item.h,shadows).then(model=>{if(model&&!scene.isDisposed&&item.key!=='flower')block(item.x,item.z,item.key==='wall'?1.5:.85)}).catch(console.warn)}
+ const fireflyMat=mat('firefly','#ffe9a0',.85);
+ const fireflies=Array.from({length:36},(_,i)=>{const x=(rand()-.5)*48,z=(rand()-.5)*48;return {mesh:ball('firefly',.065,fireflyMat,x,1,z),x,z,offset:rand()*6.28}});
  const keys=new Set();let nearest=null,phase=0,jump=0,velocity=0;
  const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
  function down(e){if(isPaused()||e.target?.closest?.('input,textarea,select,[contenteditable=true]')||e.ctrlKey||e.altKey||e.metaKey)return;if(movement.has(e.code)){e.preventDefault();keys.add(e.code)}if(e.code==='KeyE'&&!e.repeat){e.preventDefault();if(nearest)onInteract(nearest.id)}}
@@ -108,6 +117,6 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(heroModel){const groups=heroModel.animations;const next=groups.find(a=>moving?/walk|run/i.test(a.name):/idle/i.test(a.name));if(next&&next!==activeAnimation){activeAnimation?.stop();next.start(true);activeAnimation=next}}
  const offset=new Vector3(1.65,0,-1.25);const target=avatar.position.add(offset);target.y=1.7+Math.sin(phase*3)*.22;dragon.position.copyFrom(Vector3.Lerp(dragon.position,target,Math.min(1,dt*3)));dragon.rotation.y=avatar.rotation.y;wings.forEach((w,i)=>w.rotation.z=Math.sin(phase*13)*.65*(i?1:-1));
  camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,1.2,0)),Math.min(1,dt*9)));
- const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.id==='forest')s.art.rotation.y+=dt*.5}scene.render()});
+ const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.id==='forest')s.art.rotation.y+=dt*.5}for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
  return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
 }
