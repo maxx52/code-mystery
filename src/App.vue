@@ -43,7 +43,14 @@ function interact(){if(!nearby.value){dialog.value="Подойди к светя
 function openQuest(id){active.value=id;code.value=quests.find(q=>q.id===id)?.starter||"";result.value=""}
 function solve(){if(!quest.value)return;if(!validateQuest(quest.value,code.value)){result.value="Заклинание не сработало. Проверь код и воспользуйся подсказкой.";return}if(!done.value.includes(active.value))done.value=[...done.value,active.value];result.value="✨ Магия пробудилась! +"+quest.value.xp+" XP";dialog.value=quest.value.name+" — выполнено!"}
 function close(){active.value=null}
-function key(event){if(["INPUT","TEXTAREA"].includes(document.activeElement?.tagName))return;const k=event.key.toLowerCase();const d={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};if(d[k]){event.preventDefault();move(...d[k])}if(k==="e"||k==="enter")interact();if(k==="escape")close()}
+function key(event){
+ if(event.code==="Escape" && active.value){event.preventDefault();close();return}
+ if(event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.target?.closest?.("input,textarea,select,[contenteditable=true]") || active.value)return
+ const directions={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]}
+ const direction=directions[event.code]
+ if(direction){event.preventDefault();move(...direction);return}
+ if(event.code==="KeyE"&&!event.repeat){event.preventDefault();interact()}
+}
 watch([player,done],draw,{deep:true})
 watch(done,v=>{try{localStorage.setItem("code-mystery-progress-v1",JSON.stringify(v))}catch{}})
 onMounted(()=>{try{const saved=JSON.parse(localStorage.getItem("code-mystery-progress-v1")||"[]");if(Array.isArray(saved))done.value=saved.filter(id=>quests.some(q=>q.id===id))}catch{}nextTick(draw);window.addEventListener("keydown",key)})
