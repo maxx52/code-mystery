@@ -1,11 +1,12 @@
 {
   "name": "code-mystery",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "dependencies": {
     "vue": "^3.5.13",
-    "@babylonjs/core": "^7.54.3"
+    "@babylonjs/core": "^7.54.3",
+    "@babylonjs/loaders": "^7.54.3"
   },
   "devDependencies": {
     "vite": "^6.3.0",
