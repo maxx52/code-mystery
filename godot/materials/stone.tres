@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/stone_masonry.gdshader" id="1"]
+
+[resource]
+resource_name = "Procedural carved limestone"
+shader = ExtResource("1")
+shader_parameter/base_color = Color(0.95, 0.86, 0.73, 1)
+shader_parameter/mortar_color = Color(0.63, 0.52, 0.43, 1)
+shader_parameter/stone_scale = Vector2(1.55, 0.58)

@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/roof_enamel.gdshader" id="1"]
+
+[resource]
+resource_name = "Violet glazed roof tiles"
+shader = ExtResource("1")
+shader_parameter/roof_color = Color(0.34, 0.22, 0.57, 1)
+shader_parameter/seam_color = Color(0.67, 0.5, 0.84, 1)

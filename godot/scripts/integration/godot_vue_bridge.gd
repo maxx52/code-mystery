@@ -1,0 +1,83 @@
+extends Node
+## Protocol between embedded Godot Web and the existing Vue learning system.
+
+signal quest_requested(quest_id: String)
+signal progress_received(progress: Dictionary)
+signal quest_completed(quest_id: String)
+signal graphics_profile_requested(profile: int)
+
+var _window: JavaScriptObject
+var _message_callback: JavaScriptObject
+
+func _ready() -> void:
+	if not OS.has_feature("web"):
+		return
+	_window = JavaScriptBridge.get_interface("window")
+	_message_callback = JavaScriptBridge.create_callback(_on_window_message)
+	_window.addEventListener("message", _message_callback)
+	post_message({"type":"godot_ready", "version":"4.7.2", "progress":_progress_payload()})
+
+func request_quest(quest_id: String) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	quest_requested.emit(quest_id)
+	post_message({"type":"quest_request", "questId":quest_id})
+
+func report_camera_state(yaw: float, pitch: float, zoom: float) -> void:
+	post_message({"type":"camera_state", "yaw":yaw, "pitch":pitch, "zoom":zoom, "captured":Input.mouse_mode == Input.MOUSE_MODE_CAPTURED})
+
+func report_pointer_state(captured: bool) -> void:
+	post_message({"type":"pointer_state", "captured":captured})
+
+func report_ui_panel(panel: String, opened: bool) -> void:
+	post_message({"type":"ui_panel", "panel":panel, "opened":opened})
+
+func report_performance(fps: int, profile: int) -> void:
+	post_message({"type":"performance_state", "fps":fps, "profile":profile})
+
+func request_graphics_profile(profile: int) -> void:
+	post_message({"type":"graphics_profile", "profile":profile})
+
+func sync_progress() -> void:
+	post_message({"type":"progress_update", "progress":_progress_payload()})
+
+func post_message(payload: Dictionary) -> void:
+	if not OS.has_feature("web"):
+		return
+	var json := JSON.stringify({"source":"code-mystery-godot", "payload":payload})
+	JavaScriptBridge.eval("window.parent.postMessage(" + json + ", '*');")
+
+func _on_window_message(args: Array) -> void:
+	if args.is_empty() or not args[0] is JavaScriptObject:
+		return
+	var event: JavaScriptObject = args[0]
+	if str(event.origin) != JavaScriptBridge.get_interface("window").location.origin:
+		return
+	var raw: Variant = event.data
+	var parsed: Variant = raw
+	if raw is JavaScriptObject:
+		parsed = JSON.parse_string(JavaScriptBridge.get_interface("JSON").stringify(raw))
+	if not parsed is Dictionary or str(parsed.get("source", "")) != "code-mystery-vue":
+		return
+	var message: Dictionary = parsed.get("payload", {})
+	match str(message.get("type", "")):
+		"ui_modal":
+			if bool(message.get("opened", false)):
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			else:
+				JavaScriptBridge.eval("window.focus(); document.querySelector('canvas')?.focus();")
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			post_message({"type":"pointer_state", "captured":false})
+		"graphics_profile":
+			graphics_profile_requested.emit(int(message.get("profile", 1)))
+		"progress_sync":
+			var progress: Dictionary = message.get("progress", {})
+			ProgressStore.apply_external(progress)
+			progress_received.emit(progress)
+		"quest_completed":
+			var quest_id := str(message.get("questId", ""))
+			if not quest_id.is_empty():
+				ProgressStore.mark_complete(quest_id)
+				quest_completed.emit(quest_id)
+
+func _progress_payload() -> Dictionary:
+	return {"done":ProgressStore.done, "mastered":ProgressStore.mastered, "xp":ProgressStore.xp}

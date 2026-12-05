@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Velvet grass"
+albedo_color = Color(0.48, 0.69, 0.37, 1)
+roughness = 0.96
+cull_mode = 2
+vertex_color_use_as_albedo = true

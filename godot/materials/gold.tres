@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Aged academy gold"
+albedo_color = Color(0.93, 0.67, 0.28, 1)
+metallic = 0.52
+roughness = 0.34
+cull_mode = 2
