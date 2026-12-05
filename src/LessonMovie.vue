@@ -24,7 +24,7 @@ onUnmounted(pause)
 <div class="movie-stage" :key="id+'-'+index">
 <div class="movie-stars"><i v-for="n in 16" :key="n" :style="{left:(n*37%100)+'%',top:(n*23%100)+'%',animationDelay:(n%5*.3)+'s'}">✦</i></div>
 <div class="movie-orbit"></div><div class="movie-orbit second"></div>
-<div v-if="id==='loops'" class="bridge-scene" aria-label="Волшебные плиты появляются одна за другой"><span>🐉</span><i v-for="n in 3" :key="n" :style="{animationDelay:(n-1)*1.2+'s'}">✦</i><span>🏰</span></div><div v-else class="movie-symbol">{{frame[0]}}</div>
+<div v-if="id==='loops'||id==='while'" class="bridge-scene" aria-label="Волшебные плиты появляются одна за другой"><span>🐉</span><i v-for="n in 3" :key="n" :style="{animationDelay:(n-1)*1.2+'s'}">{{id==='while'?'✨':'✦'}}</i><span>{{id==='while'?'🌲':'🏰'}}</span></div><div v-else class="movie-symbol">{{frame[0]}}</div>
 <div class="movie-meter"><div :style="{width:frame[4]+'%'}"></div></div>
 <strong>{{frame[1]}}</strong>
 </div>
