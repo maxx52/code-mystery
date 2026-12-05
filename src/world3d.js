@@ -65,10 +65,11 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(!flight){model.root.setEnabled(false);console.warn('Pixel: no flight animation');return}
  flight.start(true);pixelModel=model;prototypeDragon.forEach(m=>m.setEnabled(false));
  }).catch(console.warn);
- const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8}];
+ const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0}];
  for(const s of sites){cyl('pedestal',.35,2.8,3.2,stone,s.x,.18,s.z);const ring=mesh('CreateTorus','rune',{diameter:2.7,thickness:.12,tessellation:48},magic,s.x,.4,s.z);s.ring=ring;
  if(s.id==='portal'){s.art=mesh('CreateTorus','portal',{diameter:3.1,thickness:.32,tessellation:48},magic,s.x,2,s.z);s.art.rotation.x=Math.PI/2}
  else if(s.id==='robot'){s.art=box('robot',1,1.1,.8,cyan,s.x,1.4,s.z);ball('robot head',.75,stone,s.x,2.25,s.z)}
+ else if(s.id==='while'){s.art=ball('firefly lantern',.95,gold,s.x,1.7,s.z);cyl('firefly lantern base',.16,1.25,1.25,wood,s.x,1.1,s.z);const halo=mesh('CreateTorus','firefly lantern halo',{diameter:1.55,thickness:.1,tessellation:32},magic,s.x,1.75,s.z);halo.rotation.x=Math.PI/2}
  else if(s.id==='library'){s.art=box('book',1.2,.22,.85,roof,s.x,1.5,s.z);box('pages',1.1,.15,.78,stone,s.x,1.65,s.z)}
  else{s.art=mesh('CreatePolyhedron','crystal',{type:1,size:.95},cyan,s.x,1.7,s.z)}
  }
@@ -80,6 +81,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(s.id==='portal'){s.art.material=dormant;s.disc=cyl('portal surface',.06,2.7,2.7,magic,s.x,2,s.z);s.disc.rotation.x=Math.PI/2;s.disc.setEnabled(false)}
  if(s.id==='library'){s.light=ball('book light',.55,awakened,s.x,2.1,s.z);s.light.setEnabled(false)}
  if(s.id==='robot'){s.art.material=dormant;s.robotHead=scene.meshes.find(m=>m.name==='robot head');s.robotEyes=[-.16,.16].map(x=>ball('robot eye',.13,cyan,s.x+x,2.3,s.z+.33));s.robotEyes.forEach(e=>e.setEnabled(false))}
+ if(s.id==='while'){s.swarm=Array.from({length:8},(_,i)=>{const firefly=ball('quest firefly',.24,awakened,s.x,1.5,s.z);firefly.setEnabled(false);return firefly})}
  if(s.id==='loops'){s.tiles=Array.from({length:3},(_,i)=>{const tile=box('star bridge tile',1.2,.22,1.2,awakened,s.x-2+i*2,.55,s.z+3);tile.setEnabled(false);return tile})}
  if(s.id==='forest'){s.gates=[-1,1].map(side=>{const pivot=new TransformNode('gate hinge',scene);pivot.position.set(s.x+side*2,0,s.z-2);for(let i=0;i<5;i++)box('gate bar',.13,2.6,.15,wood,-side*(i*.38+.15),1.3,0,pivot);box('gate rail',2,.16,.18,gold,-side,1.9,0,pivot);return pivot});}
  }
@@ -91,6 +93,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(s.id==='portal'){s.art.material=done?magic:dormant;s.disc.setEnabled(false);s.disc.scaling.set(p,1,p);s.art.rotation.y=0}
  if(s.id==='library'){s.light.setEnabled(done);s.light.position.y=2.1+.2*Math.sin(phase*2);s.light.scaling.setAll(p)}
  if(s.id==='robot'){s.art.material=done?cyan:dormant;const bob=done ? .12*Math.sin(phase*4) : 0;s.art.position.y=1.4+bob;s.robotHead.position.y=2.25+bob;s.robotEyes.forEach(e=>{e.setEnabled(done);e.position.y=2.3+bob})}
+ if(s.id==='while'){s.art.material=done?awakened:gold;s.swarm.forEach((f,i)=>{f.setEnabled(done);const a=phase*1.1+i*Math.PI/4;f.position.set(s.x+Math.cos(a)*(1.2+(i%2)*.35),1.6+.45*Math.sin(phase*2+i),s.z+Math.sin(a)*(1.2+(i%2)*.35))})}
  if(s.id==='loops'){s.tiles.forEach((tile,i)=>{tile.setEnabled(done);tile.position.y=.55+(done?.08*Math.sin(phase*2+i):0)})}
  if(s.id==='forest'){s.gates.forEach((g,i)=>g.rotation.y=(i?1:-1)*p*Math.PI/2)}
  }
