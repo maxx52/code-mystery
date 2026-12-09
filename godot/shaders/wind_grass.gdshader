@@ -12,6 +12,6 @@ void vertex() {
 
 void fragment() {
 	float variation = clamp(COLOR.r, 0.0, 1.0);
-	ALBEDO = mix(vec3(0.18, 0.32, 0.12), vec3(0.55, 0.68, 0.29), variation);
+	ALBEDO = mix(vec3(0.25, 0.41, 0.16), vec3(0.66, 0.78, 0.34), variation);
 	ROUGHNESS = 0.94;
 }

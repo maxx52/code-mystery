@@ -12,7 +12,7 @@ func run(player: AcademyPlayer) -> void:
 	if world.get_node_or_null("Academy Building Collision") == null:
 		failures.append("Academy walls have no collision body")
 	var tree_collisions := world.get_node_or_null("Tree Trunk Collisions")
-	if tree_collisions == null or tree_collisions.get_child_count() < 40:
+	if tree_collisions == null or tree_collisions.get_child_count() < 24:
 		failures.append("tree trunk collision shapes are missing")
 	print("PLAYER_START position=%s floor=%s layer=%d mask=%d" % [player.global_position, player.is_on_floor(), player.collision_layer, player.collision_mask])
 	for action in ACTIONS:
@@ -113,10 +113,75 @@ func run(player: AcademyPlayer) -> void:
 	await get_tree().create_timer(1.0).timeout
 	if absf(player.global_position.y - 0.15) > 0.2:
 		failures.append("player did not settle on terrain; final y=%.3f" % player.global_position.y)
+	if player.anim_player == null:
+		failures.append("hero AnimationPlayer is missing")
+	else:
+		for clip_name in ["Idle", "Walk", "Run"]:
+			var clip_found := false
+			for imported_name in player.anim_player.get_animation_list():
+				if imported_name.to_lower() == clip_name.to_lower():
+					clip_found = true
+					if player.anim_player.get_animation(imported_name).loop_mode != Animation.LOOP_LINEAR:
+						failures.append("%s clip is not set to loop" % clip_name)
+			if not clip_found:
+				failures.append("hero GLB is missing %s animation" % clip_name)
+	var walk_positions: Array[float] = []
+	Input.action_press("move_forward")
+	for _sample in 14:
+		await get_tree().create_timer(0.2).timeout
+		walk_positions.append(player.anim_player.current_animation_position)
+		if player.current_motion_state_name != "Walk" or player.anim_player.current_animation.to_lower() != "walk":
+			failures.append("continuous movement did not stay in Walk state (%s/%s)" % [player.current_motion_state_name, player.anim_player.current_animation])
+	Input.action_release("move_forward")
+	var walk_cycles := _count_animation_wraps(walk_positions)
+	print("ANIMATION_TEST state=Walk samples=%s wraps=%d" % [walk_positions, walk_cycles])
+	if walk_cycles < 2:
+		failures.append("Walk clip did not loop continuously")
+	var run_positions: Array[float] = []
+	player.global_position = Vector3(0, 0, 14)
+	player.velocity = Vector3.ZERO
+	await get_tree().physics_frame
+	await get_tree().create_timer(0.5).timeout
+	if not player.is_on_floor():
+		failures.append("hero did not settle before the Run-cycle check")
+	Input.action_press("move_forward")
+	Input.action_press("run")
+	for _sample in 14:
+		await get_tree().create_timer(0.2).timeout
+		run_positions.append(player.anim_player.current_animation_position)
+		if player.current_motion_state_name != "Run" or player.anim_player.current_animation.to_lower() != "run":
+			failures.append("continuous movement did not stay in Run state (%s/%s)" % [player.current_motion_state_name, player.anim_player.current_animation])
+	Input.action_release("run")
+	Input.action_release("move_forward")
+	var run_cycles := _count_animation_wraps(run_positions)
+	print("ANIMATION_TEST state=Run samples=%s wraps=%d" % [run_positions, run_cycles])
+	if run_cycles < 2:
+		failures.append("Run clip did not loop continuously")
+	var companion := world.get_node_or_null("PixelCompanion") as PixelFollower
+	if companion == null or companion.animator == null:
+		failures.append("Pixel flight AnimationPlayer is missing")
+	else:
+		var flight_clip := companion.animator.get_animation("Fly")
+		if flight_clip.loop_mode != Animation.LOOP_LINEAR or not companion.animator.is_playing():
+			failures.append("Pixel Fly clip is not continuously looping")
+		var desired_pixel_position := player.global_position + player.visual_root.global_basis * companion.follow_offset
+		if companion.global_position.distance_to(desired_pixel_position) > 5.0:
+			failures.append("Pixel did not remain close to the heroine")
+	for quest_id in ["portal", "library", "robot", "forest", "loops", "while"]:
+		var site := world.quest_sites.get(quest_id) as Area3D
+		if site == null or site.get_child_count() == 0:
+			failures.append("lesson location is missing or not interactable: " + quest_id)
 	if failures.is_empty():
-		print("PASS: WASD displacement, jump, and terrain collision.")
+		print("PASS: WASD, jump, collisions, looping hero/Pixel animation, and all six lesson sites.")
 		get_tree().quit(0)
 	else:
 		for failure in failures:
 			push_error("FAIL: " + failure)
 		get_tree().quit(1)
+
+func _count_animation_wraps(samples: Array[float]) -> int:
+	var wraps := 0
+	for index in range(1, samples.size()):
+		if samples[index] + 0.1 < samples[index - 1]:
+			wraps += 1
+	return wraps

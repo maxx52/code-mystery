@@ -99,6 +99,49 @@ function Send-Key([string]$Key, [string]$Code, [int]$VirtualKey, [bool]$Down) {
 	$null = Invoke-Cdp 'Input.dispatchKeyEvent' @{ type = $kind; key = $Key; code = $Code; windowsVirtualKeyCode = $VirtualKey }
 }
 
+function Test-ContinuousLocomotion([bool]$Running, [int]$DurationSeconds = 20) {
+	$keys = @(@('w','KeyW',87), @('s','KeyS',83))
+	if ($Running) { Send-Key 'Shift' 'ShiftLeft' 16 $true }
+	$lastAnimationPosition = -1.0
+	$wraps = 0
+	$samples = 0
+	$states = [Collections.Generic.HashSet[string]]::new()
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	$keyIndex = 0
+	$nextDirectionChange = 0.4
+	$currentKey = $keys[0]
+	Send-Key $currentKey[0] $currentKey[1] $currentKey[2] $true
+	# Wait for the next physics step and 4 Hz telemetry update before reading state.
+	Start-Sleep -Milliseconds 500
+	while ($clock.Elapsed.TotalSeconds -lt $DurationSeconds) {
+		if ($clock.Elapsed.TotalSeconds -ge $nextDirectionChange) {
+			Send-Key $currentKey[0] $currentKey[1] $currentKey[2] $false
+			$keyIndex++
+			$currentKey = $keys[$keyIndex % $keys.Count]
+			Send-Key $currentKey[0] $currentKey[1] $currentKey[2] $true
+			$nextDirectionChange += 0.4
+		}
+		Start-Sleep -Milliseconds 200
+		$state = Get-GodotPlayerState
+		if ($state) {
+			$expected = if ($Running) { 'Run' } else { 'Walk' }
+			$states.Add([string]$state.animation) | Out-Null
+			if ($state.animation -ne $expected) { throw "Expected continuous $expected state; browser reported $(ConvertTo-Json $state -Compress)" }
+			$position = [double]$state.animation_position
+			if ($lastAnimationPosition -ge 0 -and $position + 0.08 -lt $lastAnimationPosition) { $wraps++ }
+			$lastAnimationPosition = $position
+			$samples++
+		}
+		$keyIndex++
+	}
+	Send-Key $currentKey[0] $currentKey[1] $currentKey[2] $false
+	if ($Running) { Send-Key 'Shift' 'ShiftLeft' 16 $false }
+	$clock.Stop()
+	$minimumWraps = [int]($DurationSeconds * 0.5)
+	if ($samples -lt 12 -or $wraps -lt $minimumWraps) { throw "Continuous $expected animation was not observed for ${DurationSeconds}s (samples=$samples, wraps=$wraps; expected >=$minimumWraps)." }
+	return @{ seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1); samples = $samples; wraps = $wraps; states = @($states) }
+}
+
 try {
 	$existingEdge = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue | Where-Object {
 		$_.CommandLine -and $_.CommandLine.Contains('--remote-debugging-port=' + $DebugPort) -and $_.CommandLine.Contains('code-mystery-godot-edge-test-')
@@ -294,6 +337,23 @@ try {
 	$jumpDelta = [math]::Round([double]$jumpAfter.position.y - [double]$jumpBefore.position.y, 3)
 	Write-Host "Browser player movement verified: $(ConvertTo-Json $movementDeltas -Compress); run distance=$([math]::Round($runDistance,3)); jump delta=$jumpDelta."
 	Write-Host 'Held-left-drag, button release, free-pointer motion, and wheel zoom verified.'
+	$landDeadline = (Get-Date).AddSeconds(4)
+	$settled = $false
+	while ((Get-Date) -lt $landDeadline) {
+		$state = Get-GodotPlayerState
+		if ($state -and $state.grounded -and $state.animation -eq 'Idle') { $settled = $true; break }
+		Start-Sleep -Milliseconds 250
+	}
+	if (-not $settled) { throw "Player did not settle into grounded Idle before loop testing: $(ConvertTo-Json (Get-GodotPlayerState) -Compress)" }
+	$recordingPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\docs\graphics\artistic-world-design-5\movement-walk-run.webm'))
+	$recordingStart = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');if(!c?.captureStream||!f.contentWindow.MediaRecorder)return {ok:false,reason:'captureStream or MediaRecorder unavailable'};const stream=c.captureStream(24),chunks=[],rec=new f.contentWindow.MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:900000});rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};f.contentWindow.__gameRecording={rec,chunks,stream};rec.start(500);return {ok:true,mime:rec.mimeType}})()"
+	if (-not $recordingStart.ok) { throw "Browser movement recording could not start: $($recordingStart.reason)" }
+	$walkLoop = Test-ContinuousLocomotion $false 20
+	$runLoop = Test-ContinuousLocomotion $true 20
+	$recordedBase64 = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),r=f?.contentWindow.__gameRecording;if(!r)return Promise.resolve('');return new Promise(resolve=>{r.rec.onstop=()=>{const blob=new f.contentWindow.Blob(r.chunks,{type:r.rec.mimeType}),reader=new f.contentWindow.FileReader();reader.onload=()=>{r.stream.getTracks().forEach(t=>t.stop());resolve(String(reader.result).split(',')[1]||'')};reader.readAsDataURL(blob);r.recorder=null};r.rec.stop()})})()"
+	if (-not $recordedBase64) { throw 'Browser canvas recording finished without video data.' }
+	[IO.File]::WriteAllBytes($recordingPath, [Convert]::FromBase64String([string]$recordedBase64))
+	Write-Host "Continuous browser locomotion verified: walk=$(ConvertTo-Json $walkLoop -Compress), run=$(ConvertTo-Json $runLoop -Compress); video=$recordingPath"
 
 	$bookX = [double]$canvasRect.x + [double]$canvasRect.width * 0.735
 	$hudY = [double]$canvasRect.y + 55.0
@@ -328,7 +388,7 @@ try {
 	Start-Sleep -Seconds 2
 	$shot = Invoke-Cdp 'Page.captureScreenshot' @{ format = 'png'; captureBeyondViewport = $false }
 	[IO.File]::WriteAllBytes([IO.Path]::GetFullPath($Screenshot), [Convert]::FromBase64String($shot.data))
-	"PASS: ordinary Edge drag-to-orbit, release, free-pointer motion, wheel zoom, WASD, run, jump, HUD click, active-drag cancellation on Vue lesson, and lesson opening; no pointer lock or sandbox bypass used."
+	"PASS: ordinary Edge drag-to-orbit, release, free-pointer motion, wheel zoom, WASD, run, jump, 20-second walk/run animation loops, HUD click, active-drag cancellation on Vue lesson, and lesson opening; no pointer lock or sandbox bypass used."
 	"Camera input: yaw=$yawAfterMotion zoom=$zoomAfterWheel"
 	"Bridge: $(ConvertTo-Json $protocol -Compress)"
 	"Browser screenshot: $([IO.Path]::GetFullPath($Screenshot))"

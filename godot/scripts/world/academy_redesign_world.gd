@@ -8,8 +8,16 @@ const A := "res://assets/models/redesign/architecture/"
 const N := "res://assets/models/redesign/nature/"
 
 const QUESTS := ["portal", "library", "robot", "forest", "loops", "while"]
-const QUEST_TITLES := ["Пробуждение портала", "Тайна книги", "Оживший робот", "Ворота леса", "Звёздный мост", "Тайна светлячков"]
+const QUEST_TITLES := ["Площадь портала", "Волшебная библиотека", "Мастерская механизмов", "Древние лесные ворота", "Звёздный мост", "Поляна светлячков"]
 const QUEST_COLORS := [Color("a56bff"), Color("6fc6ff"), Color("ffc56b"), Color("75e3b2"), Color("ffda72"), Color("b8f58f")]
+const QUEST_POSITIONS := {
+	"portal": Vector3(0, 0, 1.5),
+	"library": Vector3(-30, 0, -16),
+	"robot": Vector3(30, 0, -16),
+	"forest": Vector3(-32, 0, 22),
+	"loops": Vector3(32, 0, 22),
+	"while": Vector3(0, 0, 52)
+}
 
 var player: AcademyPlayer
 var pixel: Node3D
@@ -26,6 +34,7 @@ var wind_grass: MultiMeshInstance3D
 var graphics_profile := 1
 var _performance_report_elapsed := 0.0
 var _player_report_elapsed := 0.0
+var route_paths: Array = []
 
 func _ready() -> void:
 	rng.seed = 2_634_110
@@ -33,12 +42,13 @@ func _ready() -> void:
 	_build_clouds()
 	_build_academy()
 	_build_courtyard()
+	_build_lesson_architecture()
 	_build_nature()
 	_build_lake_and_waterfall()
 	_build_lesson_sites()
 	_build_sky_magic()
 	player = PLAYER_SCENE.instantiate()
-	player.position = Vector3(3.1, 0.15, 14)
+	player.position = Vector3(0, _terrain_height(0, 14) + 0.06, 14)
 	add_child(player)
 	player.camera_pivot.rotation = Vector3(-0.08, 0.09, 0)
 	var spring_arm: SpringArm3D = player.get_node("CameraPivot/SpringArm3D")
@@ -92,9 +102,9 @@ func _build_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.28
 	env.ambient_light_color = Color("f0c9a8")
-	env.ambient_light_energy = 0.36
+	env.ambient_light_energy = 0.5
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.54
+	env.tonemap_exposure = 0.62
 	env.fog_enabled = true
 	env.fog_light_color = Color("bcafbb")
 	env.fog_density = 0.00055
@@ -105,7 +115,7 @@ func _build_environment() -> void:
 	sun_light.name = "Late Afternoon Sun"
 	sun_light.rotation_degrees = Vector3(-42, -28, 0)
 	sun_light.light_color = Color("ffd39d")
-	sun_light.light_energy = 0.68
+	sun_light.light_energy = 0.82
 	sun_light.shadow_enabled = true
 	sun_light.directional_shadow_max_distance = 42.0
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -136,11 +146,12 @@ func _build_clouds() -> void:
 
 func _apply_graphics_profile(profile: int) -> void:
 	graphics_profile = clampi(profile, 0, 2)
-	var shadow_distance: float = [28.0, 42.0, 62.0][graphics_profile]
-	var shadow_atlas: int = [512, 1024, 2048][graphics_profile]
+	var shadow_distance: float = [0.0, 0.0, 48.0][graphics_profile]
+	var shadow_atlas: int = [512, 512, 1024][graphics_profile]
 	var cull_distance: float = [46.0, 82.0, 140.0][graphics_profile]
 	if sun_light:
-		sun_light.shadow_enabled = graphics_profile > 0
+		# Compatibility shadows are expensive on integrated GPUs; reserve them for High.
+		sun_light.shadow_enabled = graphics_profile == 2
 		sun_light.directional_shadow_max_distance = shadow_distance
 		RenderingServer.directional_shadow_atlas_set_size(shadow_atlas, true)
 	if environment:
@@ -155,26 +166,45 @@ func _apply_graphics_profile(profile: int) -> void:
 			material.set_shader_parameter("wind_strength", [0.05, 0.14, 0.24][graphics_profile])
 	for particles in get_tree().get_nodes_in_group("magic_particles"):
 		if particles is CPUParticles3D:
-			particles.amount = [8, 18, 30][graphics_profile]
+			particles.amount = [12, 32, 48][graphics_profile]
 	if wind_grass and wind_grass.multimesh:
-		wind_grass.multimesh.visible_instance_count = [850, 1700, -1][graphics_profile]
+		wind_grass.multimesh.visible_instance_count = [1900, 2800, -1][graphics_profile]
 
 func _capture_six_views(output_dir: String) -> void:
 	var absolute_dir := ProjectSettings.globalize_path(output_dir) if output_dir.begins_with("user://") or output_dir.begins_with("res://") else output_dir
 	DirAccess.make_dir_recursive_absolute(absolute_dir)
 	var pivot := player.camera_pivot
-	var original := pivot.rotation
+	var original_rotation := pivot.rotation
+	var original_position := player.global_position
+	var original_visual_yaw := player.visual_root.rotation.y
 	var spring := player.spring_arm.spring_length
-	player.spring_arm.spring_length = 9.0
-	for index in range(6):
-		pivot.rotation.y = -PI * 0.5 + float(index) * TAU / 6.0
-		pivot.rotation.x = -0.12
-		await get_tree().create_timer(0.35).timeout
+	player.spring_arm.spring_length = 10.5
+	var file_names := ["01-portal-plaza.png", "02-library.png", "03-robot-workshop.png", "04-forest-gate.png", "05-star-bridge.png", "06-firefly-glen.png"]
+	for index in QUESTS.size():
+		var quest_id: String = QUESTS[index]
+		var center: Vector3 = QUEST_POSITIONS[quest_id]
+		var start := Vector3(center.x, _terrain_height(center.x, center.z + 10.0) + 0.05, center.z + 10.0)
+		var view_yaw := 0.0
+		if quest_id == "loops":
+			start = Vector3(center.x - 1.0, 0.0, center.z + 1.8)
+			start.y = _bridge_deck_height(start.x, start.z) + 0.08
+		elif quest_id == "while":
+			start = Vector3(-10.0, _terrain_height(-10.0, center.z + 10.0) + 0.05, center.z + 10.0)
+			view_yaw = PI * 0.25
+		player.global_position = start
+		player.velocity = Vector3.ZERO
+		player.visual_root.rotation.y = PI
+		pivot.global_position = start + Vector3(0, 1.52, 0)
+		pivot.rotation = Vector3(-0.09, view_yaw, 0.0)
+		await get_tree().create_timer(1.0).timeout
 		await RenderingServer.frame_post_draw
-		var path := absolute_dir.path_join("academy-view-%02d.png" % (index + 1))
+		var path := absolute_dir.path_join(file_names[index])
 		var result := get_viewport().get_texture().get_image().save_png(path)
-		print("VIEW_CAPTURE %d %s %s" % [index + 1, path, error_string(result)])
-	pivot.rotation = original
+		print("LOCATION_CAPTURE %s %s" % [quest_id, path])
+	pivot.rotation = original_rotation
+	pivot.global_position = original_position + Vector3(0, 1.52, 0)
+	player.global_position = original_position
+	player.visual_root.rotation.y = original_visual_yaw
 	player.spring_arm.spring_length = spring
 	get_tree().quit()
 
@@ -212,17 +242,19 @@ func _build_academy() -> void:
 		var level := 5.42 + (2.0 - absf(x) * 0.32)
 		var panel := "Wall_Plaster_Window_Wide_Round" if absf(x) <= 2.0 else "Wall_Plaster_Straight"
 		_place_arch(panel, Vector3(x, level, -11.58), 0.0, Vector3(1, 0.94, 1))
+	_build_textured_gable(0.0, -11.48, 14.0, 6.15, 9.35, Color("e0cba5"))
+	_place_arch("Window_Wide_Round1", Vector3(0, 7.05, -11.31), 0.0, Vector3(1.04, 1.04, 1.0), Color("75c3d6"))
 	for i in range(-3, 4):
 		_place_arch("Wall_Plaster_Straight", Vector3(float(i) * 2.0, 0, -20.0), PI)
 		_place_arch("Wall_Plaster_Straight", Vector3(float(i) * 2.0, 3.08, -20.0), PI)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		for i in range(1, 4):
 			var z := front_z - float(i) * 2.0
 			_place_arch("Wall_Plaster_Straight", Vector3(side * 7.0, 0, z), side * PI * 0.5)
 			_place_arch("Wall_Plaster_Straight", Vector3(side * 7.0, 3.08, z), side * PI * 0.5)
 	_place_arch("Roof_RoundTiles_8x12", Vector3(0, 5.25, -16), 0.0, Vector3(1.35, 1.0, 0.73), Color("8068cf"))
 	_place_arch("Roof_Front_Brick6", Vector3(0, 4.65, -11.9), 0.0, Vector3(1.13, 1.0, 1.0), Color("c8ad83"))
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var glass := _place_arch("Window_Wide_Round1", Vector3(side * 1.5, 4.05, -11.82), 0.0, Vector3(0.82, 0.82, 1.0), Color("74b9d1"))
 		_tint_model(glass, Color("74b9d1"))
 		for mesh_node in glass.find_children("*", "MeshInstance3D", true, false):
@@ -333,7 +365,7 @@ func _tint_model(model: Node3D, tint: Color) -> void:
 func _build_courtyard() -> void:
 	var ground := MeshInstance3D.new()
 	ground.name = "Sculpted Meadow"
-	var ground_mesh := _create_terrain_mesh(180.0, 64)
+	var ground_mesh := _create_terrain_mesh(180.0, 96)
 	ground.mesh = ground_mesh
 	var grass_material := ShaderMaterial.new()
 	grass_material.shader = load("res://shaders/meadow_ground.gdshader")
@@ -345,8 +377,8 @@ func _build_courtyard() -> void:
 	ground_body.name = "Meadow Heightmap Collision"
 	var ground_collision := CollisionShape3D.new()
 	var heightmap := HeightMapShape3D.new()
-	heightmap.map_width = 65
-	heightmap.map_depth = 65
+	heightmap.map_width = 97
+	heightmap.map_depth = 97
 	var height_samples := PackedFloat32Array()
 	height_samples.resize(heightmap.map_width * heightmap.map_depth)
 	for z_index in range(heightmap.map_depth):
@@ -359,25 +391,408 @@ func _build_courtyard() -> void:
 	ground_collision.scale = Vector3(180.0 / float(heightmap.map_width - 1), 1.0, 180.0 / float(heightmap.map_depth - 1))
 	ground_body.add_child(ground_collision)
 	add_child(ground_body)
-	# A real stone tile asset builds a gently bending arrival lane and a broad forecourt.
-	var paving := {}
-	for i in range(19):
-		var z := 17.0 - float(i) * 1.55
-		var bend := sin(float(i) * 0.18) * 1.4
-		for lane in range(-2, 3):
-			_store_transform(paving, "Floor_UnevenBrick", Vector3(bend + float(lane) * 1.7, 0.015, z), 0.0, Vector3(0.86, 1, 0.86))
-	for x in range(-5, 6):
-		for z in range(-2, 3):
-			_store_transform(paving, "Floor_Brick", Vector3(float(x) * 1.68, 0.02, -10.0 + float(z) * 1.65), 0.0, Vector3(0.85, 1, 0.85))
-	_scatter_asset_batches(A, paving, true)
-	# Low stone edging and an inset reflecting basin frame the approach.
-	var edge_rocks := {}
-	for side in [-1.0, 1.0]:
-		for i in range(8):
-			var rock_type: String = ["Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3", "Rock_Medium_4"][i % 4]
-			_store_transform(edge_rocks, rock_type, Vector3(side * (6.6 + sin(float(i) * 0.37) * 0.4), -0.02, 12.0 - float(i) * 1.7), rng.randf_range(-PI, PI), Vector3(0.26, 0.18, 0.24))
-	_scatter_asset_batches(N, edge_rocks, false)
+	_build_path_network()
+	_build_portal_plaza()
 	_build_wind_grass()
+
+func _build_path_network() -> void:
+	var paving := {}
+	_build_paved_plaza(Vector3(0, _terrain_height(0, 1.5) + 0.012, 1.5), 8.0)
+	# A circular forecourt replaces the old rectangular stone apron.
+	for x_index in range(-6, 7):
+		for z_index in range(-6, 7):
+			var x := float(x_index) * 1.42
+			var z := 1.5 + float(z_index) * 1.42
+			var distance := Vector2(x, z - 1.5).length()
+			if distance > 8.0:
+				continue
+			var tile := "Floor_Brick" if distance < 5.3 else "Floor_UnevenBrick"
+			_store_transform(paving, tile, Vector3(x, 0.015, z), 0.0, Vector3(0.75, 1, 0.75))
+	var routes := [
+		[Vector3(0, 0, 14), Vector3(0, 0, 10), Vector3(2, 0, 6), Vector3(0, 0, 1.5), Vector3(0, 0, -6), Vector3(0, 0, -9)],
+		[Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16)],
+		[Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16)],
+		[Vector3(-4, 0, 3), Vector3(-10, 0, 10), Vector3(-18, 0, 16), Vector3(-25, 0, 20), Vector3(-32, 0, 22)],
+		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(18, 0, 15), Vector3(23, 0, 19), Vector3(24, 0, 22)],
+		[Vector3(0, 0, 7), Vector3(3, 0, 16), Vector3(-2, 0, 26), Vector3(-4, 0, 36), Vector3(-1, 0, 44), Vector3(0, 0, 52)]
+	]
+	route_paths = routes
+	for route in routes:
+		_build_path_ribbon(route, 4.1)
+		_add_curved_path(paving, route, 3)
+	_scatter_asset_batches(A, paving, true)
+
+func _build_paved_plaza(center: Vector3, radius: float) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sections := 72
+	for index in range(sections):
+		var angle_a := TAU * float(index) / float(sections)
+		var angle_b := TAU * float(index + 1) / float(sections)
+		var radius_a := radius * (1.0 + 0.025 * sin(angle_a * 7.0) + 0.015 * sin(angle_a * 13.0))
+		var radius_b := radius * (1.0 + 0.025 * sin(angle_b * 7.0) + 0.015 * sin(angle_b * 13.0))
+		var a := Vector3(center.x + cos(angle_a) * radius_a, _terrain_height(center.x + cos(angle_a) * radius_a, center.z + sin(angle_a) * radius_a) + 0.018, center.z + sin(angle_a) * radius_a)
+		var b := Vector3(center.x + cos(angle_b) * radius_b, _terrain_height(center.x + cos(angle_b) * radius_b, center.z + sin(angle_b) * radius_b) + 0.018, center.z + sin(angle_b) * radius_b)
+		surface.set_uv(Vector2(0.5, 0.5))
+		surface.add_vertex(center)
+		surface.set_uv(Vector2(0.5 + cos(angle_b) * 0.5, 0.5 + sin(angle_b) * 0.5))
+		surface.add_vertex(b)
+		surface.set_uv(Vector2(0.5 + cos(angle_a) * 0.5, 0.5 + sin(angle_a) * 0.5))
+		surface.add_vertex(a)
+	surface.generate_normals()
+	var plaza := MeshInstance3D.new()
+	plaza.name = "Irregular Stone Plaza Inlay"
+	plaza.mesh = surface.commit()
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = load(A + "T_UnevenBrick_BaseColor.png")
+	material.albedo_color = Color("d2c2a4")
+	material.uv1_scale = Vector3(5.5, 5.5, 1.0)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.roughness = 0.94
+	plaza.material_override = material
+	plaza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(plaza)
+
+func _build_path_ribbon(points: Array, width: float) -> void:
+	if points.size() < 2:
+		return
+	var centers: Array[Vector3] = []
+	for segment in range(points.size() - 1):
+		var p0: Vector3 = points[maxi(0, segment - 1)]
+		var p1: Vector3 = points[segment]
+		var p2: Vector3 = points[segment + 1]
+		var p3: Vector3 = points[mini(points.size() - 1, segment + 2)]
+		var steps := maxi(2, ceili(p1.distance_to(p2) / 0.85))
+		for sample in range(steps + 1):
+			if segment > 0 and sample == 0:
+				continue
+			var t := float(sample) / float(steps)
+			var t2 := t * t
+			var t3 := t2 * t
+			var point := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+			point.y = _terrain_height(point.x, point.z) + 0.024
+			centers.append(point)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var distance_along := 0.0
+	for index in range(centers.size() - 1):
+		var current := centers[index]
+		var next := centers[index + 1]
+		var tangent := Vector3(next.x - current.x, 0, next.z - current.z).normalized()
+		var across := Vector3(tangent.z, 0, -tangent.x) * width * 0.5
+		var a := current - across
+		var b := current + across
+		var c := next - across
+		var d := next + across
+		var segment_length := current.distance_to(next)
+		var u0 := distance_along * 0.22
+		var u1 := (distance_along + segment_length) * 0.22
+		for vertex_data in [[a, Vector2(0, u0)], [c, Vector2(0, u1)], [b, Vector2(1, u0)], [b, Vector2(1, u0)], [c, Vector2(0, u1)], [d, Vector2(1, u1)]]:
+			surface.set_uv(vertex_data[1])
+			surface.add_vertex(vertex_data[0])
+		distance_along += segment_length
+	surface.generate_normals()
+	var ribbon := MeshInstance3D.new()
+	ribbon.name = "Winding Cobble Path Ribbon"
+	ribbon.mesh = surface.commit()
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = load(A + "T_UnevenBrick_BaseColor.png")
+	material.albedo_color = Color("b9a98b")
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.roughness = 0.96
+	ribbon.material_override = material
+	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ribbon)
+
+func _add_curved_path(groups: Dictionary, points: Array, lane_count: int) -> void:
+	if points.size() < 2:
+		return
+	for segment in range(points.size() - 1):
+		var p0: Vector3 = points[maxi(0, segment - 1)]
+		var p1: Vector3 = points[segment]
+		var p2: Vector3 = points[segment + 1]
+		var p3: Vector3 = points[mini(points.size() - 1, segment + 2)]
+		var sample_count := maxi(2, ceili(p1.distance_to(p2) / 1.55))
+		for sample in range(sample_count):
+			if segment > 0 and sample == 0:
+				continue
+			var t := float(sample) / float(sample_count)
+			var t2 := t * t
+			var t3 := t2 * t
+			var center := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+			var tangent := (p2 - p1).normalized()
+			var yaw := atan2(tangent.x, tangent.z)
+			var across := Vector3(tangent.z, 0, -tangent.x)
+			for lane in range(lane_count):
+				var lane_offset := float(lane) - float(lane_count - 1) * 0.5
+				var at := center + across * lane_offset * 1.28
+				_store_transform(groups, "Floor_UnevenBrick", at + Vector3(0, 0.01, 0), yaw, Vector3(0.72, 1, 0.72))
+
+func _build_portal_plaza() -> void:
+	var center := QUEST_POSITIONS["portal"] as Vector3
+	var floor_y := _terrain_height(center.x, center.z)
+	var frame := _place_arch("DoorFrame_Round_Brick", Vector3(center.x, floor_y, center.z - 1.0), 0.0, Vector3(1.38, 1.45, 1.0), Color("ddc990"))
+	if frame:
+		frame.name = "Portal Plaza Stone Portal Frame"
+	var ring := MeshInstance3D.new()
+	ring.name = "Central Portal Ring"
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 1.3
+	ring_mesh.outer_radius = 1.48
+	ring.mesh = ring_mesh
+	ring.position = Vector3(center.x, floor_y + 2.45, center.z - 1.12)
+	ring.rotation.x = PI * 0.5
+	var ring_material := StandardMaterial3D.new()
+	ring_material.albedo_color = Color("d5b1ff")
+	ring_material.metallic = 0.58
+	ring_material.roughness = 0.24
+	ring_material.emission_enabled = true
+	ring_material.emission = Color("995cff")
+	ring_material.emission_energy_multiplier = 1.2
+	ring.material_override = ring_material
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	var veil := MeshInstance3D.new()
+	veil.name = "Portal Plaza Shimmer"
+	var veil_mesh := QuadMesh.new()
+	veil_mesh.size = Vector2(2.55, 2.55)
+	veil.mesh = veil_mesh
+	veil.position = ring.position + Vector3(0, 0, 0.035)
+	veil.rotation.x = PI * 0.5
+	var veil_material := ShaderMaterial.new()
+	veil_material.shader = load("res://shaders/portal_surface.gdshader")
+	veil_material.set_shader_parameter("portal_color", Color("8051d0"))
+	veil.material_override = veil_material
+	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(veil)
+	var light := OmniLight3D.new()
+	light.name = "Portal Violet Bounce"
+	light.position = ring.position + Vector3(0, 0, 0.6)
+	light.light_color = Color("ab80ff")
+	light.light_energy = 0.7
+	light.omni_range = 8.0
+	add_child(light)
+
+func _build_lesson_architecture() -> void:
+	_build_library_lodge((QUEST_POSITIONS["library"] as Vector3) + Vector3(0, 0, -9.0))
+	_build_robot_workshop((QUEST_POSITIONS["robot"] as Vector3) + Vector3(0, 0, -9.0))
+	_build_ancient_forest_gate(QUEST_POSITIONS["forest"] as Vector3)
+	_build_star_bridge(QUEST_POSITIONS["loops"] as Vector3)
+	_build_firefly_glen(QUEST_POSITIONS["while"] as Vector3)
+
+func _build_library_lodge(center: Vector3) -> void:
+	var ground := _terrain_height(center.x, center.z)
+	var front_z := center.z + 4.0
+	for segment in range(-3, 4):
+		var x := center.x + float(segment) * 2.0
+		var wall := "Wall_Plaster_Door_Round" if segment == 0 else ("Wall_Plaster_Window_Wide_Round" if abs(segment) == 2 else "Wall_Plaster_Straight")
+		_place_arch(wall, Vector3(x, ground, front_z), 0, Vector3(1, 1, 1), Color("ded1b2"))
+		_place_arch("Wall_Plaster_Straight", Vector3(x, ground + 3.05, front_z), 0, Vector3.ONE, Color("ded1b2"))
+		_place_arch("Wall_Plaster_Straight", Vector3(x, ground, center.z - 4.0), PI, Vector3.ONE, Color("c8b99a"))
+	for side in [-1.0, 1.0]:
+		for segment in range(-1, 2):
+			var z := center.z + float(segment) * 2.0
+			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 6.0, ground, z), side * PI * 0.5, Vector3.ONE, Color("d5c6a5"))
+			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 6.0, ground + 3.05, z), side * PI * 0.5, Vector3.ONE, Color("d5c6a5"))
+	_place_arch("Door_2_Round", Vector3(center.x, ground + 0.04, front_z - 0.15), 0, Vector3(1.1, 1.15, 1), Color("8b6849"))
+	_place_arch("Roof_RoundTiles_8x12", Vector3(center.x, ground + 4.45, center.z), 0, Vector3(1.35, 0.9, 0.86), Color("6785bd"))
+	_build_textured_gable(center.x, front_z + 0.52, 12.0, ground + 6.08, ground + 8.65, Color("e4d7b8"))
+	_place_arch("Window_Wide_Round1", Vector3(center.x, ground + 7.02, front_z + 0.72), 0.0, Vector3(0.86, 0.86, 1.0), Color("77c2d7"))
+	_place_arch("Roof_Dormer_RoundTile", Vector3(center.x, ground + 5.12, center.z + 0.1), 0, Vector3(0.9, 0.85, 0.9), Color("8068cf"))
+	var body := StaticBody3D.new()
+	body.name = "Library Lodge Collision"
+	add_child(body)
+	_add_box_collider(body, Vector3(center.x - 4.2, ground + 1.5, front_z), Vector3(5.6, 3.0, 0.45))
+	_add_box_collider(body, Vector3(center.x + 4.2, ground + 1.5, front_z), Vector3(5.6, 3.0, 0.45))
+	_add_box_collider(body, Vector3(center.x, ground + 1.5, center.z - 4.0), Vector3(12.0, 3.0, 0.45))
+	for side in [-1.0, 1.0]:
+		_add_box_collider(body, Vector3(center.x + side * 6.0, ground + 1.5, center.z), Vector3(0.45, 3.0, 8.0))
+	for side in [-1.0, 1.0]:
+		var lamp := OmniLight3D.new()
+		lamp.name = "Library Reading Lantern"
+		lamp.position = Vector3(center.x + side * 5.1, ground + 2.25, front_z + 0.55)
+		lamp.light_color = Color("ffc778")
+		lamp.light_energy = 0.26
+		lamp.omni_range = 4.2
+		add_child(lamp)
+
+func _build_robot_workshop(center: Vector3) -> void:
+	var ground := _terrain_height(center.x, center.z)
+	var front_z := center.z + 4.0
+	for segment in range(-3, 4):
+		var x := center.x + float(segment) * 2.0
+		var wall := "Wall_UnevenBrick_Straight" if abs(segment) == 3 else ("Wall_Plaster_Door_Round" if segment == 0 else "Wall_Plaster_Window_Wide_Round")
+		_place_arch(wall, Vector3(x, ground, front_z), 0, Vector3.ONE, Color("bd9d71"))
+		_place_arch("Wall_Plaster_Straight", Vector3(x, ground + 3.05, front_z), 0, Vector3.ONE, Color("d4bd94"))
+		_place_arch("Wall_UnevenBrick_Straight", Vector3(x, ground, center.z - 4.0), PI, Vector3.ONE)
+	for side in [-1.0, 1.0]:
+		for segment in range(-1, 2):
+			var z := center.z + float(segment) * 2.0
+			_place_arch("Wall_UnevenBrick_Straight", Vector3(center.x + side * 6.0, ground, z), side * PI * 0.5)
+			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 6.0, ground + 3.05, z), side * PI * 0.5, Vector3.ONE, Color("d5bd90"))
+	_place_arch("Door_8_Round", Vector3(center.x, ground + 0.03, front_z - 0.12), 0, Vector3(1.0, 1.05, 1), Color("885736"))
+	_place_arch("Roof_RoundTiles_8x12", Vector3(center.x, ground + 4.4, center.z), 0, Vector3(1.38, 0.95, 0.85), Color("b66c58"))
+	_build_textured_gable(center.x, front_z + 0.52, 12.0, ground + 6.08, ground + 8.65, Color("dfc596"))
+	_place_arch("Window_Wide_Round1", Vector3(center.x, ground + 7.02, front_z + 0.72), 0.0, Vector3(0.86, 0.86, 1.0), Color("f0ad65"))
+	for side in [-1.0, 1.0]:
+		_place_arch("Prop_MetalFence_Ornament", Vector3(center.x + side * 4.0, ground + 3.28, front_z - 0.18), 0, Vector3(0.8, 0.8, 0.8), Color("edbd64"))
+	var body := StaticBody3D.new()
+	body.name = "Robot Workshop Collision"
+	add_child(body)
+	_add_box_collider(body, Vector3(center.x - 4.2, ground + 1.5, front_z), Vector3(5.6, 3.0, 0.45))
+	_add_box_collider(body, Vector3(center.x + 4.2, ground + 1.5, front_z), Vector3(5.6, 3.0, 0.45))
+	_add_box_collider(body, Vector3(center.x, ground + 1.5, center.z - 4.0), Vector3(12.0, 3.0, 0.45))
+	for side in [-1.0, 1.0]:
+		_add_box_collider(body, Vector3(center.x + side * 6.0, ground + 1.5, center.z), Vector3(0.45, 3.0, 8.0))
+
+func _build_textured_gable(center_x: float, front_z: float, width: float, base_y: float, peak_y: float, tint: Color) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var left := Vector3(center_x - width * 0.5, base_y, front_z)
+	var right := Vector3(center_x + width * 0.5, base_y, front_z)
+	var peak := Vector3(center_x, peak_y, front_z)
+	for vertex_data in [[left, Vector2(0, 0)], [right, Vector2(1, 0)], [peak, Vector2(0.5, 1)]]:
+		surface.set_uv(vertex_data[1])
+		surface.add_vertex(vertex_data[0])
+	surface.generate_normals()
+	var gable := MeshInstance3D.new()
+	gable.name = "Textured Plaster Gable"
+	gable.mesh = surface.commit()
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = load(A + "T_Plaster_BaseColor.png")
+	material.albedo_color = tint
+	material.uv1_scale = Vector3(2.6, 2.6, 1.0)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.roughness = 0.9
+	gable.material_override = material
+	gable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(gable)
+
+func _build_ancient_forest_gate(center: Vector3) -> void:
+	var ground := _terrain_height(center.x, center.z)
+	var gate := _place_arch("DoorFrame_Round_Brick", Vector3(center.x, ground, center.z), 0, Vector3(2.3, 2.1, 1.25), Color("9c8670"))
+	if gate:
+		gate.name = "Ancient Forest Stone Gate"
+	_place_arch("Prop_Vine4", Vector3(center.x - 3.8, ground + 0.3, center.z + 0.25), 0, Vector3(1.6, 1.8, 1.4))
+	_place_arch("Prop_Vine9", Vector3(center.x + 3.9, ground + 0.2, center.z + 0.2), PI, Vector3(1.4, 1.7, 1.3))
+	for side in [-1.0, 1.0]:
+		var rune := MeshInstance3D.new()
+		rune.name = "Forest Gate Rune"
+		var rune_mesh := TorusMesh.new()
+		rune_mesh.inner_radius = 0.18
+		rune_mesh.outer_radius = 0.23
+		rune.mesh = rune_mesh
+		rune.position = Vector3(center.x + side * 3.0, ground + 2.4, center.z + 0.65)
+		rune.material_override = _emissive_material(Color("72dca7"), 0.5)
+		add_child(rune)
+
+func _build_star_bridge(center: Vector3) -> void:
+	var deck := {}
+	var y := _terrain_height(center.x - 8.0, center.z) + 0.18
+	var bridge_collision := StaticBody3D.new()
+	bridge_collision.name = "Starbridge Walkable Deck"
+	add_child(bridge_collision)
+	for x_index in range(-6, 7):
+		var x := center.x + float(x_index) * 1.35
+		var arch := 0.38 * (1.0 - pow(absf(float(x_index)) / 6.0, 2.0))
+		var deck_height := y + arch
+		for lane in range(-1, 2):
+			var z := center.z + float(lane) * 1.35
+			_store_transform(deck, "Floor_UnevenBrick", Vector3(x, deck_height - _terrain_height(x, z), z), 0.0, Vector3(0.72, 0.8, 0.72))
+		var collision := CollisionShape3D.new()
+		var step_shape := BoxShape3D.new()
+		step_shape.size = Vector3(1.48, 0.36, 4.12)
+		collision.shape = step_shape
+		collision.position = Vector3(x, deck_height - 0.19, center.z)
+		bridge_collision.add_child(collision)
+	_scatter_asset_batches(A, deck, true)
+	# Open balustrades and small brass ornaments outline both sides of the crossing.
+	for side: float in [-1.0, 1.0]:
+		for segment in range(-5, 6):
+			var x := center.x + float(segment) * 1.48
+			var z := center.z + side * 2.25
+			var post := MeshInstance3D.new()
+			post.name = "Starbridge Lantern Post"
+			var post_mesh := CylinderMesh.new()
+			post_mesh.top_radius = 0.075
+			post_mesh.bottom_radius = 0.105
+			post_mesh.height = 0.86
+			post.mesh = post_mesh
+			post.position = Vector3(x, y + 0.42, z)
+			post.material_override = _emissive_material(Color("e9cf89"), 0.22)
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(post)
+			if segment % 2 == 0:
+				var light := OmniLight3D.new()
+				light.name = "Starbridge Waylight"
+				light.position = post.position + Vector3(0, 0.65, 0)
+				light.light_color = Color("f6d990")
+				light.light_energy = 0.22
+				light.omni_range = 3.0
+				add_child(light)
+
+func _build_firefly_glen(center: Vector3) -> void:
+	var ground := _terrain_height(center.x, center.z)
+	var lights := CPUParticles3D.new()
+	lights.name = "Firefly Meadow Lights"
+	lights.add_to_group("magic_particles")
+	lights.position = Vector3(center.x, ground + 0.7, center.z)
+	lights.amount = 32
+	lights.lifetime = 6.0
+	lights.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	lights.emission_sphere_radius = 8.0
+	lights.direction = Vector3.UP
+	lights.spread = 180.0
+	lights.gravity = Vector3(0, 0.01, 0)
+	lights.initial_velocity_min = 0.025
+	lights.initial_velocity_max = 0.09
+	lights.scale_amount_min = 0.75
+	lights.scale_amount_max = 1.35
+	lights.color = Color("d5ff9b")
+	var mote := SphereMesh.new()
+	mote.radius = 0.08
+	mote.height = 0.16
+	lights.mesh = mote
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("d5ff9b")
+	glow.emission_enabled = true
+	glow.emission = Color("c4ff7c")
+	glow.emission_energy_multiplier = 2.6
+	lights.material_override = glow
+	add_child(lights)
+	var center_stone := MeshInstance3D.new()
+	center_stone.name = "Firefly Reading Stone"
+	var disc := TorusMesh.new()
+	disc.inner_radius = 1.1
+	disc.outer_radius = 1.25
+	center_stone.mesh = disc
+	center_stone.position = Vector3(center.x, ground + 0.12, center.z)
+	center_stone.material_override = _emissive_material(Color("9bdc84"), 0.28)
+	add_child(center_stone)
+	for index in range(8):
+		var angle := TAU * float(index) / 8.0
+		var firefly := MeshInstance3D.new()
+		firefly.name = "Floating Firefly %02d" % index
+		var mote_mesh := SphereMesh.new()
+		mote_mesh.radius = 0.095
+		mote_mesh.height = 0.19
+		firefly.mesh = mote_mesh
+		firefly.position = Vector3(center.x + cos(angle) * 3.8, ground + 1.15 + float(index % 3) * 0.22, center.z + sin(angle) * 3.2)
+		firefly.material_override = _emissive_material(Color("e5ff91"), 2.4)
+		firefly.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(firefly)
+		animated_props.append({"node": firefly, "origin": firefly.position, "phase": angle})
+
+func _emissive_material(color: Color, energy: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.42
+	material.metallic = 0.22
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	return material
 
 func _create_terrain_mesh(size: float, segments: int) -> ArrayMesh:
 	var surface := SurfaceTool.new()
@@ -400,8 +815,14 @@ func _create_terrain_mesh(size: float, segments: int) -> ArrayMesh:
 
 func _terrain_height(x: float, z: float) -> float:
 	var distance_from_play_area := Vector2(x, z + 4.0).length()
-	var rise := smoothstep(38.0, 62.0, distance_from_play_area)
-	return rise * (sin(x * 0.075 + sin(z * 0.035)) * 0.62 + cos(z * 0.11 - x * 0.025) * 0.32)
+	var rise := smoothstep(14.0, 88.0, distance_from_play_area)
+	var broad_rolls := sin(x * 0.075 + sin(z * 0.035)) * 1.2 + cos(z * 0.11 - x * 0.025) * 0.64
+	var ridge := exp(-pow((x + 57.0) / 17.0, 2.0) - pow((z - 4.0) / 30.0, 2.0)) * 2.4
+	var hillside := exp(-pow((x - 3.0) / 23.0, 2.0) - pow((z - 73.0) / 15.0, 2.0)) * 1.85
+	var northern_ridge := exp(-pow((z + 82.0) / 19.0, 2.0)) * (5.5 + 2.3 * sin(x * 0.055) * sin(x * 0.13))
+	var northern_foothills := exp(-pow((z + 52.0) / 20.0, 2.0)) * (1.1 + 0.65 * cos(x * 0.09))
+	var river_channel := exp(-pow((x - 32.0) / 3.7, 2.0)) * exp(-pow((z - 22.0) / 26.0, 4.0)) * 1.85
+	return rise * (0.25 + broad_rolls + ridge + hillside + northern_foothills + northern_ridge) - river_channel
 
 func _build_wind_grass() -> void:
 	var grass_mesh := _make_grass_tuft()
@@ -413,11 +834,10 @@ func _build_wind_grass() -> void:
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
 	var phases: Array[Color] = []
-	for index in range(2400):
-		var x := rng.randf_range(-32.0, 32.0)
-		var z := rng.randf_range(-28.0, 34.0)
-		if absf(x) < 6.4 and z > -17.0 and z < 22.0: continue
-		if absf(x) < 14.0 and z < -8.0 and z > -25.0: continue
+	for index in range(3600):
+		var x := rng.randf_range(-62.0, 62.0)
+		var z := rng.randf_range(-64.0, 72.0)
+		if _is_reserved_space(Vector2(x, z)): continue
 		var scale_value := rng.randf_range(0.45, 0.82)
 		var yaw := rng.randf_range(-PI, PI)
 		transforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value), Vector3(x, _terrain_height(x, z), z)))
@@ -441,83 +861,149 @@ func _build_wind_grass() -> void:
 	add_child(grass)
 	grass_batches.append(grass)
 
+func _is_reserved_space(point: Vector2) -> bool:
+	if absf(point.x) < 11.5 and point.y < -7.0 and point.y > -28.0:
+		return true
+	for quest_id in QUEST_POSITIONS:
+		var center: Vector3 = QUEST_POSITIONS[quest_id]
+		var clear_radius := 9.0 if quest_id in ["portal", "library", "robot"] else 7.5
+		if point.distance_to(Vector2(center.x, center.z)) < clear_radius:
+			return true
+	for route in route_paths:
+		for segment in range(route.size() - 1):
+			var a := Vector2(route[segment].x, route[segment].z)
+			var b := Vector2(route[segment + 1].x, route[segment + 1].z)
+			var edge := b - a
+			var t := clampf((point - a).dot(edge) / maxf(edge.length_squared(), 0.001), 0.0, 1.0)
+			if point.distance_to(a + edge * t) < 3.3:
+				return true
+	return false
+
 func _make_grass_tuft() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for blade_index in 3:
 		var angle := TAU * float(blade_index) / 3.0
-		var side := Vector3(cos(angle), 0, sin(angle)) * 0.038
-		var bend := Vector3(cos(angle + 0.7), 0, sin(angle + 0.7)) * 0.085
+		var side := Vector3(cos(angle), 0, sin(angle)) * 0.058
+		var bend := Vector3(cos(angle + 0.7), 0, sin(angle + 0.7)) * 0.13
 		var bottom := Vector3.ZERO
 		var left := bottom - side
 		var right := bottom + side
-		var tip := Vector3(0, 0.42 + 0.06 * float(blade_index % 2), 0) + bend
+		var tip := Vector3(0, 0.62 + 0.08 * float(blade_index % 2), 0) + bend
 		surface.add_vertex(left); surface.add_vertex(right); surface.add_vertex(tip)
 	surface.generate_normals()
 	return surface.commit()
 
 func _build_nature() -> void:
-	# Layered tree masses create a natural frame; imported tree scenes keep their bark and leaf textures.
-	var tree_types := ["CommonTree_1", "CommonTree_3", "CherryBlossom_3", "GiantPine_2"]
+	# Trees form named groves around the forest gate, library garden and firefly glade.
 	var trees := {}
+	_add_grove(trees, Vector2(-44.0, 22.0), 12, 12.5, "forest")
+	_add_grove(trees, Vector2(0.0, 54.0), 15, 14.0, "fireflies")
+	_add_grove(trees, Vector2(-37.0, -17.0), 7, 11.5, "library")
+	_add_grove(trees, Vector2(48.0, 5.0), 8, 12.5, "hillside")
+	_scatter_asset_batches(N, trees, false)
 	var tree_collision_body := StaticBody3D.new()
 	tree_collision_body.name = "Tree Trunk Collisions"
-	for i in range(48):
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var z := 31.0 - float(i) * 1.45
-		var spread := rng.randf_range(18.5, 32.0)
-		if z < -12.0 and z > -25.0: spread += 8.0
-		var x := side * spread + rng.randf_range(-2.2, 2.2)
-		var type_index := 3 if i % 11 in [0, 1] else (2 if i % 7 == 0 else (1 if i % 3 == 0 else 0))
-		var scale_value := rng.randf_range(0.72, 1.06)
-		if type_index == 2: scale_value *= 0.34
-		if type_index == 3: scale_value *= 0.32
-		_store_transform(trees, tree_types[type_index], Vector3(x, 0, z), rng.randf_range(-0.2, 0.2), Vector3.ONE * scale_value)
-		var trunk_radius := maxf(0.12, scale_value * 0.18)
-		var trunk_height := maxf(trunk_radius * 2.0, scale_value * 4.8)
-		var trunk_shape := CapsuleShape3D.new()
-		trunk_shape.radius = trunk_radius
-		trunk_shape.height = trunk_height
-		var trunk_collision := CollisionShape3D.new()
-		trunk_collision.shape = trunk_shape
-		trunk_collision.position = Vector3(x, trunk_height * 0.5, z)
-		tree_collision_body.add_child(trunk_collision)
+	for asset in trees:
+		for transform: Transform3D in trees[asset]:
+			var scale_value := transform.basis.get_scale().x
+			var trunk_radius := maxf(0.12, scale_value * 0.18)
+			var trunk_height := maxf(trunk_radius * 2.0, scale_value * 4.8)
+			var trunk_shape := CapsuleShape3D.new()
+			trunk_shape.radius = trunk_radius
+			trunk_shape.height = trunk_height
+			var trunk_collision := CollisionShape3D.new()
+			trunk_collision.shape = trunk_shape
+			trunk_collision.position = Vector3(transform.origin.x, transform.origin.y + trunk_height * 0.5, transform.origin.z)
+			tree_collision_body.add_child(trunk_collision)
 	add_child(tree_collision_body)
-	_scatter_asset_batches(N, trees, false)
-	var bushes := {}
-	for i in range(34):
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var pos := Vector3(side * rng.randf_range(5.5, 12.0), 0.0, rng.randf_range(-6.0, 20.0))
-		if absf(pos.z + 11.0) < 3.0 and absf(pos.x) < 8.0: continue
-		_store_transform(bushes, "Bush_Large_Flowers" if i % 3 == 0 else "Bush_Common_Flowers", pos, rng.randf_range(-PI, PI), Vector3.ONE * rng.randf_range(0.25, 0.42))
-	_scatter_asset_batches(N, bushes, false)
-	var undergrowth := {}
-	for i in range(92):
-		var pos := Vector3(rng.randf_range(-16.5, 16.5), 0, rng.randf_range(3.0, 19.0))
-		if absf(pos.x) < 4.1 and pos.z < 17.0: continue
-		var plant: String = ["Flower_1_Group", "Flower_3_Group", "Grass_Common_Tall", "Grass_Wispy_Tall", "Fern_1"][i % 5]
-		_store_transform(undergrowth, plant, pos, rng.randf_range(-PI, PI), Vector3.ONE * rng.randf_range(0.15, 0.3))
-	_scatter_asset_batches(N, undergrowth, false)
+	# Each garden bed is a small, deliberate cluster next to its lesson landmark.
+	var flowers := {}
+	_add_flower_bed(flowers, Vector2(-39.0, -8.0), 13, "Flower_1_Group", 4.0)
+	_add_flower_bed(flowers, Vector2(39.0, -8.0), 12, "Flower_3_Group", 4.0)
+	_add_flower_bed(flowers, Vector2(-43.0, 29.0), 22, "Bush_Large_Flowers", 6.0)
+	_add_flower_bed(flowers, Vector2(-12.0, 53.0), 15, "Flower_3_Group", 7.0)
+	_add_flower_bed(flowers, Vector2(12.0, 53.0), 15, "Flower_1_Group", 7.0)
+	_scatter_asset_batches(N, flowers, false)
 	var ferns := {}
-	for i in range(40):
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var pos := Vector3(side * rng.randf_range(7.5, 16.0), 0, rng.randf_range(5.0, 27.0))
-		_store_transform(ferns, "Fern_1" if i % 2 == 0 else "Fern_2", pos, rng.randf_range(-PI, PI), Vector3.ONE * rng.randf_range(0.32, 0.6))
+	_add_flower_bed(ferns, Vector2(-40.0, 14.0), 13, "Fern_1", 5.0)
+	_add_flower_bed(ferns, Vector2(-38.0, 30.0), 10, "Fern_2", 4.0)
+	_add_flower_bed(ferns, Vector2(37.0, 31.0), 12, "Grass_Wispy_Tall", 4.0)
 	_scatter_asset_batches(N, ferns, false)
 	var mushrooms := {}
-	for i in range(30):
-		var pos := Vector3(rng.randf_range(-25.0, 25.0), 0, rng.randf_range(5.0, 30.0))
-		if absf(pos.x) < 6.0 and pos.z < 22.0: continue
-		var mushroom: String = ["Mushroom_Common", "Mushroom_RedCap", "Mushroom_Laetiporus"][i % 3]
-		_store_transform(mushrooms, mushroom, pos, rng.randf_range(-PI, PI), Vector3.ONE * rng.randf_range(0.22, 0.42))
+	_add_flower_bed(mushrooms, Vector2(-40.0, 21.0), 12, "Mushroom_RedCap", 4.0)
+	_add_flower_bed(mushrooms, Vector2(6.5, 57.0), 9, "Mushroom_Laetiporus", 4.0)
 	_scatter_asset_batches(N, mushrooms, false)
-	# Alpine boulders and firs dissolve into the distance behind the lake.
+	var banks := {}
+	for side: float in [-1.0, 1.0]:
+		for index in range(14):
+			var z := 3.0 + float(index) * 2.9
+			var x := 32.0 + side * (5.2 + sin(float(index) * 0.52) * 0.7)
+			var rock := "Rock_Big_1" if index % 4 == 0 else "Rock_Medium_%d" % (index % 4 + 1)
+			_store_transform(banks, rock, Vector3(x, -0.1, z), float(index) * 0.63, Vector3(0.6, 0.44, 0.58))
+	_scatter_asset_batches(N, banks, false)
+	# The distant ridge uses a broken silhouette of boulders and pines, never a flat horizon wall.
 	var mountains := {}
-	for i in range(15):
-		var x := -44.0 + float(i) * 6.3
-		var peak := rng.randf_range(0.72, 1.25)
-		_store_transform(mountains, "Rock_Big_1" if i % 2 == 0 else "Rock_Big_2", Vector3(x, -0.3, -64.0 - rng.randf_range(0, 10)), rng.randf_range(-0.3, 0.3), Vector3(peak * 2.2, peak * 2.6, peak * 1.9))
-	_scatter_asset_batches(N, mountains, false)
+	for index in range(21):
+		var x := -72.0 + float(index) * 7.2
+		var z := -77.0 - float(index % 3) * 3.2
+		var height := 1.3 + float((index * 7) % 5) * 0.27
+		_store_transform(mountains, "Rock_Big_1" if index % 2 == 0 else "Rock_Big_2", Vector3(x, -0.18, z), -0.2 + float(index % 4) * 0.1, Vector3(height * 1.8, height * 2.4, height * 1.6))
+	var distant_firs := {}
+	for index in range(12):
+		var x := -63.0 + float(index) * 11.0
+		_store_transform(distant_firs, "GiantPine_2", Vector3(x, 0.0, -59.0 - float(index % 3) * 4.0), 0, Vector3.ONE * 0.62)
+	_scatter_asset_batches(N, distant_firs, false)
+
+func _add_grove(groups: Dictionary, center: Vector2, count: int, radius: float, theme: String) -> void:
+	for index in range(count):
+		var angle := TAU * float(index) / float(count) + float(count) * 0.13
+		var ring := radius + float(index % 3) * 1.35
+		var x := center.x + cos(angle) * ring
+		var z := center.y + sin(angle) * ring * 0.76
+		if _near_lesson_or_route(Vector2(x, z), 11.5, 5.0):
+			continue
+		var asset := "CommonTree_1"
+		var size := 0.88 + float((index * 3) % 5) * 0.07
+		if theme == "forest":
+			asset = "GiantPine_2" if index % 3 == 0 else "CommonTree_3"
+			size *= 0.46 if asset == "GiantPine_2" else 0.82
+		elif theme == "fireflies":
+			asset = "CherryBlossom_3" if index % 4 == 0 else "CommonTree_1"
+			size *= 0.42 if asset == "CherryBlossom_3" else 0.86
+		elif theme == "library":
+			asset = "CherryBlossom_3" if index % 2 == 0 else "CommonTree_1"
+			size *= 0.38 if asset == "CherryBlossom_3" else 0.78
+		else:
+			asset = "GiantPine_2" if index % 2 == 0 else "CommonTree_3"
+			size *= 0.44 if asset == "GiantPine_2" else 0.92
+		_store_transform(groups, asset, Vector3(x, 0, z), -angle * 0.12, Vector3.ONE * size)
+
+func _add_flower_bed(groups: Dictionary, center: Vector2, count: int, asset: String, radius: float) -> void:
+	for index in range(count):
+		var angle := TAU * float(index) / float(count)
+		var ring := radius * (0.32 + float(index % 5) * 0.13)
+		var x := center.x + cos(angle) * ring
+		var z := center.y + sin(angle) * ring * 0.72
+		if _near_lesson_or_route(Vector2(x, z), 5.0, 2.2):
+			continue
+		var size := 0.25 + float(index % 4) * 0.035
+		_store_transform(groups, asset, Vector3(x, 0, z), angle, Vector3.ONE * size)
+
+func _near_lesson_or_route(point: Vector2, lesson_clearance: float, route_clearance: float) -> bool:
+	for quest_id in QUEST_POSITIONS:
+		var center: Vector3 = QUEST_POSITIONS[quest_id]
+		if point.distance_to(Vector2(center.x, center.z)) < lesson_clearance:
+			return true
+	for route in route_paths:
+		for segment in range(route.size() - 1):
+			var a := Vector2(route[segment].x, route[segment].z)
+			var b := Vector2(route[segment + 1].x, route[segment + 1].z)
+			var edge := b - a
+			var t := clampf((point - a).dot(edge) / maxf(edge.length_squared(), 0.001), 0.0, 1.0)
+			if point.distance_to(a + edge * t) < route_clearance:
+				return true
+	return false
 
 func _place_nature(asset: String, at: Vector3, yaw := 0.0, scale_value := Vector3.ONE) -> Node3D:
 	var packed := load(N + asset + ".gltf") as PackedScene
@@ -534,7 +1020,8 @@ func _place_nature(asset: String, at: Vector3, yaw := 0.0, scale_value := Vector
 func _store_transform(groups: Dictionary, asset: String, at: Vector3, yaw: float, scale_value: Vector3) -> void:
 	if not groups.has(asset): groups[asset] = []
 	var basis := Basis(Vector3.UP, yaw).scaled(scale_value)
-	groups[asset].append(Transform3D(basis, at))
+	var grounded := Vector3(at.x, _terrain_height(at.x, at.z) + at.y, at.z)
+	groups[asset].append(Transform3D(basis, grounded))
 
 func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shadow: bool) -> void:
 	for asset in groups:
@@ -565,12 +1052,14 @@ func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shad
 		template.queue_free()
 
 func _build_lake_and_waterfall() -> void:
+	var center: Vector3 = QUEST_POSITIONS["loops"]
+	var river_y := _terrain_height(center.x, center.z) + 0.09
 	var pool := MeshInstance3D.new()
-	pool.name = "Moonwell Pool"
+	pool.name = "Starbridge River"
 	var pool_mesh := PlaneMesh.new()
-	pool_mesh.size = Vector2(13.0, 10.0)
+	pool_mesh.size = Vector2(8.1, 28.0)
 	pool.mesh = pool_mesh
-	pool.position = Vector3(17.5, 0.12, -22.0)
+	pool.position = Vector3(center.x, river_y, center.z)
 	var water := ShaderMaterial.new()
 	water.shader = load("res://shaders/shallow_water.gdshader")
 	water.set_shader_parameter("water_color", Color("48a8b8"))
@@ -578,11 +1067,11 @@ func _build_lake_and_waterfall() -> void:
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pool)
 	var waterfall := MeshInstance3D.new()
-	waterfall.name = "Silverfall"
+	waterfall.name = "Starbridge Silverfall"
 	var sheet := QuadMesh.new()
-	sheet.size = Vector2(4.0, 6.2)
+	sheet.size = Vector2(7.5, 4.2)
 	waterfall.mesh = sheet
-	waterfall.position = Vector3(17.5, 3.1, -28.0)
+	waterfall.position = Vector3(center.x, river_y + 1.8, center.z - 14.0)
 	var veil := ShaderMaterial.new()
 	veil.shader = load("res://shaders/waterfall.gdshader")
 	veil.set_shader_parameter("water_color", Color(0.38, 0.78, 0.91, 0.82))
@@ -590,21 +1079,24 @@ func _build_lake_and_waterfall() -> void:
 	waterfall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(waterfall)
 	var waterfall_rocks := {}
-	for i in range(8):
-		_store_transform(waterfall_rocks, "Rock_Medium_2", Vector3(12.5 + float(i % 4) * 2.3, 0.0, -27.8 - float(i / 4) * 1.2), 0.0, Vector3(0.56, 0.7, 0.5))
+	for i in range(10):
+		var x := center.x - 6.0 + float(i) * 1.33
+		_store_transform(waterfall_rocks, "Rock_Medium_2", Vector3(x, -0.15, center.z - 14.0), 0.0, Vector3(0.58, 0.7, 0.54))
 	_scatter_asset_batches(N, waterfall_rocks, false)
 
 func _build_lesson_sites() -> void:
-	var positions := [Vector3(-11, 0.0, 8), Vector3(11, 0.0, 8), Vector3(-12, 0, -4), Vector3(12, 0, -7), Vector3(-7, 0, 5), Vector3(7, 0, 5)]
 	for i in QUESTS.size():
 		var quest_id: String = QUESTS[i]
-		var at: Vector3 = positions[i]
+		var at: Vector3 = QUEST_POSITIONS[quest_id]
+		var ground := _terrain_height(at.x, at.z)
+		if quest_id == "loops":
+			ground = _bridge_deck_height(at.x, at.z)
 		var crystal := MeshInstance3D.new()
-		crystal.name = "Lesson Crystal " + quest_id
+		crystal.name = "Lesson Beacon " + quest_id
 		var crystal_mesh := PrismMesh.new()
 		crystal_mesh.size = Vector3(0.36, 0.68, 0.34)
 		crystal.mesh = crystal_mesh
-		crystal.position = at + Vector3(0, 0.82, 0)
+		crystal.position = Vector3(at.x, ground + 0.82, at.z)
 		crystal.rotation_degrees = Vector3(0, 15, 5)
 		var gem := StandardMaterial3D.new()
 		gem.albedo_color = QUEST_COLORS[i].lightened(0.32)
@@ -623,12 +1115,12 @@ func _build_lesson_sites() -> void:
 		ring_mesh.inner_radius = 0.38
 		ring_mesh.outer_radius = 0.43
 		ring.mesh = ring_mesh
-		ring.position = at + Vector3(0, 0.35, 0)
+		ring.position = Vector3(at.x, ground + 0.35, at.z)
 		ring.material_override = gem
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(ring)
 		var area := Area3D.new()
-		area.position = at
+		area.position = Vector3(at.x, ground, at.z)
 		area.set_meta("quest_id", quest_id)
 		area.set_meta("title", QUEST_TITLES[i])
 		var collision := CollisionShape3D.new()
@@ -641,65 +1133,41 @@ func _build_lesson_sites() -> void:
 		add_child(area)
 		quest_sites[quest_id] = area
 
+func _bridge_deck_height(x: float, z: float) -> float:
+	var center: Vector3 = QUEST_POSITIONS["loops"]
+	var base := _terrain_height(center.x - 8.0, center.z) + 0.18
+	var normalized_x := clampf(absf(x - center.x) / 8.1, 0.0, 1.0)
+	var arch := 0.38 * (1.0 - normalized_x * normalized_x)
+	return base + arch
+
 func _build_sky_magic() -> void:
-	for side in [-1.0, 1.0]:
-		var portal := MeshInstance3D.new()
-		var ring := TorusMesh.new()
-		ring.inner_radius = 1.32
-		ring.outer_radius = 1.52
-		portal.mesh = ring
-		portal.name = "Moon Gate"
-		portal.position = Vector3(side * 15.3, 2.25, -3.2)
-		portal.rotation.y = 0.08 * side
-		portal.rotation.x = PI * 0.5
-		var portal_core := MeshInstance3D.new()
-		var portal_quad := QuadMesh.new()
-		portal_quad.size = Vector2(2.62, 2.62)
-		portal_core.mesh = portal_quad
-		portal_core.name = "Runic Portal Veil"
-		portal_core.position = portal.position + Vector3(0, 0, -0.035)
-		var portal_material := ShaderMaterial.new()
-		portal_material.shader = load("res://shaders/portal_surface.gdshader")
-		portal_material.set_shader_parameter("portal_color", Color("8254dc"))
-		portal_core.material_override = portal_material
-		portal_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(portal_core)
-		var magic := StandardMaterial3D.new()
-		magic.albedo_color = Color("b58aff")
-		magic.metallic = 0.28
-		magic.roughness = 0.22
-		magic.emission_enabled = true
-		magic.emission = Color("8e5aff")
-		magic.emission_energy_multiplier = 1.8
-		portal.material_override = magic
-		portal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(portal)
-		var mist := CPUParticles3D.new()
-		mist.add_to_group("magic_particles")
-		mist.add_to_group("magic_particles")
-		mist.position = portal.position
-		mist.amount = 18
-		mist.lifetime = 3.8
-		mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		mist.emission_sphere_radius = 1.8
-		mist.direction = Vector3(0, 1, 0)
-		mist.spread = 180.0
-		mist.gravity = Vector3(0, 0.18, 0)
-		mist.initial_velocity_min = 0.08
-		mist.initial_velocity_max = 0.42
-		mist.scale_amount_min = 0.035
-		mist.scale_amount_max = 0.09
-		var draw := SphereMesh.new()
-		draw.radius = 0.08
-		draw.height = 0.16
-		mist.mesh = draw
-		var particle_mat := StandardMaterial3D.new()
-		particle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		particle_mat.albedo_color = Color(0.71, 0.57, 1.0, 0.82)
-		particle_mat.emission_enabled = true
-		particle_mat.emission = Color("9d72ff")
-		mist.material_override = particle_mat
-		add_child(mist)
+	var center: Vector3 = QUEST_POSITIONS["portal"]
+	var mist := CPUParticles3D.new()
+	mist.name = "Portal Plaza Starlight"
+	mist.add_to_group("magic_particles")
+	mist.position = Vector3(center.x, _terrain_height(center.x, center.z) + 1.6, center.z - 1.1)
+	mist.amount = 18
+	mist.lifetime = 3.8
+	mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	mist.emission_sphere_radius = 1.7
+	mist.direction = Vector3(0, 1, 0)
+	mist.spread = 180.0
+	mist.gravity = Vector3(0, 0.18, 0)
+	mist.initial_velocity_min = 0.08
+	mist.initial_velocity_max = 0.42
+	mist.scale_amount_min = 0.035
+	mist.scale_amount_max = 0.09
+	var mote := SphereMesh.new()
+	mote.radius = 0.08
+	mote.height = 0.16
+	mist.mesh = mote
+	var particle_material := StandardMaterial3D.new()
+	particle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	particle_material.albedo_color = Color(0.71, 0.57, 1.0, 0.82)
+	particle_material.emission_enabled = true
+	particle_material.emission = Color("9d72ff")
+	mist.material_override = particle_material
+	add_child(mist)
 
 func _process(delta: float) -> void:
 	var time := Time.get_ticks_msec() * 0.001
@@ -716,7 +1184,8 @@ func _process(delta: float) -> void:
 		_player_report_elapsed += delta
 		if _player_report_elapsed >= 0.25:
 			_player_report_elapsed = 0.0
-			GodotVueBridge.report_player_state(player.global_position, player.velocity, player.is_on_floor())
+			var animation_position := player.anim_player.current_animation_position if player.anim_player and player.anim_player.is_playing() else 0.0
+			GodotVueBridge.report_player_state(player.global_position, player.velocity, player.is_on_floor(), player.current_motion_state_name, animation_position)
 
 func _on_site_entered(body: Node3D, area: Area3D) -> void:
 	if body == player:

@@ -35,8 +35,8 @@ func report_ui_panel(panel: String, opened: bool) -> void:
 func report_performance(fps: int, profile: int) -> void:
 	post_message({"type":"performance_state", "fps":fps, "profile":profile})
 
-func report_player_state(position: Vector3, velocity: Vector3, grounded: bool) -> void:
-	post_message({"type":"player_state", "position":{"x":position.x, "y":position.y, "z":position.z}, "velocity":{"x":velocity.x, "y":velocity.y, "z":velocity.z}, "grounded":grounded})
+func report_player_state(position: Vector3, velocity: Vector3, grounded: bool, animation_state := "", animation_position := 0.0) -> void:
+	post_message({"type":"player_state", "position":{"x":position.x, "y":position.y, "z":position.z}, "velocity":{"x":velocity.x, "y":velocity.y, "z":velocity.z}, "grounded":grounded, "animation":animation_state, "animation_position":animation_position})
 
 func request_graphics_profile(profile: int) -> void:
 	post_message({"type":"graphics_profile", "profile":profile})

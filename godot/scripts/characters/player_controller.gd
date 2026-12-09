@@ -8,6 +8,8 @@ const SETTINGS_PATH := "user://player_settings.cfg"
 const MIN_ZOOM := 3.2
 const MAX_ZOOM := 10.5
 
+enum MotionState { IDLE, WALK, RUN, JUMP, FALL, LAND }
+
 @export var walk_speed := 4.4
 @export var run_speed := 7.3
 @export var jump_velocity := 4.8
@@ -20,7 +22,11 @@ var camera_pivot: Node3D
 var spring_arm: SpringArm3D
 var visual_root: Node3D
 var anim_player: AnimationPlayer
+var state_anim_player: AnimationPlayer
+var motion_pose: Node3D
 var active_animation := ""
+var current_motion_state := MotionState.IDLE
+var current_motion_state_name := "Idle"
 var _camera_dragging := false
 var _web_canvas: JavaScriptObject
 var _web_pointer_down_callback: JavaScriptObject
@@ -34,10 +40,18 @@ func _ready() -> void:
 	spring_arm = $CameraPivot/SpringArm3D
 	visual_root = $VisualRoot
 	visual_root.rotation.y = PI
+	var hero_model := visual_root.get_child(0)
+	visual_root.remove_child(hero_model)
+	motion_pose = Node3D.new()
+	motion_pose.name = "MotionPose"
+	visual_root.add_child(motion_pose)
+	motion_pose.add_child(hero_model)
 	# Keep yaw/pitch independent from the character and smooth only the rig position.
 	camera_pivot.top_level = true
 	camera_pivot.global_position = global_position + Vector3(0, 1.52, 0)
 	anim_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_configure_imported_animation_loops()
+	_create_motion_state_animations()
 	_load_settings()
 	if not GodotVueBridge.camera_cancel_requested.is_connected(release_mouse):
 		GodotVueBridge.camera_cancel_requested.connect(release_mouse)
@@ -45,7 +59,7 @@ func _ready() -> void:
 		_install_web_mouse_bridge()
 	if world_hud:
 		_connect_hud()
-	_play_animation_containing(["idle", "stand"])
+	_set_locomotion_animation("Idle", 1.0)
 
 func _connect_hud() -> void:
 	world_hud.set_mouse_sensitivity(mouse_sensitivity)
@@ -201,11 +215,11 @@ func set_world_hud(value: AcademyWorldHUD) -> void:
 	_connect_hud()
 
 func _physics_process(delta: float) -> void:
+	var grounded_before_move := is_on_floor()
 	if not is_on_floor():
 		velocity.y -= get_gravity().length() * delta
 	elif Input.is_action_just_pressed("jump"):
 		velocity.y = jump_velocity
-		_play_animation_containing(["jump", "takeoff"])
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var forward := -camera_pivot.global_basis.z
 	forward.y = 0.0
@@ -226,29 +240,116 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, walk_speed * 5.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, walk_speed * 5.0 * delta)
 	move_and_slide()
-	_update_animation(direction.length_squared() > 0.001, running)
+	_update_motion_state(grounded_before_move, running)
 
-func _update_animation(moving: bool, running: bool) -> void:
-	if not is_on_floor():
-		if not _play_animation_containing(["jump", "fall", "air"]):
-			_play_animation_containing(["idle"])
-	elif moving and running:
-		if not _play_animation_containing(["run", "sprint"]):
-			_play_animation_containing(["walk", "run"])
-	elif moving:
-		_play_animation_containing(["walk", "run"])
-	else:
-		_play_animation_containing(["idle", "stand"])
-
-func _play_animation_containing(terms: Array[String]) -> bool:
+func _configure_imported_animation_loops() -> void:
 	if anim_player == null:
-		return false
+		push_warning("The imported heroine scene has no AnimationPlayer.")
+		return
 	for animation_name in anim_player.get_animation_list():
+		var animation: Animation = anim_player.get_animation(animation_name)
 		var normalized := animation_name.to_lower()
-		for term in terms:
-			if normalized.contains(term):
-				if animation_name != active_animation:
-					anim_player.play(animation_name)
-					active_animation = animation_name
-				return true
-	return false
+		if normalized.contains("idle") or normalized.contains("walk") or normalized.contains("run") or normalized.contains("fly"):
+			animation.loop_mode = Animation.LOOP_LINEAR
+
+func _create_motion_state_animations() -> void:
+	state_anim_player = AnimationPlayer.new()
+	state_anim_player.name = "MotionStatePlayer"
+	state_anim_player.root_node = NodePath("..")
+	state_anim_player.callback_mode_process = AnimationPlayer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+	add_child(state_anim_player)
+	var library := AnimationLibrary.new()
+	library.add_animation("Jump", _make_pose_animation(0.34, [
+		[0.0, Vector3(0, 0.02, 0), Vector3(1, 1, 1)],
+		[0.13, Vector3(0, 0.16, 0), Vector3(1.02, 1.04, 1.02)],
+		[0.34, Vector3(0, 0.02, 0), Vector3(1, 1, 1)]
+	]))
+	library.add_animation("Fall", _make_pose_animation(0.62, [
+		[0.0, Vector3(0, 0.03, 0), Vector3(1, 1, 1)],
+		[0.31, Vector3(0, 0.09, 0), Vector3(1.015, 0.99, 1.015)],
+		[0.62, Vector3(0, 0.03, 0), Vector3(1, 1, 1)]
+	], true))
+	library.add_animation("Land", _make_pose_animation(0.28, [
+		[0.0, Vector3(0, 0.02, 0), Vector3(1, 1, 1)],
+		[0.07, Vector3(0, -0.035, 0), Vector3(1.04, 0.90, 1.04)],
+		[0.28, Vector3(0, 0.02, 0), Vector3(1, 1, 1)]
+	]))
+	state_anim_player.add_animation_library("", library)
+	state_anim_player.animation_finished.connect(_on_motion_pose_finished)
+
+func _make_pose_animation(duration: float, keys: Array, loops := false) -> Animation:
+	var animation := Animation.new()
+	animation.length = duration
+	animation.loop_mode = Animation.LOOP_LINEAR if loops else Animation.LOOP_NONE
+	var position_track := animation.add_track(Animation.TYPE_VALUE)
+	animation.track_set_path(position_track, NodePath("VisualRoot/MotionPose:position"))
+	var scale_track := animation.add_track(Animation.TYPE_VALUE)
+	animation.track_set_path(scale_track, NodePath("VisualRoot/MotionPose:scale"))
+	for key in keys:
+		animation.track_insert_key(position_track, float(key[0]), key[1])
+		animation.track_insert_key(scale_track, float(key[0]), key[2])
+	return animation
+
+func _update_motion_state(grounded_before_move: bool, running: bool) -> void:
+	var grounded := is_on_floor()
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	if not grounded:
+		if velocity.y > 0.0:
+			_set_pose_state(MotionState.JUMP, "Jump")
+		else:
+			_set_pose_state(MotionState.FALL, "Fall")
+		_set_locomotion_animation("Idle", 1.0)
+		return
+	if not grounded_before_move and current_motion_state != MotionState.LAND:
+		_set_pose_state(MotionState.LAND, "Land")
+		_set_locomotion_animation("Idle", 1.0)
+		return
+	if current_motion_state == MotionState.LAND and state_anim_player.is_playing():
+		_set_locomotion_animation("Idle", 1.0)
+		return
+	var moving := planar_speed > 0.18
+	if moving and running:
+		_set_pose_state(MotionState.RUN, "Run")
+		_set_locomotion_animation("Run", planar_speed / run_speed)
+	elif moving:
+		_set_pose_state(MotionState.WALK, "Walk")
+		_set_locomotion_animation("Walk", planar_speed / walk_speed)
+	else:
+		_set_pose_state(MotionState.IDLE, "Idle")
+		_set_locomotion_animation("Idle", 1.0)
+
+func _set_pose_state(state: int, state_name: String) -> void:
+	if current_motion_state == state:
+		return
+	current_motion_state = state
+	current_motion_state_name = state_name
+	if state in [MotionState.JUMP, MotionState.FALL, MotionState.LAND]:
+		state_anim_player.play(state_name)
+	else:
+		state_anim_player.stop(true)
+		motion_pose.position = Vector3.ZERO
+		motion_pose.scale = Vector3.ONE
+
+func _set_locomotion_animation(animation_name: String, rate: float) -> void:
+	if anim_player == null:
+		return
+	var clip_name := _find_animation_name(animation_name)
+	if clip_name.is_empty():
+		return
+	if clip_name != active_animation:
+		anim_player.play(clip_name, 0.12)
+		active_animation = clip_name
+	anim_player.speed_scale = 1.0 if animation_name == "Idle" else clampf(rate, 0.12, 1.3)
+
+func _find_animation_name(needle: String) -> String:
+	if anim_player == null:
+		return ""
+	for animation_name in anim_player.get_animation_list():
+		if animation_name.to_lower() == needle.to_lower():
+			return animation_name
+	return ""
+
+func _on_motion_pose_finished(animation_name: StringName) -> void:
+	if animation_name == "Land" and current_motion_state == MotionState.LAND:
+		current_motion_state = MotionState.IDLE
+		current_motion_state_name = "Idle"
