@@ -138,7 +138,7 @@ func run(player: AcademyPlayer) -> void:
 	if walk_cycles < 2:
 		failures.append("Walk clip did not loop continuously")
 	var run_positions: Array[float] = []
-	player.global_position = Vector3(0, 0, 14)
+	player.global_position = Vector3(0, float(world.call("_terrain_height", 0.0, 14.0)) + 0.06, 14)
 	player.velocity = Vector3.ZERO
 	await get_tree().physics_frame
 	await get_tree().create_timer(0.5).timeout

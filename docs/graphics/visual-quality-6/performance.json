@@ -1,0 +1,32 @@
+﻿[
+    {
+        "samples":  2114,
+        "averageFps":  35,
+        "onePercentLowFps":  20,
+        "averageFrameMs":  28.58,
+        "p99FrameMs":  50.1,
+        "maxFrameMs":  781.7,
+        "profile":  "Low",
+        "durationSeconds":  60.1
+    },
+    {
+        "samples":  3719,
+        "averageFps":  60,
+        "onePercentLowFps":  59.5,
+        "averageFrameMs":  16.66,
+        "p99FrameMs":  16.8,
+        "maxFrameMs":  116.5,
+        "profile":  "Medium",
+        "durationSeconds":  60.1
+    },
+    {
+        "samples":  3638,
+        "averageFps":  59.4,
+        "onePercentLowFps":  59.5,
+        "averageFrameMs":  16.83,
+        "p99FrameMs":  16.8,
+        "maxFrameMs":  366,
+        "profile":  "High",
+        "durationSeconds":  60.1
+    }
+]

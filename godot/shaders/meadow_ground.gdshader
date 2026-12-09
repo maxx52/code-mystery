@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-uniform vec3 deep_grass : source_color = vec3(0.27, 0.39, 0.18);
-uniform vec3 sunlit_grass : source_color = vec3(0.56, 0.67, 0.30);
-uniform vec3 meadow_earth : source_color = vec3(0.43, 0.32, 0.22);
+uniform vec3 deep_grass : source_color = vec3(0.20, 0.42, 0.19);
+uniform vec3 sunlit_grass : source_color = vec3(0.46, 0.74, 0.29);
+uniform vec3 meadow_earth : source_color = vec3(0.42, 0.34, 0.23);
 uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap;
 varying vec2 world_xz;
 
@@ -33,8 +33,8 @@ void fragment() {
 	float fine = value_noise(world_xz * 1.8);
 	float worn = smoothstep(0.48, 0.72, value_noise(world_xz * 0.055 + 19.0));
 	vec3 grass = mix(deep_grass, sunlit_grass, broad * 0.62 + fine * 0.10);
-	vec3 texture_color = texture(grass_albedo, world_xz * 0.105).rgb;
-	grass *= mix(vec3(0.82), texture_color * 1.52, 0.68);
-	ALBEDO = mix(grass, meadow_earth, worn * 0.30);
+	vec3 texture_color = texture(grass_albedo, world_xz * 0.14).rgb;
+	grass *= mix(vec3(0.94), texture_color * 1.24, 0.34);
+	ALBEDO = mix(grass, meadow_earth, worn * 0.13);
 	ROUGHNESS = 0.98;
 }

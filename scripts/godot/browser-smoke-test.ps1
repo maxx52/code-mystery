@@ -1,7 +1,8 @@
 param(
 	[string]$Url = 'http://127.0.0.1:5173/',
 	[int]$DebugPort = 9222,
-	[int]$TimeoutSeconds = 120
+	[int]$TimeoutSeconds = 240,
+	[int]$BenchmarkSeconds = 60
 )
 $ErrorActionPreference = 'Stop'
 
@@ -78,7 +79,7 @@ function Dispatch-MouseMove([double]$X, [double]$Y, [int]$Buttons = 0) {
 }
 
 function Get-GodotCameraDragging {
-	return [bool](Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='camera_drag_state');return a.length?!!a[a.length-1].payload.dragging:false})()")
+	return [bool](Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload&&(m.payload.type==='camera_drag_state'||m.payload.type==='camera_state'&&Object.prototype.hasOwnProperty.call(m.payload,'dragging')));return a.length?!!a[a.length-1].payload.dragging:false})()")
 }
 
 function Get-GodotCameraState {
@@ -163,9 +164,11 @@ try {
 			'--disable-dev-shm-usage',
 			'about:blank'
 		)
-		# Direct invocation detaches Edge's browser process reliably on this Windows workstation.
+		# Launch a normal visible desktop window so Chromium does not throttle WebGL
+		# rendering and requestAnimationFrame as an occluded background tab.
 		# Keep normal Chromium sandboxing enabled; no --no-sandbox argument is used.
-		$null = & $Edge @arguments
+		$edgeLaunch = Start-Process -FilePath $Edge -ArgumentList $arguments -PassThru -WindowStyle Normal
+		Start-Sleep -Seconds 2
 		$BrowserStarted = $true
 	}
 	$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -187,6 +190,8 @@ try {
 	$null = Invoke-Cdp 'Runtime.enable'
 	$null = Invoke-Cdp 'Log.enable'
 	$null = Invoke-Cdp 'Page.enable'
+	$null = Invoke-Cdp 'Emulation.setFocusEmulationEnabled' @{ enabled = $true }
+	$null = Invoke-Cdp 'Page.setWebLifecycleState' @{ state = 'active' }
 	$null = Invoke-Cdp 'Emulation.setDeviceMetricsOverride' @{ width = 1280; height = 720; deviceScaleFactor = 1; mobile = $false }
 	$null = Invoke-Cdp 'Page.bringToFront'
 	$browserShell = New-Object -ComObject WScript.Shell
@@ -246,38 +251,105 @@ try {
 	# Let WebAssembly and Compatibility-renderer shader compilation settle before the
 	# screenshot captures the HUD's live FPS sample.
 	Start-Sleep -Seconds 8
+	$null = Invoke-Cdp 'Page.bringToFront'
+	$benchmarkBrowser = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('--remote-debugging-port=' + $DebugPort) -and -not $_.CommandLine.Contains('--type=') } | Select-Object -First 1
+	if ($benchmarkBrowser) { $null = $browserShell.AppActivate([int]$benchmarkBrowser.ProcessId) }
 	$browserFps = @{}
+	$benchmarkResults = [Collections.Generic.List[object]]::new()
+	if ($BenchmarkSeconds -gt 0) {
+	$benchmarkRect = Evaluate-Js "(()=>{const r=document.querySelector('iframe.godot-frame').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"
+	$benchmarkX = [double]$benchmarkRect.x + [double]$benchmarkRect.width * 0.5
+	$benchmarkY = [double]$benchmarkRect.y + [double]$benchmarkRect.height * 0.5
+	$plazaVideoPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\docs\graphics\visual-quality-6\central-plaza-walk.webm'))
+	$null = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');f?.focus();c?.focus();return !!c})()"
 	for ($profile = 0; $profile -lt 3; $profile++) {
 		$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.postMessage({source:'code-mystery-vue',payload:{type:'graphics_profile',profile:$profile}},location.origin);'profile-requested'"
-		Start-Sleep -Seconds 4
-		$profileFps = Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='performance_state'&&m.payload.profile===$profile);return a.length?a[a.length-1].payload.fps:null})()"
-		if ($null -eq $profileFps) { $profileFps = Measure-EmbeddedFps }
-		$browserFps[[string]$profile] = $profileFps
+		Start-Sleep -Seconds 5
+		if ($profile -eq 1 -and $BenchmarkSeconds -ge 60) {
+			$recordingStart = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');if(!c?.captureStream||!f.contentWindow.MediaRecorder)return {ok:false,reason:'captureStream or MediaRecorder unavailable'};const stream=c.captureStream(24),chunks=[],rec=new f.contentWindow.MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:900000});rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};f.contentWindow.__plazaRecording={rec,chunks,stream};rec.start(500);return {ok:true,mime:rec.mimeType}})()"
+			if (-not $recordingStart.ok) { throw "Plaza walk recording could not start: $($recordingStart.reason)" }
+		}
+		$null = Evaluate-Js "(()=>{window.__cmPerfSamples=[];window.__cmPerfLast=0;window.__cmPerfActive=true;const tick=t=>{if(!window.__cmPerfActive)return;if(window.__cmPerfLast)window.__cmPerfSamples.push(t-window.__cmPerfLast);window.__cmPerfLast=t;window.requestAnimationFrame(tick)};window.requestAnimationFrame(tick);return 'sampler-running'})()"
+		Start-Sleep -Seconds 2
+		$rafPreflight = Evaluate-Js "({visible:document.visibilityState,focused:document.hasFocus(),samples:window.__cmPerfSamples.length})"
+		if ([int]$rafPreflight.samples -lt 30) { throw "Browser refresh-rate sampling is throttled before the benchmark: $(ConvertTo-Json $rafPreflight -Compress). Bring the dedicated Edge window into view and retry." }
+		Send-Key 'Shift' 'ShiftLeft' 16 $true
+		$currentMoveKey = @('w','KeyW',87)
+		Send-Key $currentMoveKey[0] $currentMoveKey[1] $currentMoveKey[2] $true
+		$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = $benchmarkX; y = $benchmarkY; button = 'left'; buttons = 1; clickCount = 1 }
+		$clock = [Diagnostics.Stopwatch]::StartNew()
+		$nextDirectionChange = 1.5
+		$nextCameraMove = 0.35
+		$cameraStep = 0
+		while ($clock.Elapsed.TotalSeconds -lt [double]$BenchmarkSeconds) {
+			if ($clock.Elapsed.TotalSeconds -ge $nextDirectionChange) {
+				Send-Key $currentMoveKey[0] $currentMoveKey[1] $currentMoveKey[2] $false
+				$currentMoveKey = if ($currentMoveKey[0] -eq 'w') { @('s','KeyS',83) } else { @('w','KeyW',87) }
+				Send-Key $currentMoveKey[0] $currentMoveKey[1] $currentMoveKey[2] $true
+				$nextDirectionChange += 1.5
+			}
+			if ($clock.Elapsed.TotalSeconds -ge $nextCameraMove) {
+				$cameraStep++
+				$offset = [math]::Sin($cameraStep * 0.28) * 145.0
+				$null = Dispatch-MouseMove ($benchmarkX + $offset) ($benchmarkY + [math]::Cos($cameraStep * 0.19) * 45.0) 1
+				$nextCameraMove += 0.35
+			}
+			Start-Sleep -Milliseconds 100
+		}
+		$clock.Stop()
+		Send-Key $currentMoveKey[0] $currentMoveKey[1] $currentMoveKey[2] $false
+		Send-Key 'Shift' 'ShiftLeft' 16 $false
+		$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mouseReleased'; x = $benchmarkX; y = $benchmarkY; button = 'left'; buttons = 0; clickCount = 1 }
+		if ($profile -eq 1 -and $BenchmarkSeconds -ge 60) {
+			$recordedBase64 = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),r=f?.contentWindow.__plazaRecording;if(!r)return Promise.resolve('');return new Promise(resolve=>{r.rec.onstop=()=>{const blob=new f.contentWindow.Blob(r.chunks,{type:r.rec.mimeType}),reader=new f.contentWindow.FileReader();reader.onload=()=>{r.stream.getTracks().forEach(t=>t.stop());resolve(String(reader.result).split(',')[1]||'')};reader.readAsDataURL(blob)};r.rec.stop()})})()"
+			if (-not $recordedBase64) { throw 'Browser canvas finished the plaza walk recording without video data.' }
+			[IO.File]::WriteAllBytes($plazaVideoPath, [Convert]::FromBase64String([string]$recordedBase64))
+			Write-Host "Central plaza browser walk video: $plazaVideoPath"
+		}
+		$measurement = Evaluate-Js "(()=>{window.__cmPerfActive=false;const a=window.__cmPerfSamples.slice(60);if(!a.length)return {samples:0,reason:'top-level requestAnimationFrame returned no intervals'};const t=a.slice().sort((x,y)=>x-y);const sum=a.reduce((n,x)=>n+x,0);const p99=t[Math.min(t.length-1,Math.ceil(t.length*.99)-1)];return {samples:a.length,averageFps:Math.round(a.length*1000/sum*10)/10,onePercentLowFps:Math.round(1000/p99*10)/10,averageFrameMs:Math.round(sum/a.length*100)/100,p99FrameMs:Math.round(p99*100)/100,maxFrameMs:Math.round(Math.max(...a)*100)/100}})()"
+		if ($measurement.samples -eq 0) { throw "Could not collect browser frame-time samples for profile $profile ($($measurement.reason))." }
+		$benchmarkNames = @('Low','Medium','High')
+		$measurement | Add-Member -NotePropertyName profile -NotePropertyValue $benchmarkNames[$profile]
+		$measurement | Add-Member -NotePropertyName durationSeconds -NotePropertyValue ([math]::Round($clock.Elapsed.TotalSeconds,1))
+		$benchmarkResults.Add($measurement)
+		$browserFps[[string]$profile] = $measurement.averageFps
+		Write-Host "$BenchmarkSeconds-second Edge benchmark $($benchmarkNames[$profile]): $(ConvertTo-Json $measurement -Compress)"
 	}
-	Write-Host "Browser FPS (profile index 0=Low, 1=Medium, 2=High): $(ConvertTo-Json $browserFps -Compress)"
+	$performanceReport = Join-Path $PSScriptRoot '..\..\docs\graphics\visual-quality-6\performance.json'
+	New-Item -ItemType Directory -Force -Path (Split-Path $performanceReport) | Out-Null
+	$benchmarkResults | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $performanceReport -Encoding UTF8
+	Write-Host "60-second Edge metrics (avg FPS, 1% low, frame times): $([IO.Path]::GetFullPath($performanceReport))"
 	$performanceMessages = Evaluate-Js "(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='performance_state').slice(-6).map(m=>m.payload)"
 	Write-Host "Godot performance bridge messages: $(ConvertTo-Json $performanceMessages -Compress -Depth 4)"
 	$script:MediumPerformancePassed = $null -ne $browserFps['1'] -and [double]$browserFps['1'] -ge 30.0
 	if (-not $script:MediumPerformancePassed) { Write-Warning "Medium graphics profile is below 30 FPS in Edge: $(ConvertTo-Json $browserFps -Compress)" }
 	$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.postMessage({source:'code-mystery-vue',payload:{type:'graphics_profile',profile:0}},location.origin);'low-profile'"
 	Start-Sleep -Seconds 2
+	} else {
+		$script:MediumPerformancePassed = $true
+		Write-Host 'Skipping performance benchmark; preserving the previously recorded 60-second runs.'
+	}
 	$null = Invoke-Cdp 'Page.bringToFront'
 	$browserProcess = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('--remote-debugging-port=' + $DebugPort) -and -not $_.CommandLine.Contains('--type=') } | Select-Object -First 1
 	if ($browserProcess) { $null = $browserShell.AppActivate([int]$browserProcess.ProcessId) }
 	$canvasRect = Evaluate-Js "(()=>{const r=document.querySelector('iframe.godot-frame').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"
 	$centerX = [double]$canvasRect.x + [double]$canvasRect.width * 0.5
 	$centerY = [double]$canvasRect.y + [double]$canvasRect.height * 0.5
+	$null = Evaluate-Js "(()=>{const c=document.querySelector('iframe.godot-frame').contentDocument.querySelector('#canvas'),w=document.querySelector('iframe.godot-frame').contentWindow;w.__cmPointerProbe=[];for(const t of ['pointerdown','pointermove','pointerup','mousedown','mousemove','mouseup'])c.addEventListener(t,e=>w.__cmPointerProbe.push({type:e.type,button:e.button,buttons:e.buttons,x:e.clientX,y:e.clientY}));return true})()"
 	$initialShot = Invoke-Cdp 'Page.captureScreenshot' @{ format = 'png'; captureBeyondViewport = $false }
 	[IO.File]::WriteAllBytes([IO.Path]::GetFullPath($Screenshot), [Convert]::FromBase64String($initialShot.data))
 	$initialCameraState = Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='camera_state');return a.length?a[0].payload:null})()"
 	if (-not $initialCameraState) { throw 'Godot did not publish its initial camera state.' }
+	Dispatch-MouseClick $centerX $centerY
+	Start-Sleep -Milliseconds 150
 	$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = $centerX; y = $centerY; button = 'left'; buttons = 1; clickCount = 1 }
 	Dispatch-MouseMove ($centerX + 80) ($centerY + 35) 1
 	Start-Sleep -Milliseconds 500
 	$cameraState = Get-GodotCameraState
 	$cameraRotated = $cameraState -and ([math]::Abs([double]$cameraState.yaw - [double]$initialCameraState.yaw) -ge 0.02 -or [math]::Abs([double]$cameraState.pitch - [double]$initialCameraState.pitch) -ge 0.02)
 	if (-not $cameraRotated -or -not (Get-GodotCameraDragging)) {
-		throw "Held left-button drag did not rotate the Godot camera. Start: $(ConvertTo-Json $initialCameraState -Compress) End: $(ConvertTo-Json $cameraState -Compress)"
+		$pointerProbe = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.__cmPointerProbe"
+		throw "Held left-button drag did not rotate the Godot camera. Events: $(ConvertTo-Json $pointerProbe -Compress); Start: $(ConvertTo-Json $initialCameraState -Compress) End: $(ConvertTo-Json $cameraState -Compress)"
 	}
 	$yawAfterMotion = [double]$cameraState.yaw
 	# Opening a Vue lesson while dragging must cancel the drag immediately.
@@ -302,7 +374,13 @@ try {
 	$zoomState = Get-GodotCameraState
 	if (-not $zoomState -or [double]$zoomState.zoom -ge [double]$initialCameraState.zoom) { throw "Mouse wheel did not zoom the Godot camera in. State: $(ConvertTo-Json $zoomState -Compress)" }
 	$zoomAfterWheel = [double]$zoomState.zoom
-	$null = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');f?.focus();c?.focus();return {frameActive:f?.contentDocument?.activeElement===c,hasFocus:f?.contentDocument?.hasFocus()}})()"
+	$focusState = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');f?.focus();c?.focus();return {frameActive:f?.contentDocument?.activeElement===c,hasFocus:f?.contentDocument?.hasFocus(),visibility:f?.contentDocument?.visibilityState,outerFocused:document.hasFocus()}})()"
+	if (-not $focusState.frameActive -or -not $focusState.hasFocus) {
+		Dispatch-MouseClick $centerX $centerY
+		$focusState = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');f?.focus();c?.focus();return {frameActive:f?.contentDocument?.activeElement===c,hasFocus:f?.contentDocument?.hasFocus(),visibility:f?.contentDocument?.visibilityState,outerFocused:document.hasFocus()}})()"
+	}
+	Write-Host "Godot keyboard focus: $(ConvertTo-Json $focusState -Compress)"
+	$null = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),d=f.contentDocument,w=f.contentWindow;w.__cmKeyboardProbe=[];d.addEventListener('keydown',e=>w.__cmKeyboardProbe.push({type:e.type,key:e.key,code:e.code,target:e.target?.id||e.target?.tagName}));d.addEventListener('keyup',e=>w.__cmKeyboardProbe.push({type:e.type,key:e.key,code:e.code,target:e.target?.id||e.target?.tagName}));return true})()"
 	$initialPlayerState = Get-GodotPlayerState
 	if (-not $initialPlayerState) { throw 'Godot did not publish player position telemetry.' }
 	$movementDeltas = @{}
@@ -315,7 +393,10 @@ try {
 		$after = Get-GodotPlayerState
 		$delta = [double]$after.position.($keyInfo[3]) - [double]$before.position.($keyInfo[3])
 		$movementDeltas[$keyInfo[0]] = [math]::Round($delta, 3)
-		if ($delta * [double]$keyInfo[4] -lt 0.35) { throw "WASD key $($keyInfo[0]) did not move the character in the expected direction: delta=$delta before=$(ConvertTo-Json $before -Compress) after=$(ConvertTo-Json $after -Compress)" }
+		if ($delta * [double]$keyInfo[4] -lt 0.35) {
+			$keyProbe = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.__cmKeyboardProbe"
+			throw "WASD key $($keyInfo[0]) did not move the character in the expected direction: delta=$delta; focus=$(ConvertTo-Json $focusState -Compress); DOM keys=$(ConvertTo-Json $keyProbe -Compress); before=$(ConvertTo-Json $before -Compress); after=$(ConvertTo-Json $after -Compress)"
+		}
 	}
 	$runBefore = Get-GodotPlayerState
 	Send-Key 'Shift' 'ShiftLeft' 16 $true
@@ -329,12 +410,14 @@ try {
 	if ($runDistance -lt 0.7) { throw "Shift+W did not run; displacement=$runDistance" }
 	$jumpBefore = Get-GodotPlayerState
 	Send-Key ' ' 'Space' 32 $true
-	Start-Sleep -Milliseconds 180
+	Start-Sleep -Milliseconds 240
+	$jumpMid = Get-GodotPlayerState
 	Send-Key ' ' 'Space' 32 $false
-	Start-Sleep -Milliseconds 250
+	Start-Sleep -Milliseconds 180
 	$jumpAfter = Get-GodotPlayerState
-	if ([double]$jumpAfter.position.y - [double]$jumpBefore.position.y -lt 0.2) { throw 'Space did not make the character jump.' }
-	$jumpDelta = [math]::Round([double]$jumpAfter.position.y - [double]$jumpBefore.position.y, 3)
+	$jumpPeak = [math]::Max([double]$jumpMid.position.y, [double]$jumpAfter.position.y)
+	if ($jumpPeak - [double]$jumpBefore.position.y -lt 0.2) { throw "Space did not make the character jump. Before=$(ConvertTo-Json $jumpBefore -Compress) Mid=$(ConvertTo-Json $jumpMid -Compress) After=$(ConvertTo-Json $jumpAfter -Compress)" }
+	$jumpDelta = [math]::Round($jumpPeak - [double]$jumpBefore.position.y, 3)
 	Write-Host "Browser player movement verified: $(ConvertTo-Json $movementDeltas -Compress); run distance=$([math]::Round($runDistance,3)); jump delta=$jumpDelta."
 	Write-Host 'Held-left-drag, button release, free-pointer motion, and wheel zoom verified.'
 	$landDeadline = (Get-Date).AddSeconds(4)
