@@ -91,6 +91,11 @@ func _ready() -> void:
 			add_child(probe)
 			probe.run(player)
 			break
+		if argument == "--test-star-bridge":
+			var bridge_probe: Node = load("res://tests/star_bridge_traversal_test.gd").new()
+			add_child(bridge_probe)
+			bridge_probe.run(player)
+			break
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
@@ -499,13 +504,18 @@ func _build_path_network() -> void:
 		[Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16)],
 		[Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16)],
 		[Vector3(-4, 0, 3), Vector3(-10, 0, 10), Vector3(-18, 0, 16), Vector3(-25, 0, 20), Vector3(-32, 0, 22)],
-		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(18, 0, 15), Vector3(23, 0, 19), Vector3(24, 0, 22)],
-		[Vector3(6, 0, 6), Vector3(11, 0, 12), Vector3(8, 0, 20), Vector3(2, 0, 30), Vector3(-1, 0, 42), Vector3(0, 0, 52)]
+		# The west approach now arrives at the buried start of the bridge ramp.
+		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
+		[Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)]
 	]
 	route_paths = routes
 	_build_paved_plaza(Vector3(0, _terrain_height(0, 1.5) + 0.13, 1.5), 8.0)
 	for route in routes:
-		_build_path_ribbon(route, 3.4)
+		# The terrain collider below these decorative ribbons is the walkable surface.
+		# Thin one-sided concave path colliders created invisible lips at route junctions.
+		_build_path_ribbon(route, 3.4, false)
+	# Keep planting and props clear of the full bridge deck as well as its paths.
+	route_paths.append([Vector3(19.8, 0, QUEST_POSITIONS["loops"].z), Vector3(44.2, 0, QUEST_POSITIONS["loops"].z)])
 
 func _build_paved_plaza(center: Vector3, radius: float) -> void:
 	var surface := SurfaceTool.new()
@@ -536,7 +546,7 @@ func _build_paved_plaza(center: Vector3, radius: float) -> void:
 	add_child(plaza)
 	_add_walkable_surface_collision(plaza.mesh, "Academy Court Paving Collision")
 
-func _build_path_ribbon(points: Array, width: float) -> void:
+func _build_path_ribbon(points: Array, width: float, add_collision := true) -> void:
 	if points.size() < 2:
 		return
 	var centers: Array[Vector3] = []
@@ -601,7 +611,8 @@ func _build_path_ribbon(points: Array, width: float) -> void:
 	ribbon.material_override = material
 	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ribbon)
-	_add_walkable_surface_collision(ribbon.mesh, "Academy Route Paving Collision")
+	if add_collision:
+		_add_walkable_surface_collision(ribbon.mesh, "Academy Route Paving Collision")
 
 func _add_road_end_cap(surface: SurfaceTool, center: Vector3, outward: Vector3, width: float) -> void:
 	outward.y = 0.0
@@ -970,49 +981,115 @@ func _build_ancient_forest_gate(center: Vector3) -> void:
 		add_child(rune)
 
 func _build_star_bridge(center: Vector3) -> void:
-	var deck := {}
-	var y := _terrain_height(center.x - 8.0, center.z) + 0.18
+	var deck_surface := SurfaceTool.new()
+	deck_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x_min := center.x - 12.1
+	var x_max := center.x + 12.1
+	var longitudinal_segments := 80
+	var cross_segments := 8
+	var deck_half_width := 2.04
+	for x_index in range(longitudinal_segments):
+		var x0 := lerpf(x_min, x_max, float(x_index) / float(longitudinal_segments))
+		var x1 := lerpf(x_min, x_max, float(x_index + 1) / float(longitudinal_segments))
+		for z_index in range(cross_segments):
+			var z0 := center.z - deck_half_width + 2.0 * deck_half_width * float(z_index) / float(cross_segments)
+			var z1 := center.z - deck_half_width + 2.0 * deck_half_width * float(z_index + 1) / float(cross_segments)
+			var a := Vector3(x0, _bridge_deck_height(x0, z0), z0)
+			var b := Vector3(x1, _bridge_deck_height(x1, z0), z0)
+			var c := Vector3(x0, _bridge_deck_height(x0, z1), z1)
+			var d := Vector3(x1, _bridge_deck_height(x1, z1), z1)
+			# Upward winding is shared by the rendered deck and its one-sided collision.
+			for vertex_data in [[a, Vector2(x0, z0) * 0.34], [c, Vector2(x0, z1) * 0.34], [b, Vector2(x1, z0) * 0.34], [b, Vector2(x1, z0) * 0.34], [c, Vector2(x0, z1) * 0.34], [d, Vector2(x1, z1) * 0.34]]:
+				deck_surface.set_uv(vertex_data[1])
+				deck_surface.add_vertex(vertex_data[0])
+	deck_surface.generate_normals()
+	var deck_mesh := deck_surface.commit()
+	var deck := MeshInstance3D.new()
+	deck.name = "Starbridge Continuous Sloped Deck"
+	deck.mesh = deck_mesh
+	var paving := StandardMaterial3D.new()
+	paving.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
+	paving.albedo_color = Color("f4e3c4")
+	paving.roughness = 0.88
+	deck.material_override = paving
+	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(deck)
 	var bridge_collision := StaticBody3D.new()
-	bridge_collision.name = "Starbridge Walkable Deck"
+	bridge_collision.name = "Starbridge Continuous Walkable Collision"
+	var collision_step := (x_max - x_min) / float(longitudinal_segments)
+	for segment in longitudinal_segments:
+		var segment_x := x_min + (float(segment) + 0.5) * collision_step
+		var top_y := _bridge_collision_height(segment_x, center.z)
+		var segment_collision := CollisionShape3D.new()
+		segment_collision.name = "Bridge Floor %02d" % segment
+		var segment_shape := BoxShape3D.new()
+		segment_shape.size = Vector3(collision_step + 0.015, 0.22, deck_half_width * 2.0)
+		segment_collision.shape = segment_shape
+		segment_collision.position = Vector3(segment_x, top_y - 0.11, center.z)
+		bridge_collision.add_child(segment_collision)
 	add_child(bridge_collision)
-	for x_index in range(-6, 7):
-		var x := center.x + float(x_index) * 1.35
-		var arch := 0.38 * (1.0 - pow(absf(float(x_index)) / 6.0, 2.0))
-		var deck_height := y + arch
-		for lane in range(-1, 2):
-			var z := center.z + float(lane) * 1.35
-			_store_transform(deck, "Floor_UnevenBrick", Vector3(x, deck_height - _terrain_height(x, z), z), 0.0, Vector3(0.72, 0.8, 0.72))
-		var collision := CollisionShape3D.new()
-		var step_shape := BoxShape3D.new()
-		step_shape.size = Vector3(1.48, 0.36, 4.12)
-		collision.shape = step_shape
-		collision.position = Vector3(x, deck_height - 0.19, center.z)
-		bridge_collision.add_child(collision)
-	_scatter_asset_batches(A, deck, true)
-	# Open balustrades and small brass ornaments outline both sides of the crossing.
+	# Stone uprights and paired brass rails keep the full 3.9 m walking lane open.
+	var rail_body := StaticBody3D.new()
+	rail_body.name = "Starbridge Balustrade Collision"
+	add_child(rail_body)
+	var rail_start := center.x - 8.1
+	var rail_end := center.x + 8.1
+	var rail_segments := 12
 	for side: float in [-1.0, 1.0]:
-		for segment in range(-5, 6):
-			var x := center.x + float(segment) * 1.48
-			var z := center.z + side * 2.25
-			var post := MeshInstance3D.new()
-			post.name = "Starbridge Lantern Post"
+		var rail_z := center.z + side * 2.12
+		for post_index in range(rail_segments + 1):
+			var post_x := lerpf(rail_start, rail_end, float(post_index) / float(rail_segments))
+			var deck_y := _bridge_deck_height(post_x, rail_z)
 			var post_mesh := CylinderMesh.new()
-			post_mesh.top_radius = 0.075
-			post_mesh.bottom_radius = 0.105
-			post_mesh.height = 0.86
+			post_mesh.top_radius = 0.11
+			post_mesh.bottom_radius = 0.16
+			post_mesh.height = 0.82
+			var post := MeshInstance3D.new()
+			post.name = "Starbridge Stone Baluster"
 			post.mesh = post_mesh
-			post.position = Vector3(x, y + 0.42, z)
-			post.material_override = _emissive_material(Color("e9cf89"), 0.22)
+			post.position = Vector3(post_x, deck_y + 0.41, rail_z)
+			post.material_override = _emissive_material(Color("e9cf89"), 0.12)
 			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(post)
-			if segment % 2 == 0:
-				var light := OmniLight3D.new()
-				light.name = "Starbridge Waylight"
-				light.position = post.position + Vector3(0, 0.65, 0)
-				light.light_color = Color("f6d990")
-				light.light_energy = 0.22
-				light.omni_range = 3.0
-				add_child(light)
+			var post_collision := CollisionShape3D.new()
+			var post_shape := CylinderShape3D.new()
+			post_shape.radius = 0.14
+			post_shape.height = 0.82
+			post_collision.shape = post_shape
+			post_collision.position = post.position
+			rail_body.add_child(post_collision)
+			if post_index < rail_segments:
+				var next_x := lerpf(rail_start, rail_end, float(post_index + 1) / float(rail_segments))
+				var span := next_x - post_x
+				var middle_x := (post_x + next_x) * 0.5
+				var middle_y := _bridge_deck_height(middle_x, rail_z)
+				for rail_height in [0.48, 0.76]:
+					var rail_mesh := CylinderMesh.new()
+					rail_mesh.top_radius = 0.065 if rail_height > 0.5 else 0.085
+					rail_mesh.bottom_radius = rail_mesh.top_radius
+					rail_mesh.height = span + 0.04
+					var rail := MeshInstance3D.new()
+					rail.name = "Starbridge Brass Handrail"
+					rail.mesh = rail_mesh
+					rail.rotation.z = PI * 0.5
+					rail.position = Vector3(middle_x, middle_y + rail_height, rail_z)
+					rail.material_override = _emissive_material(Color("e9cf89"), 0.2)
+					rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					add_child(rail)
+					var rail_collision := CollisionShape3D.new()
+					var rail_shape := BoxShape3D.new()
+					rail_shape.size = Vector3(span + 0.05, 0.15, 0.15)
+					rail_collision.shape = rail_shape
+					rail_collision.position = rail.position
+					rail_body.add_child(rail_collision)
+				if post_index % 2 == 0:
+					var light := OmniLight3D.new()
+					light.name = "Starbridge Waylight"
+					light.position = post.position + Vector3(0, 0.65, 0)
+					light.light_color = Color("f6d990")
+					light.light_energy = 0.22
+					light.omni_range = 3.0
+					add_child(light)
 
 func _build_firefly_glen(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
@@ -1420,10 +1497,33 @@ func _build_lesson_sites() -> void:
 
 func _bridge_deck_height(x: float, z: float) -> float:
 	var center: Vector3 = QUEST_POSITIONS["loops"]
-	var base := _terrain_height(center.x - 8.0, center.z) + 0.18
-	var normalized_x := clampf(absf(x - center.x) / 8.1, 0.0, 1.0)
-	var arch := 0.38 * (1.0 - normalized_x * normalized_x)
-	return base + arch
+	var west_bank := center.x - 8.1
+	var east_bank := center.x + 8.1
+	var west_height := _terrain_height(west_bank, center.z) + 0.03
+	var east_height := _terrain_height(east_bank, center.z) + 0.03
+	if x < west_bank:
+		return _terrain_height(x, z) + 0.03
+	if x > east_bank:
+		return _terrain_height(x, z) + 0.03
+	var across := clampf((x - west_bank) / (east_bank - west_bank), 0.0, 1.0)
+	var interpolated_bank_height := lerpf(west_height, east_height, across)
+	var arch := 0.46 * 4.0 * across * (1.0 - across)
+	return interpolated_bank_height + arch
+
+func _bridge_collision_height(x: float, z: float) -> float:
+	var center: Vector3 = QUEST_POSITIONS["loops"]
+	var west_bank := center.x - 8.1
+	var east_bank := center.x + 8.1
+	var west_height := _terrain_height(west_bank, center.z) - 0.03
+	var east_height := _terrain_height(east_bank, center.z) - 0.03
+	if x < west_bank or x > east_bank:
+		# Keep the collision ramp just below the heightfield so the seam cannot
+		# become a vertical lip; the terrain remains the support until the deck rises.
+		return _terrain_height(x, z) - 0.03
+	var across := clampf((x - west_bank) / (east_bank - west_bank), 0.0, 1.0)
+	var interpolated_bank_height := lerpf(west_height, east_height, across)
+	var arch := 0.46 * 4.0 * across * (1.0 - across)
+	return interpolated_bank_height + arch
 
 func _build_sky_magic() -> void:
 	var center: Vector3 = QUEST_POSITIONS["portal"]

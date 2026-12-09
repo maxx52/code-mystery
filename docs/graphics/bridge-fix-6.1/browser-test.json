@@ -1,0 +1,21 @@
+﻿{
+    "browser":  "Microsoft Edge with hardware WebGL",
+    "renderer":  "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "viewport":  {
+                     "width":  1280,
+                     "height":  720
+                 },
+    "approach":  {
+                     "x":  24.0029296875,
+                     "y":  0.131930574774742,
+                     "z":  23.6050720214844
+                 },
+    "walkFarBankX":  50.8512649536133,
+    "walkReturnX":  23.8347682952881,
+    "runFarBankX":  58.1488037109375,
+    "minimumWalkHeight":  -0.481,
+    "airborneWalkSamples":  0,
+    "lessonOpenedByE":  true,
+    "progressBefore":  "[\"portal\"]",
+    "progressAfter":  "[\"portal\"]"
+}

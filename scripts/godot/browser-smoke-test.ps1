@@ -2,7 +2,8 @@ param(
 	[string]$Url = 'http://127.0.0.1:5173/',
 	[int]$DebugPort = 9222,
 	[int]$TimeoutSeconds = 240,
-	[int]$BenchmarkSeconds = 60
+	[int]$BenchmarkSeconds = 60,
+	[switch]$BridgeTraversalOnly
 )
 $ErrorActionPreference = 'Stop'
 
@@ -100,6 +101,44 @@ function Send-Key([string]$Key, [string]$Code, [int]$VirtualKey, [bool]$Down) {
 	$null = Invoke-Cdp 'Input.dispatchKeyEvent' @{ type = $kind; key = $Key; code = $Code; windowsVirtualKeyCode = $VirtualKey }
 }
 
+function Move-KeyForSeconds([string]$Key, [string]$Code, [int]$VirtualKey, [double]$Seconds, [bool]$Running = $false) {
+	if ($Running) { Send-Key 'Shift' 'ShiftLeft' 16 $true }
+	$before = Get-GodotPlayerState
+	Send-Key $Key $Code $VirtualKey $true
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	$states = [Collections.Generic.List[object]]::new()
+	while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+		Start-Sleep -Milliseconds 200
+		$state = Get-GodotPlayerState
+		if ($state) { $states.Add($state) }
+	}
+	$clock.Stop()
+	Send-Key $Key $Code $VirtualKey $false
+	if ($Running) { Send-Key 'Shift' 'ShiftLeft' 16 $false }
+	Start-Sleep -Milliseconds 300
+	$after = Get-GodotPlayerState
+	return @{ before = $before; after = $after; samples = @($states) }
+}
+
+function Move-KeyPairForSeconds([string]$FirstKey, [string]$FirstCode, [int]$FirstVirtualKey, [string]$SecondKey, [string]$SecondCode, [int]$SecondVirtualKey, [double]$Seconds) {
+	$before = Get-GodotPlayerState
+	Send-Key $FirstKey $FirstCode $FirstVirtualKey $true
+	Send-Key $SecondKey $SecondCode $SecondVirtualKey $true
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	$states = [Collections.Generic.List[object]]::new()
+	while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+		Start-Sleep -Milliseconds 200
+		$state = Get-GodotPlayerState
+		if ($state) { $states.Add($state) }
+	}
+	$clock.Stop()
+	Send-Key $FirstKey $FirstCode $FirstVirtualKey $false
+	Send-Key $SecondKey $SecondCode $SecondVirtualKey $false
+	Start-Sleep -Milliseconds 300
+	$after = Get-GodotPlayerState
+	return @{ before = $before; after = $after; samples = @($states) }
+}
+
 function Test-ContinuousLocomotion([bool]$Running, [int]$DurationSeconds = 20) {
 	$keys = @(@('w','KeyW',87), @('s','KeyS',83))
 	if ($Running) { Send-Key 'Shift' 'ShiftLeft' 16 $true }
@@ -194,6 +233,9 @@ try {
 	$null = Invoke-Cdp 'Page.setWebLifecycleState' @{ state = 'active' }
 	$null = Invoke-Cdp 'Emulation.setDeviceMetricsOverride' @{ width = 1280; height = 720; deviceScaleFactor = 1; mobile = $false }
 	$null = Invoke-Cdp 'Page.bringToFront'
+	if ($BridgeTraversalOnly) {
+		$null = Invoke-Cdp 'Page.addScriptToEvaluateOnNewDocument' @{ source = "localStorage.setItem('code-mystery-progress-v1',JSON.stringify(['portal']));localStorage.setItem('code-mystery-mastery-v1','[]');" }
+	}
 	$browserShell = New-Object -ComObject WScript.Shell
 	$null = $browserShell.AppActivate([string]$Page.title)
 	$null = Invoke-Cdp 'Page.navigate' @{ url = $Url }
@@ -212,9 +254,11 @@ try {
 	# Let Babylon finish its asynchronous post-process shader compilation before the
 	# test deliberately disposes the legacy renderer by switching to Godot.
 	Start-Sleep -Seconds 4
-	$legacyShot = Invoke-Cdp 'Page.captureScreenshot' @{ format = 'png'; captureBeyondViewport = $false }
-	[IO.File]::WriteAllBytes([IO.Path]::GetFullPath($LegacyScreenshot), [Convert]::FromBase64String($legacyShot.data))
-	Write-Host "Legacy Babylon screenshot: $([IO.Path]::GetFullPath($LegacyScreenshot))"
+	if (-not $BridgeTraversalOnly) {
+		$legacyShot = Invoke-Cdp 'Page.captureScreenshot' @{ format = 'png'; captureBeyondViewport = $false }
+		[IO.File]::WriteAllBytes([IO.Path]::GetFullPath($LegacyScreenshot), [Convert]::FromBase64String($legacyShot.data))
+		Write-Host "Legacy Babylon screenshot: $([IO.Path]::GetFullPath($LegacyScreenshot))"
+	}
 	$null = Evaluate-Js "document.querySelector('.world-switch').click();'switched'"
 	$frameReady = $false
 	$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -248,6 +292,87 @@ try {
 	if (-not $protocol.canvas) { throw 'Godot Web did not create its canvas.' }
 	if (-not $protocol.webglRenderer -or $protocol.webglRenderer -match 'SwiftShader|llvmpipe|Software Rasterizer') { throw "Edge WebGL did not expose a hardware renderer: $($protocol.webglRenderer)" }
 	Write-Host "Godot WebGL renderer: $($protocol.webglRenderer); viewport $($protocol.viewport.width)x$($protocol.viewport.height)."
+	if ($BridgeTraversalOnly) {
+		Start-Sleep -Seconds 5
+		$playerState = Get-GodotPlayerState
+		if (-not $playerState) { throw 'Godot did not publish player position telemetry.' }
+		$progressBefore = Evaluate-Js "localStorage.getItem('code-mystery-progress-v1')"
+		if ($progressBefore -ne '["portal"]') { throw "The isolated progress sentinel was not restored by Vue: $progressBefore" }
+		$cameraState = Get-GodotCameraState
+		if ($cameraState -and [math]::Abs([double]$cameraState.yaw) -gt 0.005) {
+			$cameraRect = Evaluate-Js "(()=>{const r=document.querySelector('iframe.godot-frame').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"
+			$cameraX = [double]$cameraRect.x + [double]$cameraRect.width * 0.5
+			$cameraY = [double]$cameraRect.y + [double]$cameraRect.height * 0.5
+			$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = $cameraX; y = $cameraY; button = 'left'; buttons = 1; clickCount = 1 }
+			Dispatch-MouseMove ($cameraX + [double]$cameraState.yaw / 0.0024) $cameraY 1
+			$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mouseReleased'; x = $cameraX + [double]$cameraState.yaw / 0.0024; y = $cameraY; button = 'left'; buttons = 0; clickCount = 1 }
+			Start-Sleep -Milliseconds 300
+		}
+		$cameraState = Get-GodotCameraState
+		if ($cameraState -and [math]::Abs([double]$cameraState.yaw) -gt 0.03) { throw "Could not align the bridge test camera with world axes: $(ConvertTo-Json $cameraState -Compress)" }
+		$spawn = Get-GodotPlayerState
+		if ([math]::Abs([double]$spawn.position.x) -gt 2.0 -or [math]::Abs([double]$spawn.position.z - 14.0) -gt 2.0) { throw "Unexpected bridge test spawn: $(ConvertTo-Json $spawn -Compress)" }
+		$approachEast = Move-KeyForSeconds 'd' 'KeyD' 68 2.5
+		$approachNorth = Move-KeyForSeconds 'w' 'KeyW' 87 0.45
+		$approachEastTurn = Move-KeyForSeconds 'd' 'KeyD' 68 1.1
+		$approachSouthTurn = Move-KeyForSeconds 's' 'KeyS' 83 0.45
+		$approachEastBank = Move-KeyForSeconds 'd' 'KeyD' 68 0.5
+		$approachSouthBank = Move-KeyForSeconds 's' 'KeyS' 83 0.9
+		$approachFinalEast = Move-KeyForSeconds 'd' 'KeyD' 68 0.45
+		$approachRamp = Move-KeyForSeconds 's' 'KeyS' 83 0.9
+		# Stay west of the balustrade while lining up with the ramp centerline.
+		$approachWestAlign = Move-KeyForSeconds 'a' 'KeyA' 65 0.9
+		$approachDepthAlign = Move-KeyForSeconds 's' 'KeyS' 83 0.7
+		$approachOnDeck = Move-KeyForSeconds 'd' 'KeyD' 68 1.0
+		$approach = $approachOnDeck.after
+		if ([double]$approach.position.x -lt 19.0 -or [math]::Abs([double]$approach.position.z - 22.0) -gt 1.8) { throw "Walking approach did not reach the west ramp: $(ConvertTo-Json $approach -Compress)" }
+		if (-not $approach.grounded) { throw "Player was not standing at the west bridge ramp: $(ConvertTo-Json $approach -Compress)" }
+		$walkAcross = Move-KeyForSeconds 'd' 'KeyD' 68 6.0
+		$walkAcrossSamples = @($walkAcross.samples)
+		$walkMinY = ($walkAcrossSamples | ForEach-Object { [double]$_.position.y } | Measure-Object -Minimum).Minimum
+		$walkAirborne = @($walkAcrossSamples | Where-Object { -not $_.grounded }).Count
+		$walkFarX = [double]$walkAcross.after.position.x
+		if ($walkFarX -lt 44.5) { throw "Walking did not reach the far bank: $(ConvertTo-Json $walkAcross.after -Compress)" }
+		if ($walkMinY -lt -0.6 -or $walkAirborne -gt 2) { throw "Player fell or lost ground contact while walking across; minY=$walkMinY airborneSamples=$walkAirborne" }
+		$returnWalk = Move-KeyForSeconds 'a' 'KeyA' 65 6.0
+		$returnX = [double]$returnWalk.after.position.x
+		if ($returnX -gt 26.0 -or $returnWalk.after.position.x -lt 18.0) { throw "Walking return did not cross back to the west bank: $(ConvertTo-Json $returnWalk.after -Compress)" }
+		$runAcross = Move-KeyForSeconds 'd' 'KeyD' 68 4.5 $true
+		$runFarX = [double]$runAcross.after.position.x
+		if ($runFarX -lt 44.5) { throw "Running did not reach the far bank: $(ConvertTo-Json $runAcross.after -Compress)" }
+		$returnToLesson = Move-KeyForSeconds 'a' 'KeyA' 65 6.2
+		$lessonPosition = $returnToLesson.after
+		if ([math]::Abs([double]$lessonPosition.position.x - 32.0) -gt 2.0 -or [math]::Abs([double]$lessonPosition.position.z - 22.0) -gt 1.8) { throw "Player did not return to the bridge lesson marker: $(ConvertTo-Json $lessonPosition -Compress)" }
+		$null = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');f?.focus();c?.focus();return !!c})()"
+		Send-Key 'e' 'KeyE' 69 $true
+		Start-Sleep -Milliseconds 150
+		Send-Key 'e' 'KeyE' 69 $false
+		Start-Sleep -Seconds 1
+		$loopsRequest = Evaluate-Js "(window.__godotTestMessages||[]).some(m=>m.payload?.type==='quest_request'&&m.payload.questId==='loops')"
+		$lessonDialog = Evaluate-Js "!!document.querySelector('.overlay [role=dialog]')"
+		$progressAfter = Evaluate-Js "localStorage.getItem('code-mystery-progress-v1')"
+		if (-not $loopsRequest -or -not $lessonDialog) { throw "E did not open the existing Star Bridge lesson. request=$loopsRequest dialog=$lessonDialog" }
+		if ($progressAfter -ne $progressBefore) { throw "Opening the lesson changed saved progress. before=$progressBefore after=$progressAfter" }
+		$evidence = [ordered]@{
+			browser = 'Microsoft Edge with hardware WebGL'
+			renderer = $protocol.webglRenderer
+			viewport = $protocol.viewport
+			approach = $approach.position
+			walkFarBankX = $walkFarX
+			walkReturnX = $returnX
+			runFarBankX = $runFarX
+			minimumWalkHeight = [math]::Round([double]$walkMinY, 3)
+			airborneWalkSamples = $walkAirborne
+			lessonOpenedByE = $loopsRequest
+			progressBefore = $progressBefore
+			progressAfter = $progressAfter
+		}
+		$resultPath = Join-Path $PSScriptRoot '..\..\docs\graphics\bridge-fix-6.1\browser-test.json'
+		New-Item -ItemType Directory -Force -Path (Split-Path $resultPath) | Out-Null
+		$evidence | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $resultPath -Encoding UTF8
+		Write-Host "PASS: Edge walked onto the Star Bridge, crossed and returned without jumping, ran across, opened lesson loops with E, and preserved progress. Evidence: $([IO.Path]::GetFullPath($resultPath))"
+		return
+	}
 	# Let WebAssembly and Compatibility-renderer shader compilation settle before the
 	# screenshot captures the HUD's live FPS sample.
 	Start-Sleep -Seconds 8
