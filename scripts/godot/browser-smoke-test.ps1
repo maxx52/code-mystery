@@ -1,8 +1,7 @@
 param(
 	[string]$Url = 'http://127.0.0.1:5173/',
 	[int]$DebugPort = 9222,
-	[int]$TimeoutSeconds = 75,
-	[switch]$ContinueWhenPointerLockUnavailable
+	[int]$TimeoutSeconds = 120
 )
 $ErrorActionPreference = 'Stop'
 
@@ -22,15 +21,7 @@ $Socket = $null
 $BrowserWebSocketUrl = $null
 $script:NextId = 0
 $script:BrowserErrors = [Collections.Generic.List[string]]::new()
-
-Add-Type -TypeDefinition @'
-using System.Runtime.InteropServices;
-public static class CodeMysteryBrowserInput {
-    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, int data, System.UIntPtr extraInfo);
-    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extraInfo);
-}
-'@
+$script:MediumPerformancePassed = $false
 
 function Send-Cdp([string]$Method, [hashtable]$Parameters = @{}) {
 	$script:NextId++
@@ -80,20 +71,32 @@ function Dispatch-MouseClick([double]$X, [double]$Y) {
 	$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mouseReleased'; x = $X; y = $Y; button = 'left'; buttons = 0; clickCount = 1 }
 }
 
-function Dispatch-MouseMove([double]$X, [double]$Y) {
-	$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = $X; y = $Y; button = 'none'; buttons = 0 }
+function Dispatch-MouseMove([double]$X, [double]$Y, [int]$Buttons = 0) {
+	$buttonName = 'none'
+	if (($Buttons -band 1) -ne 0) { $buttonName = 'left' }
+	$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mouseMoved'; x = $X; y = $Y; button = $buttonName; buttons = $Buttons }
 }
 
-function Dispatch-PhysicalClick([int]$X, [int]$Y) {
-	$null = [CodeMysteryBrowserInput]::SetCursorPos($X, $Y)
-	Start-Sleep -Milliseconds 80
-	[CodeMysteryBrowserInput]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
-	Start-Sleep -Milliseconds 60
-	[CodeMysteryBrowserInput]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+function Get-GodotCameraDragging {
+	return [bool](Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='camera_drag_state');return a.length?!!a[a.length-1].payload.dragging:false})()")
 }
 
-function Get-GodotPointerLock {
-	return [bool](Evaluate-Js "!!document.querySelector('iframe.godot-frame')?.contentDocument?.pointerLockElement")
+function Get-GodotCameraState {
+	return Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='camera_state');return a.length?a[a.length-1].payload:null})()"
+}
+
+function Get-GodotPlayerState {
+	return Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='player_state');return a.length?a[a.length-1].payload:null})()"
+}
+
+function Measure-EmbeddedFps {
+	return [int](Evaluate-Js "(()=>{const w=document.querySelector('iframe.godot-frame')?.contentWindow;if(!w)return Promise.resolve(0);return new Promise(resolve=>{let frames=0,start=0;function tick(now){if(!start)start=now;frames++;if(now-start>=1500)resolve(Math.round((frames-1)*1000/(now-start)));else w.requestAnimationFrame(tick)}w.requestAnimationFrame(tick)})})()")
+}
+
+function Send-Key([string]$Key, [string]$Code, [int]$VirtualKey, [bool]$Down) {
+	$kind = 'keyUp'
+	if ($Down) { $kind = 'keyDown' }
+	$null = Invoke-Cdp 'Input.dispatchKeyEvent' @{ type = $kind; key = $Key; code = $Code; windowsVirtualKeyCode = $VirtualKey }
 }
 
 try {
@@ -141,6 +144,7 @@ try {
 	$null = Invoke-Cdp 'Runtime.enable'
 	$null = Invoke-Cdp 'Log.enable'
 	$null = Invoke-Cdp 'Page.enable'
+	$null = Invoke-Cdp 'Emulation.setDeviceMetricsOverride' @{ width = 1280; height = 720; deviceScaleFactor = 1; mobile = $false }
 	$null = Invoke-Cdp 'Page.bringToFront'
 	$browserShell = New-Object -ComObject WScript.Shell
 	$null = $browserShell.AppActivate([string]$Page.title)
@@ -165,6 +169,7 @@ try {
 	Write-Host "Legacy Babylon screenshot: $([IO.Path]::GetFullPath($LegacyScreenshot))"
 	$null = Evaluate-Js "document.querySelector('.world-switch').click();'switched'"
 	$frameReady = $false
+	$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
 	while ((Get-Date) -lt $deadline) {
 		$frameReady = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame');if(!f)return false;if(!f.contentWindow.__vueTestMessages){f.contentWindow.__vueTestMessages=[];f.contentWindow.addEventListener('message',e=>{if(e.data&&e.data.source==='code-mystery-vue')f.contentWindow.__vueTestMessages.push(e.data)})}return f.contentDocument.readyState==='complete'})()"
 		if ($frameReady) { break }
@@ -178,7 +183,7 @@ try {
 	# the first page-load timeout expire while the browser compiles both renderers.
 	$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
 	while ((Get-Date) -lt $deadline) {
-		$protocol = Evaluate-Js "(()=>{const incoming=window.__godotTestMessages||[];const f=document.querySelector('iframe.godot-frame');const outgoing=f?.contentWindow.__vueTestMessages||[];return {godotTypes:incoming.map(x=>x.payload?.type),vueTypes:outgoing.map(x=>x.payload?.type),canvas:!!f?.contentDocument.querySelector('canvas'),wasmLoaded:!!f?.contentDocument.querySelector('canvas')?.width}})()"
+		$protocol = Evaluate-Js "(()=>{const incoming=window.__godotTestMessages||[];const f=document.querySelector('iframe.godot-frame');const outgoing=f?.contentWindow.__vueTestMessages||[];const c=f?.contentDocument.querySelector('#canvas');let renderer='';try{const gl=c.getContext('webgl2')||c.getContext('webgl');const ext=gl?.getExtension('WEBGL_debug_renderer_info');renderer=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):(gl?gl.getParameter(gl.RENDERER):'')}catch(e){renderer=String(e)}return {godotTypes:incoming.map(x=>x.payload?.type),vueTypes:outgoing.map(x=>x.payload?.type),canvas:!!c,wasmLoaded:!!c?.width,webglRenderer:renderer,viewport:{width:innerWidth,height:innerHeight}}})()"
 		if ($protocol.godotTypes -contains 'godot_ready' -and $protocol.vueTypes -contains 'progress_sync' -and $protocol.canvas) { break }
 		Start-Sleep -Seconds 1
 	}
@@ -193,6 +198,8 @@ try {
 	}
 	if (-not ($protocol.vueTypes -contains 'progress_sync')) { throw "Vue did not sync progress into Godot. State: $(ConvertTo-Json $protocol -Compress)" }
 	if (-not $protocol.canvas) { throw 'Godot Web did not create its canvas.' }
+	if (-not $protocol.webglRenderer -or $protocol.webglRenderer -match 'SwiftShader|llvmpipe|Software Rasterizer') { throw "Edge WebGL did not expose a hardware renderer: $($protocol.webglRenderer)" }
+	Write-Host "Godot WebGL renderer: $($protocol.webglRenderer); viewport $($protocol.viewport.width)x$($protocol.viewport.height)."
 	# Let WebAssembly and Compatibility-renderer shader compilation settle before the
 	# screenshot captures the HUD's live FPS sample.
 	Start-Sleep -Seconds 8
@@ -201,8 +208,14 @@ try {
 		$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.postMessage({source:'code-mystery-vue',payload:{type:'graphics_profile',profile:$profile}},location.origin);'profile-requested'"
 		Start-Sleep -Seconds 4
 		$profileFps = Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='performance_state'&&m.payload.profile===$profile);return a.length?a[a.length-1].payload.fps:null})()"
-		$browserFps[$profile] = $profileFps
+		if ($null -eq $profileFps) { $profileFps = Measure-EmbeddedFps }
+		$browserFps[[string]$profile] = $profileFps
 	}
+	Write-Host "Browser FPS (profile index 0=Low, 1=Medium, 2=High): $(ConvertTo-Json $browserFps -Compress)"
+	$performanceMessages = Evaluate-Js "(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='performance_state').slice(-6).map(m=>m.payload)"
+	Write-Host "Godot performance bridge messages: $(ConvertTo-Json $performanceMessages -Compress -Depth 4)"
+	$script:MediumPerformancePassed = $null -ne $browserFps['1'] -and [double]$browserFps['1'] -ge 30.0
+	if (-not $script:MediumPerformancePassed) { Write-Warning "Medium graphics profile is below 30 FPS in Edge: $(ConvertTo-Json $browserFps -Compress)" }
 	$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.postMessage({source:'code-mystery-vue',payload:{type:'graphics_profile',profile:0}},location.origin);'low-profile'"
 	Start-Sleep -Seconds 2
 	$null = Invoke-Cdp 'Page.bringToFront'
@@ -215,70 +228,107 @@ try {
 	[IO.File]::WriteAllBytes([IO.Path]::GetFullPath($Screenshot), [Convert]::FromBase64String($initialShot.data))
 	$initialCameraState = Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='camera_state');return a.length?a[0].payload:null})()"
 	if (-not $initialCameraState) { throw 'Godot did not publish its initial camera state.' }
-	$screenMetrics = Evaluate-Js "({x:window.screenX+window.innerWidth/2,y:window.screenY+(window.outerHeight-window.innerHeight)+window.innerHeight/2})"
-	Dispatch-PhysicalClick ([int]$screenMetrics.x) ([int]$screenMetrics.y)
-	Dispatch-MouseClick $centerX $centerY
-	Start-Sleep -Milliseconds 900
-	$browserPointerLocked = Get-GodotPointerLock
-	if (-not $browserPointerLocked) {
-		$pointerDiagnostic = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),d=f?.contentDocument,c=d?.querySelector('#canvas');return {iframeRect:(()=>{const r=f?.getBoundingClientRect();return r&&{x:r.x,y:r.y,w:r.width,h:r.height}})(),canvasRect:(()=>{const r=c?.getBoundingClientRect();return r&&{x:r.x,y:r.y,w:r.width,h:r.height}})(),active:d?.activeElement?.tagName,hasFocus:d?.hasFocus(),topHasFocus:document.hasFocus(),visibility:d?.visibilityState,frameOrigin:d?.location?.origin,parentOrigin:location.origin,frameAllow:f?.allow,frameSandbox:f?.getAttribute('sandbox'),parentLockPermission:document?.permissionsPolicy?.allowsFeature?.('pointer-lock')??document?.featurePolicy?.allowsFeature?.('pointer-lock'),lockPermission:d?.permissionsPolicy?.allowsFeature?.('pointer-lock')??d?.featurePolicy?.allowsFeature?.('pointer-lock'),userActivation:d?.defaultView?.navigator?.userActivation?.isActive,messages:(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='web_pointer_lock'||m.payload?.type==='pointer_state').map(m=>m.payload)}})()"
-		$pointerLockFailure = "Browser pointer lock unavailable: $(ConvertTo-Json $pointerDiagnostic -Compress -Depth 6)"
-		if (-not $ContinueWhenPointerLockUnavailable) { throw $pointerLockFailure }
-		Write-Warning $pointerLockFailure
-	}
-	Dispatch-MouseMove ($centerX + 80) ($centerY + 35)
+	$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mousePressed'; x = $centerX; y = $centerY; button = 'left'; buttons = 1; clickCount = 1 }
+	Dispatch-MouseMove ($centerX + 80) ($centerY + 35) 1
 	Start-Sleep -Milliseconds 500
-	$cameraState = Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='camera_state');return a.length?a[a.length-1].payload:null})()"
+	$cameraState = Get-GodotCameraState
 	$cameraRotated = $cameraState -and ([math]::Abs([double]$cameraState.yaw - [double]$initialCameraState.yaw) -ge 0.02 -or [math]::Abs([double]$cameraState.pitch - [double]$initialCameraState.pitch) -ge 0.02)
-	if (-not $cameraRotated) { throw "Mouse motion did not rotate the Godot camera. Start: $(ConvertTo-Json $initialCameraState -Compress) End: $(ConvertTo-Json $cameraState -Compress)" }
+	if (-not $cameraRotated -or -not (Get-GodotCameraDragging)) {
+		throw "Held left-button drag did not rotate the Godot camera. Start: $(ConvertTo-Json $initialCameraState -Compress) End: $(ConvertTo-Json $cameraState -Compress)"
+	}
 	$yawAfterMotion = [double]$cameraState.yaw
+	# Opening a Vue lesson while dragging must cancel the drag immediately.
+	$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.parent.postMessage({source:'code-mystery-godot',payload:{type:'quest_request',questId:'portal'}},location.origin)"
+	Start-Sleep -Milliseconds 700
+	if (-not (Evaluate-Js "!!document.querySelector('.overlay [role=dialog]')")) { throw 'Vue lesson did not open during the active camera drag.' }
+	if (Get-GodotCameraDragging) { throw 'Opening a Vue lesson did not cancel an active camera drag.' }
+	$cameraAfterModal = Get-GodotCameraState
+	if ([math]::Abs([double]$cameraAfterModal.yaw - $yawAfterMotion) -gt 0.0001) { throw 'Opening a Vue lesson changed the camera angle.' }
+	$null = Evaluate-Js "document.querySelector('.close')?.click();'closed'"
+	Start-Sleep -Milliseconds 250
+	$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mouseReleased'; x = $centerX + 80; y = $centerY + 35; button = 'left'; buttons = 0; clickCount = 1 }
+	Start-Sleep -Milliseconds 150
+	if (Get-GodotCameraDragging) { throw 'Camera drag state remained active after releasing the left mouse button.' }
+	$releasedCameraState = Get-GodotCameraState
+	Dispatch-MouseMove ($centerX + 180) ($centerY + 100)
+	Start-Sleep -Milliseconds 250
+	$freeCameraState = Get-GodotCameraState
+	if ([math]::Abs([double]$freeCameraState.yaw - [double]$releasedCameraState.yaw) -gt 0.0001 -or [math]::Abs([double]$freeCameraState.pitch - [double]$releasedCameraState.pitch) -gt 0.0001) { throw 'Camera rotated while the left mouse button was released.' }
 	$null = Invoke-Cdp 'Input.dispatchMouseEvent' @{ type = 'mouseWheel'; x = $centerX; y = $centerY; deltaX = 0; deltaY = -240 }
 	Start-Sleep -Milliseconds 350
-	$zoomState = Evaluate-Js "(()=>{const a=(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='camera_state');return a.length?a[a.length-1].payload:null})()"
-	if ((-not $zoomState -or [double]$zoomState.zoom -ge 7.4) -and -not ($ContinueWhenPointerLockUnavailable -and -not $browserPointerLocked)) { throw "Mouse wheel did not zoom the Godot camera in. State: $(ConvertTo-Json $zoomState -Compress)" }
+	$zoomState = Get-GodotCameraState
+	if (-not $zoomState -or [double]$zoomState.zoom -ge [double]$initialCameraState.zoom) { throw "Mouse wheel did not zoom the Godot camera in. State: $(ConvertTo-Json $zoomState -Compress)" }
 	$zoomAfterWheel = [double]$zoomState.zoom
-	$null = Invoke-Cdp 'Input.dispatchKeyEvent' @{ type = 'keyDown'; key = 'Escape'; code = 'Escape'; windowsVirtualKeyCode = 27 }
-	$null = Invoke-Cdp 'Input.dispatchKeyEvent' @{ type = 'keyUp'; key = 'Escape'; code = 'Escape'; windowsVirtualKeyCode = 27 }
+	$null = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');f?.focus();c?.focus();return {frameActive:f?.contentDocument?.activeElement===c,hasFocus:f?.contentDocument?.hasFocus()}})()"
+	$initialPlayerState = Get-GodotPlayerState
+	if (-not $initialPlayerState) { throw 'Godot did not publish player position telemetry.' }
+	$movementDeltas = @{}
+	foreach ($keyInfo in @(@('w','KeyW',87,'z',-1), @('s','KeyS',83,'z',1), @('a','KeyA',65,'x',-1), @('d','KeyD',68,'x',1))) {
+		$before = Get-GodotPlayerState
+		Send-Key $keyInfo[0] $keyInfo[1] $keyInfo[2] $true
+		Start-Sleep -Milliseconds 800
+		Send-Key $keyInfo[0] $keyInfo[1] $keyInfo[2] $false
+		Start-Sleep -Milliseconds 350
+		$after = Get-GodotPlayerState
+		$delta = [double]$after.position.($keyInfo[3]) - [double]$before.position.($keyInfo[3])
+		$movementDeltas[$keyInfo[0]] = [math]::Round($delta, 3)
+		if ($delta * [double]$keyInfo[4] -lt 0.35) { throw "WASD key $($keyInfo[0]) did not move the character in the expected direction: delta=$delta before=$(ConvertTo-Json $before -Compress) after=$(ConvertTo-Json $after -Compress)" }
+	}
+	$runBefore = Get-GodotPlayerState
+	Send-Key 'Shift' 'ShiftLeft' 16 $true
+	Send-Key 'w' 'KeyW' 87 $true
+	Start-Sleep -Milliseconds 450
+	Send-Key 'w' 'KeyW' 87 $false
+	Send-Key 'Shift' 'ShiftLeft' 16 $false
 	Start-Sleep -Milliseconds 250
-	if (Get-GodotPointerLock) { throw 'Escape did not release browser pointer lock.' }
-	if ($browserPointerLocked) {
+	$runAfter = Get-GodotPlayerState
+	$runDistance = [math]::Abs([double]$runAfter.position.z - [double]$runBefore.position.z)
+	if ($runDistance -lt 0.7) { throw "Shift+W did not run; displacement=$runDistance" }
+	$jumpBefore = Get-GodotPlayerState
+	Send-Key ' ' 'Space' 32 $true
+	Start-Sleep -Milliseconds 180
+	Send-Key ' ' 'Space' 32 $false
+	Start-Sleep -Milliseconds 250
+	$jumpAfter = Get-GodotPlayerState
+	if ([double]$jumpAfter.position.y - [double]$jumpBefore.position.y -lt 0.2) { throw 'Space did not make the character jump.' }
+	$jumpDelta = [math]::Round([double]$jumpAfter.position.y - [double]$jumpBefore.position.y, 3)
+	Write-Host "Browser player movement verified: $(ConvertTo-Json $movementDeltas -Compress); run distance=$([math]::Round($runDistance,3)); jump delta=$jumpDelta."
+	Write-Host 'Held-left-drag, button release, free-pointer motion, and wheel zoom verified.'
+
 	$bookX = [double]$canvasRect.x + [double]$canvasRect.width * 0.735
 	$hudY = [double]$canvasRect.y + 55.0
+	$cameraBeforeBook = Get-GodotCameraState
 	Dispatch-MouseClick $bookX $hudY
 	Start-Sleep -Milliseconds 300
 	$bookMessage = Evaluate-Js "(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='ui_panel'&&m.payload.panel==='book'&&m.payload.opened).length"
 	if (-not $bookMessage) { throw 'Clicking the in-game book did not open its HUD panel.' }
-	if (Get-GodotPointerLock) { throw 'Opening the book did not release browser pointer lock.' }
+	if (Get-GodotCameraDragging) { throw 'Opening the book did not stop camera dragging.' }
+	$cameraAfterBook = Get-GodotCameraState
+	if ([math]::Abs([double]$cameraAfterBook.yaw - [double]$cameraBeforeBook.yaw) -gt 0.0001 -or [math]::Abs([double]$cameraAfterBook.pitch - [double]$cameraBeforeBook.pitch) -gt 0.0001) { throw 'Clicking the book changed the camera angle.' }
 	Dispatch-MouseClick $bookX $hudY
-	Dispatch-MouseClick $centerX $centerY
-	Start-Sleep -Milliseconds 400
-	if ($browserPointerLocked -and -not (Get-GodotPointerLock)) { throw 'Clicking the world again did not restore pointer lock.' }
 	$settingsX = [double]$canvasRect.x + [double]$canvasRect.width * 0.81
+	$cameraBeforeSettings = Get-GodotCameraState
 	Dispatch-MouseClick $settingsX $hudY
 	Start-Sleep -Milliseconds 300
 	$settingsMessage = Evaluate-Js "(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='ui_panel'&&m.payload.panel==='settings'&&m.payload.opened).length"
 	if (-not $settingsMessage) { throw 'Clicking settings did not open the in-game settings panel.' }
-	if (Get-GodotPointerLock) { throw 'Opening settings did not release browser pointer lock.' }
+	if (Get-GodotCameraDragging) { throw 'Opening settings did not stop camera dragging.' }
+	$cameraAfterSettings = Get-GodotCameraState
+	if ([math]::Abs([double]$cameraAfterSettings.yaw - [double]$cameraBeforeSettings.yaw) -gt 0.0001 -or [math]::Abs([double]$cameraAfterSettings.pitch - [double]$cameraBeforeSettings.pitch) -gt 0.0001) { throw 'Clicking settings changed the camera angle.' }
 	Dispatch-MouseClick $settingsX $hudY
-	Dispatch-MouseClick $centerX $centerY
-	Start-Sleep -Milliseconds 300
-	if (-not (Get-GodotPointerLock)) { throw 'Pointer lock was not restored after closing settings and clicking the world.' }
-	}
 
 	$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.parent.postMessage({source:'code-mystery-godot',payload:{type:'quest_request',questId:'loops'}},location.origin)"
 	Start-Sleep -Milliseconds 700
 	$lessonOpened = Evaluate-Js "!!document.querySelector('.overlay [role=dialog]')"
 	if (-not $lessonOpened) { throw 'Vue did not open the existing lesson in response to Godot quest_request.' }
-	if (Get-GodotPointerLock) { throw 'Opening a Vue lesson did not release browser pointer lock.' }
+	if (Get-GodotCameraDragging) { throw 'Opening a Vue lesson did not stop camera dragging.' }
 
 	# Capture a clean in-game browser view before the lesson dialog is requested in the rendered page.
 	$null = Evaluate-Js "document.querySelector('.close')?.click();'closed'"
 	Start-Sleep -Seconds 2
 	$shot = Invoke-Cdp 'Page.captureScreenshot' @{ format = 'png'; captureBeyondViewport = $false }
 	[IO.File]::WriteAllBytes([IO.Path]::GetFullPath($Screenshot), [Convert]::FromBase64String($shot.data))
-	if ($browserPointerLocked) { "PASS: ordinary Edge pointer lock, camera yaw, wheel zoom, Escape release, recapture, book/settings cursor release, and Vue lesson release; no sandbox bypass used." }
-	else { "PARTIAL: camera yaw and wheel zoom verified in ordinary Edge; Pointer Lock unavailable in automated Edge context. Godot HUD clicks were skipped; Vue lesson handoff checked." }
-	"Browser FPS (profile index 0=Low, 1=Medium, 2=High): $(ConvertTo-Json $browserFps -Compress)"
+	"PASS: ordinary Edge drag-to-orbit, release, free-pointer motion, wheel zoom, WASD, run, jump, HUD click, active-drag cancellation on Vue lesson, and lesson opening; no pointer lock or sandbox bypass used."
 	"Camera input: yaw=$yawAfterMotion zoom=$zoomAfterWheel"
 	"Bridge: $(ConvertTo-Json $protocol -Compress)"
 	"Browser screenshot: $([IO.Path]::GetFullPath($Screenshot))"
@@ -286,6 +336,7 @@ try {
 		"Browser diagnostics: $($script:BrowserErrors.Count) entries; review if they include Runtime.exceptionThrown."
 		$script:BrowserErrors | Select-Object -First 5
 	}
+	if (-not $script:MediumPerformancePassed) { throw "Input checks finished, but the medium profile did not reach 30 FPS: $(ConvertTo-Json $browserFps -Compress)" }
 } finally {
 	if ($Socket) { try { $Socket.Dispose() } catch {} }
 	if ($BrowserStarted) {

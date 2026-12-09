@@ -5,6 +5,7 @@ signal quest_requested(quest_id: String)
 signal progress_received(progress: Dictionary)
 signal quest_completed(quest_id: String)
 signal graphics_profile_requested(profile: int)
+signal camera_cancel_requested
 
 var _window: JavaScriptObject
 var _message_callback: JavaScriptObject
@@ -22,17 +23,20 @@ func request_quest(quest_id: String) -> void:
 	quest_requested.emit(quest_id)
 	post_message({"type":"quest_request", "questId":quest_id})
 
-func report_camera_state(yaw: float, pitch: float, zoom: float) -> void:
-	post_message({"type":"camera_state", "yaw":yaw, "pitch":pitch, "zoom":zoom, "captured":Input.mouse_mode == Input.MOUSE_MODE_CAPTURED})
+func report_camera_state(yaw: float, pitch: float, zoom: float, dragging := false) -> void:
+	post_message({"type":"camera_state", "yaw":yaw, "pitch":pitch, "zoom":zoom, "dragging":dragging})
 
-func report_pointer_state(captured: bool) -> void:
-	post_message({"type":"pointer_state", "captured":captured})
+func report_camera_drag_state(dragging: bool) -> void:
+	post_message({"type":"camera_drag_state", "dragging":dragging})
 
 func report_ui_panel(panel: String, opened: bool) -> void:
 	post_message({"type":"ui_panel", "panel":panel, "opened":opened})
 
 func report_performance(fps: int, profile: int) -> void:
 	post_message({"type":"performance_state", "fps":fps, "profile":profile})
+
+func report_player_state(position: Vector3, velocity: Vector3, grounded: bool) -> void:
+	post_message({"type":"player_state", "position":{"x":position.x, "y":position.y, "z":position.z}, "velocity":{"x":velocity.x, "y":velocity.y, "z":velocity.z}, "grounded":grounded})
 
 func request_graphics_profile(profile: int) -> void:
 	post_message({"type":"graphics_profile", "profile":profile})
@@ -62,11 +66,7 @@ func _on_window_message(args: Array) -> void:
 	match str(message.get("type", "")):
 		"ui_modal":
 			if bool(message.get("opened", false)):
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			else:
-				JavaScriptBridge.eval("window.focus(); document.querySelector('canvas')?.focus();")
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			post_message({"type":"pointer_state", "captured":false})
+				camera_cancel_requested.emit()
 		"graphics_profile":
 			graphics_profile_requested.emit(int(message.get("profile", 1)))
 		"progress_sync":

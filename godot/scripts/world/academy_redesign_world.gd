@@ -25,6 +25,7 @@ var grass_batches: Array[MultiMeshInstance3D] = []
 var wind_grass: MultiMeshInstance3D
 var graphics_profile := 1
 var _performance_report_elapsed := 0.0
+var _player_report_elapsed := 0.0
 
 func _ready() -> void:
 	rng.seed = 2_634_110
@@ -71,6 +72,11 @@ func _ready() -> void:
 			break
 		if argument.begins_with("--benchmark-seconds="):
 			_run_fps_benchmark(maxi(1, int(argument.trim_prefix("--benchmark-seconds="))))
+			break
+		if argument == "--test-movement":
+			var probe: Node = load("res://tests/movement_camera_test.gd").new()
+			add_child(probe)
+			probe.run(player)
 			break
 
 func _build_environment() -> void:
@@ -252,6 +258,30 @@ func _build_academy() -> void:
 		_build_tower(Vector3(side * 8.3, 0, -15.6), 2.0)
 	# A small rear tower appears above the ridge to give the Academy a distinct skyline.
 	_build_tower(Vector3(0, 1.0, -21.0), 1.6, 0.64)
+	_build_academy_collision()
+
+func _build_academy_collision() -> void:
+	var body := StaticBody3D.new()
+	body.name = "Academy Building Collision"
+	add_child(body)
+	# Leave the rounded front doorway open while blocking the wall sections around it.
+	_add_box_collider(body, Vector3(-4.1, 1.55, -12.0), Vector3(5.8, 3.1, 0.45))
+	_add_box_collider(body, Vector3(4.1, 1.55, -12.0), Vector3(5.8, 3.1, 0.45))
+	_add_box_collider(body, Vector3(0.0, 2.85, -12.0), Vector3(2.4, 0.5, 0.45))
+	_add_box_collider(body, Vector3(0.0, 4.5, -12.0), Vector3(14.0, 3.0, 0.45))
+	_add_box_collider(body, Vector3(0.0, 1.55, -20.0), Vector3(14.0, 3.1, 0.45))
+	_add_box_collider(body, Vector3(0.0, 4.5, -20.0), Vector3(14.0, 3.0, 0.45))
+	for side in [-1.0, 1.0]:
+		_add_box_collider(body, Vector3(side * 7.0, 1.55, -16.0), Vector3(0.45, 3.1, 8.0))
+		_add_box_collider(body, Vector3(side * 7.0, 4.5, -16.0), Vector3(0.45, 3.0, 8.0))
+
+func _add_box_collider(parent: Node3D, at: Vector3, dimensions: Vector3) -> void:
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = dimensions
+	collision.shape = box
+	collision.position = at
+	parent.add_child(collision)
 
 func _build_tower(origin: Vector3, radius: float, roof_scale := 0.62) -> void:
 	for level in range(3):
@@ -312,9 +342,21 @@ func _build_courtyard() -> void:
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
 	var ground_body := StaticBody3D.new()
-	ground_body.name = "Meadow Terrain Collision"
+	ground_body.name = "Meadow Heightmap Collision"
 	var ground_collision := CollisionShape3D.new()
-	ground_collision.shape = ground_mesh.create_trimesh_shape()
+	var heightmap := HeightMapShape3D.new()
+	heightmap.map_width = 65
+	heightmap.map_depth = 65
+	var height_samples := PackedFloat32Array()
+	height_samples.resize(heightmap.map_width * heightmap.map_depth)
+	for z_index in range(heightmap.map_depth):
+		for x_index in range(heightmap.map_width):
+			var world_x := -90.0 + float(x_index) * (180.0 / float(heightmap.map_width - 1))
+			var world_z := -90.0 + float(z_index) * (180.0 / float(heightmap.map_depth - 1))
+			height_samples[z_index * heightmap.map_width + x_index] = _terrain_height(world_x, world_z)
+	heightmap.map_data = height_samples
+	ground_collision.shape = heightmap
+	ground_collision.scale = Vector3(180.0 / float(heightmap.map_width - 1), 1.0, 180.0 / float(heightmap.map_depth - 1))
 	ground_body.add_child(ground_collision)
 	add_child(ground_body)
 	# A real stone tile asset builds a gently bending arrival lane and a broad forecourt.
@@ -418,6 +460,8 @@ func _build_nature() -> void:
 	# Layered tree masses create a natural frame; imported tree scenes keep their bark and leaf textures.
 	var tree_types := ["CommonTree_1", "CommonTree_3", "CherryBlossom_3", "GiantPine_2"]
 	var trees := {}
+	var tree_collision_body := StaticBody3D.new()
+	tree_collision_body.name = "Tree Trunk Collisions"
 	for i in range(48):
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var z := 31.0 - float(i) * 1.45
@@ -429,6 +473,16 @@ func _build_nature() -> void:
 		if type_index == 2: scale_value *= 0.34
 		if type_index == 3: scale_value *= 0.32
 		_store_transform(trees, tree_types[type_index], Vector3(x, 0, z), rng.randf_range(-0.2, 0.2), Vector3.ONE * scale_value)
+		var trunk_radius := maxf(0.12, scale_value * 0.18)
+		var trunk_height := maxf(trunk_radius * 2.0, scale_value * 4.8)
+		var trunk_shape := CapsuleShape3D.new()
+		trunk_shape.radius = trunk_radius
+		trunk_shape.height = trunk_height
+		var trunk_collision := CollisionShape3D.new()
+		trunk_collision.shape = trunk_shape
+		trunk_collision.position = Vector3(x, trunk_height * 0.5, z)
+		tree_collision_body.add_child(trunk_collision)
+	add_child(tree_collision_body)
 	_scatter_asset_batches(N, trees, false)
 	var bushes := {}
 	for i in range(34):
@@ -658,6 +712,11 @@ func _process(delta: float) -> void:
 	if _performance_report_elapsed >= 1.0:
 		_performance_report_elapsed = 0.0
 		GodotVueBridge.report_performance(Engine.get_frames_per_second(), graphics_profile)
+	if OS.has_feature("web") and player:
+		_player_report_elapsed += delta
+		if _player_report_elapsed >= 0.25:
+			_player_report_elapsed = 0.0
+			GodotVueBridge.report_player_state(player.global_position, player.velocity, player.is_on_floor())
 
 func _on_site_entered(body: Node3D, area: Area3D) -> void:
 	if body == player:
@@ -667,7 +726,7 @@ func _on_site_entered(body: Node3D, area: Area3D) -> void:
 func _on_site_exited(body: Node3D, area: Area3D) -> void:
 	if body == player and nearby_site == str(area.get_meta("quest_id")):
 		nearby_site = ""
-		hud.show_hint("WASD · движение   Shift · бег   Space · прыжок   E · исследовать")
+		hud.show_hint("WASD · движение   Shift · бег   Space · прыжок   ЛКМ + движение · камера   E · исследовать")
 
 func _interact() -> void:
 	if not nearby_site.is_empty():

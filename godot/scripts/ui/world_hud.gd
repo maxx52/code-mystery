@@ -24,7 +24,7 @@ var sensitivity_slider: HSlider
 
 func _ready() -> void:
 	_build_overlay()
-	show_hint("WASD — движение · Shift — бег · Space — прыжок · E — исследовать · щёлкни по миру для камеры")
+	show_hint("WASD — движение · Shift — бег · Space — прыжок · ЛКМ + движение — камера · E — исследовать")
 	_update_progress()
 
 func _process(_delta: float) -> void:
@@ -35,6 +35,7 @@ func _process(_delta: float) -> void:
 func _build_overlay() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	var top := PanelContainer.new()
 	top.position = Vector2(26, 22)
@@ -129,7 +130,7 @@ func _build_settings_panel(root: Control) -> void:
 	title.add_theme_color_override("font_color", Color("ffe1a0"))
 	stack.add_child(title)
 	var help := Label.new()
-	help.text = "WASD — движение · Shift — бег · Space — прыжок\nМышь — камера · колесо — приближение\nEsc — освободить курсор · клик по миру — захват\nE — открыть урок у сияющего кристалла"
+	help.text = "WASD — движение · Shift — бег · Space — прыжок\nЗажми ЛКМ и веди мышью — вращение камеры\nОтпусти ЛКМ, чтобы остановить камеру · колесо — дистанция\nE — открыть урок у сияющего кристалла"
 	help.add_theme_color_override("font_color", Color("f4e9dc"))
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(help)

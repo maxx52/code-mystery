@@ -21,12 +21,13 @@ var spring_arm: SpringArm3D
 var visual_root: Node3D
 var anim_player: AnimationPlayer
 var active_animation := ""
-var _mouse_captured := false
+var _camera_dragging := false
 var _web_canvas: JavaScriptObject
-var _web_pointerdown_callback: JavaScriptObject
-var _web_mousemove_callback: JavaScriptObject
+var _web_pointer_down_callback: JavaScriptObject
+var _web_pointer_move_callback: JavaScriptObject
+var _web_pointer_up_callback: JavaScriptObject
 var _web_wheel_callback: JavaScriptObject
-var _web_keydown_callback: JavaScriptObject
+var _web_blur_callback: JavaScriptObject
 
 func _ready() -> void:
 	camera_pivot = $CameraPivot
@@ -38,12 +39,12 @@ func _ready() -> void:
 	camera_pivot.global_position = global_position + Vector3(0, 1.52, 0)
 	anim_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_load_settings()
+	if not GodotVueBridge.camera_cancel_requested.is_connected(release_mouse):
+		GodotVueBridge.camera_cancel_requested.connect(release_mouse)
 	if OS.has_feature("web"):
-		_install_web_pointer_lock_bridge()
+		_install_web_mouse_bridge()
 	if world_hud:
 		_connect_hud()
-	if not OS.has_feature("web"):
-		_capture_mouse()
 	_play_animation_containing(["idle", "stand"])
 
 func _connect_hud() -> void:
@@ -59,11 +60,15 @@ func _process(delta: float) -> void:
 	camera_pivot.global_position = camera_pivot.global_position.lerp(target, blend)
 
 func _unhandled_input(event: InputEvent) -> void:
+	# In Web exports the DOM bridge owns world drag and wheel camera input.
+	# Godot's GUI still receives mouse events first so HUD buttons remain clickable.
+	if OS.has_feature("web") and (event is InputEventMouseButton or event is InputEventMouseMotion):
+		return
 	if event.is_action_pressed("ui_cancel"):
-		_release_mouse()
+		_stop_camera_drag()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.pressed and not OS.has_feature("web"):
+	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_set_zoom(spring_arm.spring_length - 0.65)
 			get_viewport().set_input_as_handled()
@@ -72,55 +77,74 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_zoom(spring_arm.spring_length + 0.65)
 			get_viewport().set_input_as_handled()
 			return
-		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-			_capture_mouse()
-	if event is InputEventMouseMotion and not OS.has_feature("web") and _mouse_captured and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_camera_dragging = true
+				GodotVueBridge.report_camera_drag_state(true)
+				get_viewport().set_input_as_handled()
+			return
+	if event is InputEventMouseMotion and _camera_dragging and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		_rotate_camera(event.relative.x, event.relative.y)
 		get_viewport().set_input_as_handled()
 	if event.is_action_pressed("interact"):
 		interacted.emit()
 		get_viewport().set_input_as_handled()
 
-func _capture_mouse() -> void:
-	if OS.has_feature("web"):
-		# Focus the iframe in the same user gesture that requests browser pointer lock.
-		JavaScriptBridge.eval("window.focus(); document.querySelector('canvas')?.focus();")
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_mouse_captured = true
-	GodotVueBridge.report_pointer_state(true)
+func _input(event: InputEvent) -> void:
+	# Always clear drag state even when the release happens over a HUD Control.
+	if not OS.has_feature("web") and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		_stop_camera_drag()
 
-func _install_web_pointer_lock_bridge() -> void:
-	# Request lock synchronously in the trusted browser event, then forward browser
-	# mouse events directly to GDScript. This keeps camera input responsive inside Vue's iframe.
+func _install_web_mouse_bridge() -> void:
 	var document_js := JavaScriptBridge.get_interface("document")
 	_web_canvas = document_js.querySelector("#canvas")
 	if _web_canvas == null:
 		return
-	_web_pointerdown_callback = JavaScriptBridge.create_callback(_on_web_pointerdown)
-	_web_mousemove_callback = JavaScriptBridge.create_callback(_on_web_mousemove)
+	_web_pointer_down_callback = JavaScriptBridge.create_callback(_on_web_pointer_down)
+	_web_pointer_move_callback = JavaScriptBridge.create_callback(_on_web_pointer_move)
+	_web_pointer_up_callback = JavaScriptBridge.create_callback(_on_web_pointer_up)
 	_web_wheel_callback = JavaScriptBridge.create_callback(_on_web_wheel)
-	_web_keydown_callback = JavaScriptBridge.create_callback(_on_web_keydown)
-	_web_canvas.addEventListener("pointerdown", _web_pointerdown_callback, true)
+	_web_blur_callback = JavaScriptBridge.create_callback(_on_web_blur)
+	# Use one browser drag path in Web builds; no Pointer Lock is requested.
+	_web_canvas.addEventListener("pointerdown", _web_pointer_down_callback)
+	var window_js := JavaScriptBridge.get_interface("window")
+	window_js.addEventListener("pointermove", _web_pointer_move_callback)
+	window_js.addEventListener("pointerup", _web_pointer_up_callback)
+	window_js.addEventListener("pointercancel", _web_pointer_up_callback)
 	_web_canvas.addEventListener("wheel", _web_wheel_callback, {"passive":false})
-	document_js.addEventListener("mousemove", _web_mousemove_callback, true)
-	document_js.addEventListener("keydown", _web_keydown_callback, true)
-	JavaScriptBridge.eval("""(()=>{const c=document.querySelector('#canvas');if(!c)return;c.addEventListener('pointerdown',e=>{if(e.button===0||e.button===2){try{const p=c.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(_){}}},true);})();""")
+	window_js.addEventListener("blur", _web_blur_callback)
+	document_js.addEventListener("visibilitychange", _web_blur_callback)
 
-func _on_web_pointerdown(args: Array) -> void:
+func _on_web_pointer_down(args: Array) -> void:
 	if args.is_empty() or not args[0] is JavaScriptObject:
 		return
 	var event: JavaScriptObject = args[0]
-	if int(event.button) in [0, 2]:
-		_capture_mouse()
+	var hovered_ui := _is_hud_control_hovered()
+	# DOM PointerEvent.button uses 0 for the left button (Godot uses 1).
+	if int(event.button) != 0 or hovered_ui:
+		return
+	_camera_dragging = true
+	GodotVueBridge.report_camera_drag_state(true)
 
-func _on_web_mousemove(args: Array) -> void:
-	if not _mouse_captured or args.is_empty() or not args[0] is JavaScriptObject:
+func _on_web_pointer_move(args: Array) -> void:
+	if not _camera_dragging or args.is_empty() or not args[0] is JavaScriptObject:
 		return
 	var event: JavaScriptObject = args[0]
+	if (int(event.buttons) & 1) == 0:
+		_stop_camera_drag()
+		return
 	_rotate_camera(float(event.movementX), float(event.movementY))
 
-func _on_web_wheel(args: Array) -> void:
+func _on_web_pointer_up(args: Array) -> void:
 	if args.is_empty() or not args[0] is JavaScriptObject:
+		_stop_camera_drag()
+		return
+	var event: JavaScriptObject = args[0]
+	if int(event.button) == 0 or str(event.type) == "pointercancel":
+		_stop_camera_drag()
+
+func _on_web_wheel(args: Array) -> void:
+	if args.is_empty() or not args[0] is JavaScriptObject or _is_hud_control_hovered():
 		return
 	var event: JavaScriptObject = args[0]
 	if absf(float(event.deltaY)) < 0.01:
@@ -128,31 +152,34 @@ func _on_web_wheel(args: Array) -> void:
 	event.preventDefault()
 	_set_zoom(spring_arm.spring_length + (0.65 if float(event.deltaY) > 0.0 else -0.65))
 
-func _on_web_keydown(args: Array) -> void:
-	if args.is_empty() or not args[0] is JavaScriptObject:
-		return
-	var event: JavaScriptObject = args[0]
-	if str(event.key) == "Escape" and _mouse_captured:
-		_release_mouse()
+func _on_web_blur(_args: Array) -> void:
+	_stop_camera_drag()
+
+func _is_hud_control_hovered() -> bool:
+	var control := get_viewport().gui_get_hovered_control()
+	return control != null and control.is_visible_in_tree()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_stop_camera_drag()
 
 func _rotate_camera(delta_x: float, delta_y: float) -> void:
 	camera_pivot.rotation.y = wrapf(camera_pivot.rotation.y - delta_x * mouse_sensitivity, -PI, PI)
 	camera_pivot.rotation.x = clampf(camera_pivot.rotation.x - delta_y * mouse_sensitivity, -1.12, 0.48)
-	GodotVueBridge.report_camera_state(camera_pivot.rotation.y, camera_pivot.rotation.x, spring_arm.spring_length)
+	GodotVueBridge.report_camera_state(camera_pivot.rotation.y, camera_pivot.rotation.x, spring_arm.spring_length, _camera_dragging)
 
-func _release_mouse() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_mouse_captured = false
-	if OS.has_feature("web"):
-		JavaScriptBridge.eval("if (document.pointerLockElement) document.exitPointerLock();")
-	GodotVueBridge.report_pointer_state(false)
+func _stop_camera_drag() -> void:
+	if not _camera_dragging:
+		return
+	_camera_dragging = false
+	GodotVueBridge.report_camera_drag_state(false)
 
 func release_mouse() -> void:
-	_release_mouse()
+	_stop_camera_drag()
 
 func _set_zoom(value: float) -> void:
 	spring_arm.spring_length = clampf(value, MIN_ZOOM, MAX_ZOOM)
-	GodotVueBridge.report_camera_state(camera_pivot.rotation.y, camera_pivot.rotation.x, spring_arm.spring_length)
+	GodotVueBridge.report_camera_state(camera_pivot.rotation.y, camera_pivot.rotation.x, spring_arm.spring_length, _camera_dragging)
 
 func set_mouse_sensitivity(value: float) -> void:
 	mouse_sensitivity = clampf(value, 0.0007, 0.008)
@@ -186,6 +213,7 @@ func _physics_process(delta: float) -> void:
 	var right := camera_pivot.global_basis.x
 	right.y = 0.0
 	right = right.normalized()
+	# Input.get_vector returns a negative Y value for W; negate it against the camera-forward vector.
 	var direction := (right * input.x - forward * input.y).normalized()
 	var running := Input.is_action_pressed("run")
 	var target_speed := run_speed if running else walk_speed
