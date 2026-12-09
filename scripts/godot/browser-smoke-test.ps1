@@ -139,6 +139,7 @@ try {
 	$Socket.Options.KeepAliveInterval = [TimeSpan]::FromSeconds(15)
 	$null = $Socket.ConnectAsync([Uri]$Page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
 	$null = Invoke-Cdp 'Runtime.enable'
+	$null = Invoke-Cdp 'Log.enable'
 	$null = Invoke-Cdp 'Page.enable'
 	$null = Invoke-Cdp 'Page.bringToFront'
 	$browserShell = New-Object -ComObject WScript.Shell
@@ -173,6 +174,9 @@ try {
 	Write-Host 'Godot iframe HTML loaded; waiting for WebAssembly startup.'
 
 	$protocol = $null
+	# Vue/Babylon startup and WebAssembly startup are separate phases; do not let
+	# the first page-load timeout expire while the browser compiles both renderers.
+	$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
 	while ((Get-Date) -lt $deadline) {
 		$protocol = Evaluate-Js "(()=>{const incoming=window.__godotTestMessages||[];const f=document.querySelector('iframe.godot-frame');const outgoing=f?.contentWindow.__vueTestMessages||[];return {godotTypes:incoming.map(x=>x.payload?.type),vueTypes:outgoing.map(x=>x.payload?.type),canvas:!!f?.contentDocument.querySelector('canvas'),wasmLoaded:!!f?.contentDocument.querySelector('canvas')?.width}})()"
 		if ($protocol.godotTypes -contains 'godot_ready' -and $protocol.vueTypes -contains 'progress_sync' -and $protocol.canvas) { break }
@@ -182,7 +186,11 @@ try {
 		$vueState = Evaluate-Js "(()=>{const s=document.querySelector('.world-switch').__vueParentComponent.setupState;return {keys:Object.keys(s),hasFrame:!!s.godotFrame,hasSendFunction:typeof s.sendGodotProgress==='function',godotMode:s.godotMode}})()"
 		Write-Host "Vue bridge state: $(ConvertTo-Json $vueState -Compress)"
 	}
-	if (-not ($protocol.godotTypes -contains 'godot_ready')) { throw "Godot Web did not post godot_ready. State: $(ConvertTo-Json $protocol -Compress)" }
+	if (-not ($protocol.godotTypes -contains 'godot_ready')) {
+		$webDiagnostic = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),d=f?.contentDocument;return {url:f?.src,readyState:d?.readyState,title:d?.title,body:d?.body?.innerText?.slice(0,1200),canvas:d?.querySelector('#canvas')&&{width:d.querySelector('#canvas').width,height:d.querySelector('#canvas').height},status:d?.querySelector('#status')?.innerText,scripts:[...(d?.scripts||[])].map(s=>s.src),resources:performance.getEntriesByType('resource').filter(r=>r.name.includes('/godot/')).map(r=>({name:r.name.split('/').pop(),duration:Math.round(r.duration),size:r.transferSize||r.decodedBodySize})),errors:(window.__godotTestMessages||[]).map(m=>m.payload)}})()"
+		$consoleTail = ($script:BrowserErrors | Select-Object -Last 8) -join '; '
+		throw "Godot Web did not post godot_ready. State: $(ConvertTo-Json $protocol -Compress); diagnostics: $(ConvertTo-Json $webDiagnostic -Compress -Depth 6); console: $consoleTail"
+	}
 	if (-not ($protocol.vueTypes -contains 'progress_sync')) { throw "Vue did not sync progress into Godot. State: $(ConvertTo-Json $protocol -Compress)" }
 	if (-not $protocol.canvas) { throw 'Godot Web did not create its canvas.' }
 	# Let WebAssembly and Compatibility-renderer shader compilation settle before the
