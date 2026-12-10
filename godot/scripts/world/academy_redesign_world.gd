@@ -508,7 +508,7 @@ func _build_path_network() -> void:
 		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
 		[Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)]
 	]
-	route_paths = routes
+	route_paths = []
 	_build_paved_plaza(Vector3(0, _terrain_height(0, 1.5) + 0.13, 1.5), 8.0)
 	for route in routes:
 		# The terrain collider below these decorative ribbons is the walkable surface.
@@ -544,7 +544,7 @@ func _build_paved_plaza(center: Vector3, radius: float) -> void:
 	plaza.material_override = material
 	plaza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plaza)
-	_add_walkable_surface_collision(plaza.mesh, "Academy Court Paving Collision")
+	# The terrain provides the single continuous collision surface at plaza seams.
 
 func _build_path_ribbon(points: Array, width: float, add_collision := true) -> void:
 	if points.size() < 2:
@@ -565,6 +565,8 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 			var point := 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
 			point.y = _terrain_height(point.x, point.z) + 0.06
 			centers.append(point)
+	# Reserve the actual sampled curve, not only its straight control segments.
+	route_paths.append(centers)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var left_edges: Array[Vector3] = []
@@ -760,7 +762,7 @@ func _build_central_gardens() -> void:
 			var z := -2.0 + float(index) * 3.8
 			_store_transform(plants, "CommonTree_1", Vector3(side * 14.0, 0.0, z), side * 0.08, Vector3.ONE * 0.46)
 	_scatter_asset_batches(N, plants, false)
-	for spec in [[Vector3(5.5, ground, 5.6), 0.0], [Vector3(-10.0, ground, 7.0), -0.22], [Vector3(10.0, ground, 7.0), 0.22]]:
+	for spec in [[Vector3(-10.0, ground, 7.0), -0.22], [Vector3(10.0, ground, 7.0), 0.22]]:
 		_build_courtyard_bench(spec[0], float(spec[1]))
 
 func _build_fountain(origin: Vector3) -> void:
@@ -849,22 +851,38 @@ func _build_courtyard_bench(origin: Vector3, yaw: float) -> void:
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color("756256")
 	metal.roughness = 0.82
+	# Three parallel seat slats and three upright back slats form a readable bench.
 	for index in range(3):
-		var plank := MeshInstance3D.new()
-		var plank_mesh := BoxMesh.new()
-		plank_mesh.size = Vector3(1.65, 0.075, 0.18)
-		plank.mesh = plank_mesh
-		plank.position = Vector3(0, 0.54 + float(index) * 0.085, -0.16 + float(index) * 0.02)
-		plank.material_override = wood
-		bench.add_child(plank)
+		var seat := MeshInstance3D.new()
+		var seat_mesh := BoxMesh.new()
+		seat_mesh.size = Vector3(1.7, 0.08, 0.16)
+		seat.mesh = seat_mesh
+		seat.position = Vector3(0, 0.53, -0.17 + float(index) * 0.18)
+		seat.material_override = wood
+		bench.add_child(seat)
+		var back := MeshInstance3D.new()
+		var back_mesh := BoxMesh.new()
+		back_mesh.size = Vector3(1.7, 0.15, 0.08)
+		back.mesh = back_mesh
+		back.position = Vector3(0, 0.73 + float(index) * 0.18, -0.31)
+		back.material_override = wood
+		bench.add_child(back)
 	for side in [-1.0, 1.0]:
-		var support := MeshInstance3D.new()
-		var support_mesh := BoxMesh.new()
-		support_mesh.size = Vector3(0.12, 0.54, 0.48)
-		support.mesh = support_mesh
-		support.position = Vector3(side * 0.62, 0.27, 0)
-		support.material_override = metal
-		bench.add_child(support)
+		for z in [-0.25, 0.25]:
+			var leg := MeshInstance3D.new()
+			var leg_mesh := BoxMesh.new()
+			leg_mesh.size = Vector3(0.10, 0.5, 0.10)
+			leg.mesh = leg_mesh
+			leg.position = Vector3(side * 0.68, 0.25, z)
+			leg.material_override = metal
+			bench.add_child(leg)
+		var upright := MeshInstance3D.new()
+		var upright_mesh := BoxMesh.new()
+		upright_mesh.size = Vector3(0.09, 0.75, 0.09)
+		upright.mesh = upright_mesh
+		upright.position = Vector3(side * 0.68, 0.87, -0.31)
+		upright.material_override = metal
+		bench.add_child(upright)
 	add_child(bench)
 
 func _build_lesson_architecture() -> void:
@@ -1299,6 +1317,8 @@ func _build_nature() -> void:
 		for index in range(14):
 			var z := 3.0 + float(index) * 2.9
 			var x := 32.0 + side * (5.2 + sin(float(index) * 0.52) * 0.7)
+			if _near_lesson_or_route(Vector2(x, z), 0.0, 5.2):
+				continue
 			var rock := "Rock_Big_1" if index % 4 == 0 else "Rock_Medium_%d" % (index % 4 + 1)
 			_store_transform(banks, rock, Vector3(x, -0.1, z), float(index) * 0.63, Vector3(0.6, 0.44, 0.58))
 	_scatter_asset_batches(N, banks, false)
@@ -1441,7 +1461,8 @@ func _build_lake_and_waterfall() -> void:
 	var waterfall_rocks := {}
 	for i in range(10):
 		var x := center.x - 6.0 + float(i) * 1.33
-		_store_transform(waterfall_rocks, "Rock_Medium_2", Vector3(x, -0.15, center.z - 14.0), 0.0, Vector3(0.58, 0.7, 0.54))
+		if not _near_lesson_or_route(Vector2(x, center.z - 14.0), 0.0, 5.2):
+			_store_transform(waterfall_rocks, "Rock_Medium_2", Vector3(x, -0.15, center.z - 14.0), 0.0, Vector3(0.58, 0.7, 0.54))
 	_scatter_asset_batches(N, waterfall_rocks, false)
 
 func _build_lesson_sites() -> void:
