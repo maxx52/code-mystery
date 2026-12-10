@@ -16,3 +16,11 @@
 .godot-fullscreen .controls small{color:#fff3dd;font-size:12px}.godot-fullscreen .controls button,.godot-fullscreen .dpad{display:none}
 .godot-fullscreen .hud-panel{z-index:25}.hud-panel .modal{width:min(520px,100%)}.hud-panel .quest{margin:8px 0}
 @media(max-width:720px){.godot-fullscreen .topbar{padding:10px 12px;flex-wrap:wrap}.godot-fullscreen .stats{margin-left:auto}.godot-fullscreen .game-actions{width:100%;margin-left:40px}.godot-fullscreen .game-actions button{flex:1;padding:8px}.godot-fullscreen .controls{bottom:8px;width:calc(100% - 24px);text-align:center;white-space:normal}.godot-fullscreen .controls small{font-size:10px}}
+.sound-button{background:#2c2442;border-color:#69548f;color:#d8c2ff;padding:8px 14px;align-self:center}
+.audio-settings{margin:18px 0;padding:14px;border:1px solid #423558;border-radius:12px;background:#171226}
+.audio-settings h3{margin:0 0 10px;font-size:16px;color:#e7d9ff}
+.audio-settings label{display:grid;grid-template-columns:130px 1fr;align-items:center;gap:12px;margin:10px 0;font-size:13px;color:#cbb6ed}
+.audio-settings label.check{display:flex;gap:8px;justify-content:flex-start}
+.audio-settings input[type=range]{width:100%;accent-color:#b18cff}
+.audio-settings input[type=checkbox]{width:18px;height:18px;accent-color:#b18cff}
+

@@ -1,3 +1,5 @@
+import { validateCondition, validateValue } from './learningRuntime.js'
+
 export const quests=[
 {id:"portal",name:"Пробуждение портала",topic:"Переменные",description:"Установи энергию портала на 100.",starter:"",hint:"Представь подписанный сосуд: сначала создай переменную с нужным именем, затем положи в неё требуемое число. Вспомни пример с кристаллами.",value:100,variable:"energy",xp:50},
 {id:"library",name:"Тайна книги",topic:"Строки",description:"Создай переменную spell со словом свет.",starter:"",hint:"Нужно сохранить текст, а не число. Вспомни, как компьютер отличает текст от имени переменной.",value:"свет",variable:"spell",xp:75},
@@ -7,10 +9,9 @@ export const quests=[
 {id:"while",name:"Тайна светлячков",topic:"Цикл while",description:"Разбуди светлячков и освети тропинку.",hint:"Цикл while повторяется, пока условие истинно.",xp:150},
 {id:"arrays",name:"Тайна зачарованных кристаллов",topic:"Массивы JavaScript",description:"Верни свет пяти кристаллам в магическом саду.",duration:"30–40 минут",xp:150}
 ];
-export function validateQuest(q,code){
-if(!q||typeof code!=="string"||code.length>2000)return false;
-const s=code.replace(/\/\/[^\n]*/g,"").trim();
-if(q.variable==="condition")return /^if\s*\(\s*hasKey\s*\)\s*\{\s*openGate\s*\(\s*\)\s*;?\s*\}\s*;?$/.test(s);
-const m=s.match(/^(?:let|const|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:(\d+)|(["'])(.*?)\3)\s*;?$/s);
-return !!m&&m[1]===q.variable&&(typeof q.value==="number"?Number(m[2])===q.value&&m[4]===undefined:m[4]===q.value);
+export function validateQuest(quest, code) {
+  if (!quest) return Promise.resolve(false)
+  if (quest.variable === 'condition') return validateCondition(code, 'hasKey', 'openGate')
+  if (quest.variable) return validateValue(code, quest.variable, quest.value)
+  return Promise.resolve(false)
 }

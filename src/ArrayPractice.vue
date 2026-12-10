@@ -1,14 +1,30 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch, onBeforeUnmount } from 'vue'
 import { crystalColors, stages, validateArrayStage } from './arrayPractice.js'
 
 const props = defineProps({ count: { type: Number, required: true } })
 const emit = defineEmits(['advance', 'repeat', 'close'])
 const code = ref('')
 const message = ref('')
-function check() {
-  if (!validateArrayStage(props.count, code.value)) {
-    message.value = 'Пиксель: ' + (code.value.trim() ? stages[props.count].hint : 'Сначала напиши код в редакторе.')
+const checking = ref(false)
+const hintIndex = ref(0)
+let mounted = true
+onBeforeUnmount(() => { mounted = false })
+watch(() => props.count, () => { hintIndex.value = 0 })
+async function check() {
+  if (checking.value) return
+  checking.value = true
+  const correct = await validateArrayStage(props.count, code.value)
+  if (!mounted) return
+  checking.value = false
+  if (!correct) {
+    const hints = stages[props.count].hints
+    if (!code.value.trim()) {
+      message.value = 'Пиксель: Сначала напиши код в редакторе.'
+      return
+    }
+    message.value = 'Пиксель: ' + hints[Math.min(hintIndex.value, hints.length - 1)]
+    hintIndex.value = Math.min(hintIndex.value + 1, hints.length - 1)
     return
   }
   message.value = stages[props.count].color + ' кристалл зажёгся!'
@@ -31,9 +47,19 @@ function check() {
       <h3>Кристалл {{ count + 1 }} из {{ stages.length }}</h3>
       <p>{{ stages[count].task }}</p>
       <label for="array-code">Твой JavaScript</label>
-      <textarea id="array-code" v-model="code" maxlength="2000" spellcheck="false"></textarea>
-      <details :key="count"><summary>Подсказка Пикселя</summary><p>{{ stages[count].hint }}</p></details>
-      <button @click="check">Применить заклинание</button>
+      <textarea :disabled="checking" id="array-code" v-model="code" maxlength="2000" spellcheck="false"></textarea>
+      <details :key="count" open><summary>Подсказка Пикселя</summary><p>{{ stages[count].hints[hintIndex] }}</p><p class="note" v-if="hintIndex > 0">Нажми «Применить заклинание», чтобы получить следующую подсказку. Готовый ответ Пиксель не пишет.</p></details>
+      <button :disabled="checking" @click="check">Применить заклинание</button>
+      <details class="recap">
+        <summary>Короткое повторение</summary>
+        <ul>
+          <li><strong>Массив</strong> — список по порядку. Его удобно хранить в <code>const</code>, потому что имя не меняется, хотя содержимое можно дополнять.</li>
+          <li><strong>Квадратные скобки</strong> <code>[]</code> собирают список, <strong>запятые</strong> разделяют элементы, а <strong>кавычки</strong> делают их текстом.</li>
+          <li><strong>Индекс</strong> начинается с нуля: <code>list[0]</code> — первый элемент.</li>
+          <li><code>length</code> — количество элементов, <code>push()</code> — добавление в конец.</li>
+          <li><strong>Точка с запятой</strong> в конце строки необязательна, если следующая мысль начинается с новой строки. Главное — не смешивать два действия в одной строке без разделителя.</li>
+        </ul>
+      </details>
     </template>
     <template v-else>
       <h3>Достижение «Хранитель кристаллов»</h3>
