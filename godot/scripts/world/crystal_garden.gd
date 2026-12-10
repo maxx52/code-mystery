@@ -12,11 +12,6 @@ func _ready() -> void:
 	var stone := StandardMaterial3D.new()
 	stone.albedo_color = Color("3c3159")
 	stone.metallic = 0.25
-	var floor_mesh := CylinderMesh.new()
-	floor_mesh.top_radius = 4.2
-	floor_mesh.bottom_radius = 4.2
-	floor_mesh.height = 0.10
-	_piece(self, floor_mesh, Vector3(0, -0.035, -1.6), stone)
 	var pedestal := CylinderMesh.new()
 	pedestal.top_radius = 1.15
 	pedestal.bottom_radius = 1.50
