@@ -1,7 +1,8 @@
 import {decorateCourtyard} from './courtyardArt.js';
 import {loadModel} from './models.js';
 import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight, Vector4, DefaultRenderingPipeline } from '@babylonjs/core';
-export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect}){
+import { crystalColors } from "./arrayPractice.js";
+export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect,getCrystalCount=()=>0}){
  const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
  scene.clearColor=new Color4(.65,.79,.92,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.009;scene.fogColor=new Color3(.65,.79,.92);
  const camera=new ArcRotateCamera('camera',-Math.PI/2,1.32,12,new Vector3(0,2.1,0),scene);
@@ -42,7 +43,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  // Distant silhouettes frame the playable courtyard.
  for(let i=0;i<14;i++){const a=i*Math.PI/7;const hill=ball('distant hill',16,leaf,Math.cos(a)*43,-3,Math.sin(a)*43);hill.scaling.set(1,1.5,1)}
  let seed=73;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
- for(let i=0;i<85;i++){const x=rand()*62-31,z=rand()*62-31;if(Math.abs(x)<4||Math.abs(z)<4||Math.hypot(x,z)<9||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2))continue;const h=2+rand()*2;const trunk=cyl('trunk',h,.38,.55,wood,x,h/2,z);const crown=ball('crown',2.5+rand()*1.7,i%3?leaf:pink,x,h+.8,z);crown.scaling.y=1.25;for(let j=0;j<3;j++){const a=j*2.094;const b=ball('foliage cluster',1.8,i%3?leaf:pink,x+Math.cos(a)*.95,h+.45,z+Math.sin(a)*.95);b.scaling.y=1.2}shadows.addShadowCaster(trunk);shadows.addShadowCaster(crown);block(x,z,.65)}
+ for(let i=0;i<85;i++){const x=rand()*62-31,z=rand()*62-31;if(Math.abs(x)<4||Math.abs(z)<4||(x>-13&&x<1&&Math.abs(z-9)<4)||Math.hypot(x,z)<9||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2))continue;const h=2+rand()*2;const trunk=cyl('trunk',h,.38,.55,wood,x,h/2,z);const crown=ball('crown',2.5+rand()*1.7,i%3?leaf:pink,x,h+.8,z);crown.scaling.y=1.25;for(let j=0;j<3;j++){const a=j*2.094;const b=ball('foliage cluster',1.8,i%3?leaf:pink,x+Math.cos(a)*.95,h+.45,z+Math.sin(a)*.95);b.scaling.y=1.2}shadows.addShadowCaster(trunk);shadows.addShadowCaster(crown);block(x,z,.65)}
  for(let i=0;i<100;i++){const x=rand()*60-30,z=rand()*60-30;if(Math.abs(x)<3||Math.abs(z)<3)continue;ball('flower',.18,i%2?pink:gold,x,.12,z)}
  for(let i=0;i<45;i++){const x=rand()*58-29,z=rand()*58-29;if(Math.abs(x)<4||Math.abs(z)<4||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+1))continue;for(let j=0;j<3;j++){const a=j*2.1;const stem=cyl('flower stem',.35,.035,.045,leaf,x+Math.cos(a)*.25,.18,z+Math.sin(a)*.25);ball('blossom',.23,i%2?pink:gold,stem.position.x,.39,stem.position.z)}}
  const avatar=new TransformNode('hero',scene);avatar.position.set(0,0,-6);
@@ -65,11 +66,23 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(!flight){model.root.setEnabled(false);console.warn('Pixel: no flight animation');return}
  flight.start(true);pixelModel=model;prototypeDragon.forEach(m=>m.setEnabled(false));
  }).catch(console.warn);
- const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0}];
+ const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0},{id:'arrays',x:-9,z:9}];
  for(const s of sites){cyl('pedestal',.35,2.8,3.2,stone,s.x,.18,s.z);const ring=mesh('CreateTorus','rune',{diameter:2.7,thickness:.12,tessellation:48},magic,s.x,.4,s.z);s.ring=ring;
  if(s.id==='portal'){s.art=mesh('CreateTorus','portal',{diameter:3.1,thickness:.32,tessellation:48},magic,s.x,2,s.z);s.art.rotation.x=Math.PI/2}
  else if(s.id==='robot'){s.art=box('robot',1,1.1,.8,cyan,s.x,1.4,s.z);ball('robot head',.75,stone,s.x,2.25,s.z)}
  else if(s.id==='while'){s.art=ball('firefly lantern',.95,gold,s.x,1.7,s.z);cyl('firefly lantern base',.16,1.25,1.25,wood,s.x,1.1,s.z);const halo=mesh('CreateTorus','firefly lantern halo',{diameter:1.55,thickness:.1,tessellation:32},magic,s.x,1.75,s.z);halo.rotation.x=Math.PI/2}
+ else if(s.id==='arrays'){
+  const trail=box('crystal garden path',7,.04,2.4,path,-4.5,.025,9);
+  trail.receiveShadows=true;
+  s.gems=crystalColors.map((color,i)=>{
+   const angle=Math.PI+i*Math.PI/4;
+   const off=mat('sleeping garden crystal',color);off.diffuseColor.scaleInPlace(.33);
+   const on=mat('active garden crystal',color,.8);
+   const gem=mesh('CreatePolyhedron','garden crystal '+(i+1),{type:1,size:.92},off,s.x+Math.cos(angle)*2.1,1,s.z+Math.sin(angle)*2.1);
+   gem.scaling.y=1.45;
+   return {gem,off,on};
+  });
+ }
  else if(s.id==='library'){s.art=box('book',1.2,.22,.85,roof,s.x,1.5,s.z);box('pages',1.1,.15,.78,stone,s.x,1.65,s.z)}
  else{s.art=mesh('CreatePolyhedron','crystal',{type:1,size:.95},cyan,s.x,1.7,s.z)}
  }
@@ -94,6 +107,13 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(s.id==='library'){s.light.setEnabled(done);s.light.position.y=2.1+.2*Math.sin(phase*2);s.light.scaling.setAll(p)}
  if(s.id==='robot'){s.art.material=done?cyan:dormant;const bob=done ? .12*Math.sin(phase*4) : 0;s.art.position.y=1.4+bob;s.robotHead.position.y=2.25+bob;s.robotEyes.forEach(e=>{e.setEnabled(done);e.position.y=2.3+bob})}
  if(s.id==='while'){s.art.material=done?awakened:gold;s.swarm.forEach((f,i)=>{f.setEnabled(done);const a=phase*1.1+i*Math.PI/4;f.position.set(s.x+Math.cos(a)*(1.2+(i%2)*.35),1.6+.45*Math.sin(phase*2+i),s.z+Math.sin(a)*(1.2+(i%2)*.35))})}
+ if(s.id==='arrays')s.gems.forEach(({gem,off,on},i)=>{
+  const lit=i<getCrystalCount();
+  gem.material=lit?on:off;
+  const height=lit?1.32+.14*Math.sin(phase*3+i):1;
+  gem.position.y+=(height-gem.position.y)*Math.min(1,dt*6);
+  gem.rotation.y+=dt*(lit?1:.2);
+ });
  if(s.id==='loops'){s.tiles.forEach((tile,i)=>{tile.setEnabled(done);tile.position.y=.55+(done?.08*Math.sin(phase*2+i):0)})}
  if(s.id==='forest'){s.gates.forEach((g,i)=>g.rotation.y=(i?1:-1)*p*Math.PI/2)}
  }

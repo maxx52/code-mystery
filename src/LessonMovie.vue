@@ -1,21 +1,42 @@
 <script setup>
 import {ref,computed,watch,onUnmounted} from 'vue'
 import {lessons} from './lessons.js'
+import {arrayMovie, crystalColors} from './arrayPractice.js'
 const props=defineProps({id:String})
 const emit=defineEmits(['finish'])
-const index=ref(0),playing=ref(false),sound=ref(false)
-const frames=computed(()=>lessons[props.id]||[])
+const index=ref(0),playing=ref(false),sound=ref(props.id==='arrays')
+const frames=computed(()=>props.id==='arrays'?arrayMovie:lessons[props.id]||[])
 const frame=computed(()=>frames.value[index.value])
-let timer=null
-function stopVoice(){if('speechSynthesis' in window)window.speechSynthesis.cancel()}
+const arrayMovieActive=computed(()=>props.id==='arrays')
+const arraySceneMs=[16400,14000,15100,13700,13500,15000]
+let timer=null, audio=null
+function stopVoice(){
+ if(audio){audio.pause();audio=null}
+ if('speechSynthesis' in window)window.speechSynthesis.cancel()
+}
 function pause(){playing.value=false;clearTimeout(timer);stopVoice()}
-function narrate(){stopVoice();if(!sound.value||!('speechSynthesis' in window)||!frame.value)return;const u=new SpeechSynthesisUtterance(frame.value[2]);u.lang='ru-RU';u.rate=.88;const v=window.speechSynthesis.getVoices().find(v=>v.lang.startsWith('ru'));if(v)u.voice=v;window.speechSynthesis.speak(u)}
-function schedule(){clearTimeout(timer);if(!playing.value||!frame.value)return;timer=setTimeout(()=>{if(index.value<frames.value.length-1)index.value++;else pause()},Math.max(8000,frame.value[2].length*85))}
+function narrate(){
+ stopVoice()
+ if(!sound.value||!frame.value)return
+ if(arrayMovieActive.value){
+  audio=new Audio('/audio/crystals/'+(index.value+1)+'.wav')
+  audio.play().catch(()=>{})
+  return
+ }
+ if(!('speechSynthesis' in window))return
+ const utterance=new SpeechSynthesisUtterance(frame.value[2])
+ utterance.lang='ru-RU'
+ utterance.rate=.88
+ const voice=window.speechSynthesis.getVoices().find(voice=>voice.lang.startsWith('ru'))
+ if(voice)utterance.voice=voice
+ window.speechSynthesis.speak(utterance)
+}
+function schedule(){clearTimeout(timer);if(!playing.value||!frame.value)return;timer=setTimeout(()=>{if(index.value<frames.value.length-1)index.value++;else pause()},arrayMovieActive.value?arraySceneMs[index.value]:Math.max(8000,frame.value[2].length*85))}
 function play(){if(playing.value){pause();return}if(index.value===frames.value.length-1)index.value=0;playing.value=true;narrate();schedule()}
 function go(i){pause();index.value=Math.max(0,Math.min(frames.value.length-1,i));narrate()}
 function toggleSound(){sound.value=!sound.value;if(sound.value)narrate();else stopVoice()}
 watch(index,()=>{if(playing.value){narrate();schedule()}})
-watch(()=>props.id,()=>{pause();index.value=0})
+watch(()=>props.id,()=>{pause();index.value=0;sound.value=arrayMovieActive.value})
 onUnmounted(pause)
 </script>
 <template>
@@ -24,18 +45,20 @@ onUnmounted(pause)
 <div class="movie-stage" :key="id+'-'+index">
 <div class="movie-stars"><i v-for="n in 16" :key="n" :style="{left:(n*37%100)+'%',top:(n*23%100)+'%',animationDelay:(n%5*.3)+'s'}">✦</i></div>
 <div class="movie-orbit"></div><div class="movie-orbit second"></div>
-<div v-if="id==='loops'||id==='while'" class="bridge-scene" aria-label="Волшебные плиты появляются одна за другой"><span>🐉</span><i v-for="n in 3" :key="n" :style="{animationDelay:(n-1)*1.2+'s'}">{{id==='while'?'✨':'✦'}}</i><span>{{id==='while'?'🌲':'🏰'}}</span></div><div v-else class="movie-symbol">{{frame[0]}}</div>
+<div v-if="arrayMovieActive" class="bridge-scene" aria-label="Пиксель у пяти погасших кристаллов"><span class="movie-symbol">🐉</span><b v-for="color in crystalColors" :key="color" class="movie-gem" :style="{color}">◆</b></div>
+<div v-else-if="id==='loops'||id==='while'" class="bridge-scene" aria-label="Волшебные плиты появляются одна за другой"><span>🐉</span><i v-for="n in 3" :key="n" :style="{animationDelay:(n-1)*1.2+'s'}">{{id==='while'?'✨':'✦'}}</i><span>{{id==='while'?'🌲':'🏰'}}</span></div><div v-else class="movie-symbol">{{frame[0]}}</div>
 <div class="movie-meter"><div :style="{width:frame[4]+'%'}"></div></div>
 <strong>{{frame[1]}}</strong>
 </div>
 <p class="movie-narration">{{frame[2]}}</p>
-<pre class="movie-code">{{frame[3]}}</pre>
+<pre v-if="frame[3]" class="movie-code">{{frame[3]}}</pre>
 <div class="movie-nav"><button @click="go(index-1)" :disabled="index===0">←</button><button @click="play">{{playing?'Ⅱ Пауза':'▶ Смотреть'}}</button><button @click="go(index+1)" :disabled="index===frames.length-1">→</button><button class="muted" @click="toggleSound">{{sound?'🔊 Звук':'🔇 Озвучить'}}</button></div>
 <div class="movie-dots"><button v-for="(_,i) in frames" :key="i" :class="{selected:i===index}" :aria-label="'Сцена '+(i+1)" @click="go(i)"></button></div>
 <button class="movie-finish" @click="pause();emit('finish')">Перейти к практике →</button>
-<small class="note">Озвучка зависит от наличия русского голоса в браузере. Весь текст доступен на экране.</small>
+<small v-if="!arrayMovieActive" class="note">Озвучка зависит от наличия русского голоса в браузере. Весь текст доступен на экране.</small>
 </section>
 </template>
 <style scoped>
+.movie-gem{font-size:clamp(20px,5vw,41px);filter:saturate(.6);opacity:.55}
 .bridge-scene{z-index:2;display:flex;gap:8px;align-items:end;font-size:30px}.bridge-scene i{display:grid;place-items:center;width:44px;height:38px;border:2px solid #e6ceff;border-radius:8px;background:#a370e2;box-shadow:0 0 18px #d39bff;animation:tile-appear 3.6s infinite backwards;font-style:normal}@keyframes tile-appear{0%,15%{opacity:.15;transform:translateY(12px)}30%,85%{opacity:1;transform:translateY(0)}100%{opacity:.2}}@media(prefers-reduced-motion:reduce){.bridge-scene i{animation:none}}.lesson-movie{margin:16px 0}.movie-top{display:flex;justify-content:space-between;font-size:12px;color:#d4b8ff;letter-spacing:1px}.movie-stage{height:220px;position:relative;overflow:hidden;border:1px solid #7357ae;border-radius:16px;margin:12px 0;background:radial-gradient(ellipse at 50% 45%,#6544a9,#211740 65%,#110f29);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}.movie-stage strong{z-index:2;color:#fff4d2;font-size:20px;text-shadow:0 2px 6px #000}.movie-symbol{font-size:76px;z-index:2;animation:float 3s ease-in-out infinite;filter:drop-shadow(0 0 16px #cf91ff)}.movie-stars i{position:absolute;color:#e3c9ff;animation:twinkle 2s infinite;opacity:.5}.movie-orbit{position:absolute;width:155px;height:155px;border:2px solid #cfa3ff88;border-radius:50%;box-shadow:0 0 30px #a95dff66;animation:pulse 3s infinite}.movie-orbit.second{width:195px;height:195px;border-style:dashed;animation:pulse 4s infinite reverse}.movie-meter{width:160px;height:8px;background:#1a102f;border-radius:8px;overflow:hidden;z-index:2}.movie-meter div{height:100%;background:linear-gradient(90deg,#6be4f5,#edb5ff);transition:width .6s}.movie-narration{min-height:70px;color:#e7dafa}.movie-code{white-space:pre-wrap;background:#100d1a;padding:15px;border-radius:10px;color:#a8ffdb;font:15px Consolas,monospace}.movie-nav{display:flex;gap:7px;flex-wrap:wrap}.movie-dots{display:flex;justify-content:center;gap:8px;margin:14px}.movie-dots button{padding:0;width:10px;height:10px;border-radius:50%;background:#64537c}.movie-dots .selected{background:#d7b3ff}.movie-finish{width:100%}@keyframes float{50%{transform:translateY(-9px)}}@keyframes pulse{50%{transform:scale(1.13);opacity:.5}}@keyframes twinkle{50%{opacity:1}}@media(prefers-reduced-motion:reduce){.movie-symbol,.movie-orbit,.movie-stars i{animation:none}}
 </style>

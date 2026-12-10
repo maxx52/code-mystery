@@ -4,7 +4,8 @@ export const quests=[
 {id:"robot",name:"Оживший робот",topic:"Числа",description:"Создай переменную steps со значением 5.",starter:"",hint:"Роботу нужно знать количество шагов. Создай именованное хранилище для числа, не превращая его в текст.",value:5,variable:"steps",xp:100},
 {id:"forest",name:"Ворота леса",topic:"Условия",description:"Если найден ключ hasKey, вызови openGate().",starter:"",hint:"Сначала проверь, найден ли ключ. Действие открытия должно находиться внутри условия, а не выполняться всегда.",value:true,variable:"condition",xp:125},
 {id:"loops",name:"Звёздный мост",topic:"Циклы",description:"Пробуди звёздный мост с помощью повторений.",hint:"Цикл повторяет команды внутри фигурных скобок.",xp:150},
-{id:"while",name:"Тайна светлячков",topic:"Цикл while",description:"Разбуди светлячков и освети тропинку.",hint:"Цикл while повторяется, пока условие истинно.",xp:150}
+{id:"while",name:"Тайна светлячков",topic:"Цикл while",description:"Разбуди светлячков и освети тропинку.",hint:"Цикл while повторяется, пока условие истинно.",xp:150},
+{id:"arrays",name:"Тайна зачарованных кристаллов",topic:"Массивы JavaScript",description:"Верни свет пяти кристаллам в магическом саду.",duration:"30–40 минут",xp:150}
 ];
 export function validateQuest(q,code){
 if(!q||typeof code!=="string"||code.length>2000)return false;

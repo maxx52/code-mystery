@@ -3,6 +3,7 @@ extends Node3D
 
 const PLAYER_SCENE := preload("res://scenes/characters/player.tscn")
 const PIXEL_SCENE := preload("res://scenes/characters/pixel.tscn")
+const CRYSTAL_GARDEN := preload("res://scripts/world/crystal_garden.gd")
 const HUD_SCENE := preload("res://scenes/ui/world_hud.tscn")
 const A := "res://assets/models/redesign/architecture/"
 const N := "res://assets/models/redesign/nature/"
@@ -16,9 +17,11 @@ const QUEST_POSITIONS := {
 	"robot": Vector3(30, 0, -16),
 	"forest": Vector3(-32, 0, 22),
 	"loops": Vector3(32, 0, 22),
-	"while": Vector3(0, 0, 52)
+	"while": Vector3(0, 0, 52),
+	"arrays": Vector3(-13, 0, 25)
 }
 
+var crystal_garden: Node3D
 var player: AcademyPlayer
 var pixel: Node3D
 var hud: AcademyWorldHUD
@@ -46,6 +49,7 @@ func _ready() -> void:
 	_build_nature()
 	_build_lake_and_waterfall()
 	_build_lesson_sites()
+	_build_crystal_site()
 	_build_sky_magic()
 	player = PLAYER_SCENE.instantiate()
 	player.position = Vector3(0, _terrain_height(0, 14) + 0.06, 14)
@@ -90,6 +94,11 @@ func _ready() -> void:
 			var probe: Node = load("res://tests/movement_camera_test.gd").new()
 			add_child(probe)
 			probe.run(player)
+			break
+		if argument == "--test-crystal-garden":
+			var garden_probe: Node = load("res://tests/crystal_garden_test.gd").new()
+			add_child(garden_probe)
+			garden_probe.run(player)
 			break
 		if argument == "--test-star-bridge":
 			var bridge_probe: Node = load("res://tests/star_bridge_traversal_test.gd").new()
@@ -506,6 +515,7 @@ func _build_path_network() -> void:
 		[Vector3(-4, 0, 3), Vector3(-10, 0, 10), Vector3(-18, 0, 16), Vector3(-25, 0, 20), Vector3(-32, 0, 22)],
 		# The west approach now arrives at the buried start of the bridge ramp.
 		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
+		[Vector3(0, 0, 9.0), Vector3(0, 0, 14), Vector3(-4, 0, 19), Vector3(-8, 0, 23), QUEST_POSITIONS["arrays"]],
 		[Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)]
 	]
 	route_paths = routes
@@ -544,7 +554,7 @@ func _build_paved_plaza(center: Vector3, radius: float) -> void:
 	plaza.material_override = material
 	plaza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plaza)
-	_add_walkable_surface_collision(plaza.mesh, "Academy Court Paving Collision")
+	# The terrain collider keeps the court and its approaches level at their seams.
 
 func _build_path_ribbon(points: Array, width: float, add_collision := true) -> void:
 	if points.size() < 2:
@@ -1495,6 +1505,29 @@ func _build_lesson_sites() -> void:
 		add_child(area)
 		quest_sites[quest_id] = area
 
+func _build_crystal_site() -> void:
+	var at: Vector3 = QUEST_POSITIONS["arrays"]
+	at.y = _terrain_height(at.x, at.z)
+	crystal_garden = CRYSTAL_GARDEN.new()
+	crystal_garden.name = "Crystal Garden"
+	crystal_garden.position = at
+	add_child(crystal_garden)
+	crystal_garden.set_active_count(ProgressStore.array_count, false)
+	var area := Area3D.new()
+	area.name = "Crystal Pedestal Interaction"
+	area.position = at
+	area.set_meta("quest_id", "arrays")
+	area.set_meta("title", "Сад кристаллов")
+	var collision := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 2.45
+	collision.shape = shape
+	area.add_child(collision)
+	area.body_entered.connect(_on_site_entered.bind(area))
+	area.body_exited.connect(_on_site_exited.bind(area))
+	add_child(area)
+	quest_sites["arrays"] = area
+
 func _bridge_deck_height(x: float, z: float) -> float:
 	var center: Vector3 = QUEST_POSITIONS["loops"]
 	var west_bank := center.x - 8.1
@@ -1594,6 +1627,7 @@ func _complete_quest(quest_id: String) -> void:
 			crystal.material_override.emission_energy_multiplier = 2.2
 
 func _apply_progress(progress: Dictionary) -> void:
+	crystal_garden.set_active_count(ProgressStore.array_count)
 	for quest_id in progress.get("done", []):
 		_complete_quest(str(quest_id))
 

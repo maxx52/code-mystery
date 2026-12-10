@@ -11,7 +11,8 @@ const QUESTS := [
 	["robot", "Оживший робот", 100],
 	["forest", "Ворота леса", 125],
 	["loops", "Звёздный мост", 150],
-	["while", "Тайна светлячков", 150]
+	["while", "Тайна светлячков", 150],
+	["arrays", "Тайна зачарованных кристаллов", 150]
 ]
 
 var hint_label: Label
@@ -101,7 +102,7 @@ func _build_overlay() -> void:
 	_build_settings_panel(root)
 
 func _build_quest_panel(root: Control) -> void:
-	quest_panel = _make_panel(root, Vector2(1.0, 0.0), Vector2(-356, 102), Vector2(-24, 462))
+	quest_panel = _make_panel(root, Vector2(1.0, 0.0), Vector2(-356, 102), Vector2(-24, 506))
 	quest_panel.visible = false
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 7)
