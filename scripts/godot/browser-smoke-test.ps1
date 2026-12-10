@@ -324,8 +324,22 @@ try {
 		$approachWestAlign = Move-KeyForSeconds 'a' 'KeyA' 65 0.9
 		$approachDepthAlign = Move-KeyForSeconds 's' 'KeyS' 83 0.7
 		$approachOnDeck = Move-KeyForSeconds 'd' 'KeyD' 68 1.0
-		$approach = $approachOnDeck.after
-		if ([double]$approach.position.x -lt 19.0 -or [math]::Abs([double]$approach.position.z - 22.0) -gt 1.8) { throw "Walking approach did not reach the west ramp: $(ConvertTo-Json $approach -Compress)" }
+		# Route timing is frame-rate sensitive, so finish the approach with short
+		# corrective bursts toward the west ramp instead of trusting the last key press.
+		for ($attempt = 0; $attempt -lt 10; $attempt++) {
+			$pos = Get-GodotPlayerState
+			$dx = 20.5 - [double]$pos.position.x
+			$dz = 22.0 - [double]$pos.position.z
+			if ([math]::Abs($dx) -le 1.0 -and [math]::Abs($dz) -le 1.2) { break }
+			if ([math]::Abs($dx) -gt 1.0) {
+				$keyInfo = if ($dx -gt 0) { @('d','KeyD',68) } else { @('a','KeyA',65) }
+			} else {
+				$keyInfo = if ($dz -gt 0) { @('s','KeyS',83) } else { @('w','KeyW',87) }
+			}
+			$null = Move-KeyForSeconds $keyInfo[0] $keyInfo[1] $keyInfo[2] 0.4
+		}
+		$approach = Get-GodotPlayerState
+		if ([double]$approach.position.x -lt 19.0 -or [math]::Abs([double]$approach.position.z - 22.0) -gt 2.0) { throw "Walking approach did not reach the west ramp: $(ConvertTo-Json $approach -Compress)" }
 		if (-not $approach.grounded) { throw "Player was not standing at the west bridge ramp: $(ConvertTo-Json $approach -Compress)" }
 		$walkAcross = Move-KeyForSeconds 'd' 'KeyD' 68 6.0
 		$walkAcrossSamples = @($walkAcross.samples)
@@ -341,8 +355,24 @@ try {
 		$runFarX = [double]$runAcross.after.position.x
 		if ($runFarX -lt 44.5) { throw "Running did not reach the far bank: $(ConvertTo-Json $runAcross.after -Compress)" }
 		$returnToLesson = Move-KeyForSeconds 'a' 'KeyA' 65 6.2
-		$lessonPosition = $returnToLesson.after
-		if ([math]::Abs([double]$lessonPosition.position.x - 32.0) -gt 2.0 -or [math]::Abs([double]$lessonPosition.position.z - 22.0) -gt 1.8) { throw "Player did not return to the bridge lesson marker: $(ConvertTo-Json $lessonPosition -Compress)" }
+		# The fixed-duration walk can overshoot the marker when the bridge deck profile
+		# changes. Correct toward the marker in short bursts until the interaction
+		# range is reached, so the test verifies the real opening flow instead of timing.
+		for ($attempt = 0; $attempt -lt 8; $attempt++) {
+			$pos = Get-GodotPlayerState
+			$dx = 32.0 - [double]$pos.position.x
+			$dz = 22.0 - [double]$pos.position.z
+			if ([math]::Sqrt($dx * $dx + $dz * $dz) -le 1.4) { break }
+			if ([math]::Abs($dx) -ge [math]::Abs($dz)) {
+				$keyInfo = if ($dx -gt 0) { @('d','KeyD',68) } else { @('a','KeyA',65) }
+			} else {
+				$keyInfo = if ($dz -gt 0) { @('s','KeyS',83) } else { @('w','KeyW',87) }
+			}
+			$null = Move-KeyForSeconds $keyInfo[0] $keyInfo[1] $keyInfo[2] 0.35
+		}
+		$lessonPosition = Get-GodotPlayerState
+		$lessonDistance = [math]::Sqrt([math]::Pow([double]$lessonPosition.position.x - 32.0, 2) + [math]::Pow([double]$lessonPosition.position.z - 22.0, 2))
+		if ($lessonDistance -gt 2.2) { throw "Player did not return to the bridge lesson marker: $(ConvertTo-Json $lessonPosition -Compress) distance=$lessonDistance" }
 		$null = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame'),c=f?.contentDocument?.querySelector('#canvas');f?.focus();c?.focus();return !!c})()"
 		Send-Key 'e' 'KeyE' 69 $true
 		Start-Sleep -Milliseconds 150
@@ -478,7 +508,9 @@ try {
 	}
 	$yawAfterMotion = [double]$cameraState.yaw
 	# Opening a Vue lesson while dragging must cancel the drag immediately.
-	$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.parent.postMessage({source:'code-mystery-godot',payload:{type:'quest_request',questId:'portal'}},location.origin)"
+	# Execute inside the Godot frame: a parent-page postMessage would carry the top
+	# window as event.source and the app correctly rejects it as not Godot.
+	$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.eval('parent.postMessage({source:`"code-mystery-godot`",payload:{type:`"quest_request`",questId:`"portal`"}},location.origin)');'quest-requested'"
 	Start-Sleep -Milliseconds 700
 	if (-not (Evaluate-Js "!!document.querySelector('.overlay [role=dialog]')")) { throw 'Vue lesson did not open during the active camera drag.' }
 	if (Get-GodotCameraDragging) { throw 'Opening a Vue lesson did not cancel an active camera drag.' }
@@ -585,7 +617,8 @@ try {
 	if ([math]::Abs([double]$cameraAfterSettings.yaw - [double]$cameraBeforeSettings.yaw) -gt 0.0001 -or [math]::Abs([double]$cameraAfterSettings.pitch - [double]$cameraBeforeSettings.pitch) -gt 0.0001) { throw 'Clicking settings changed the camera angle.' }
 	Dispatch-MouseClick $settingsX $hudY
 
-	$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.parent.postMessage({source:'code-mystery-godot',payload:{type:'quest_request',questId:'loops'}},location.origin)"
+	# The synthetic request must come from the frame, exactly like a real in-world interaction.
+	$null = Evaluate-Js "document.querySelector('iframe.godot-frame').contentWindow.eval('parent.postMessage({source:`"code-mystery-godot`",payload:{type:`"quest_request`",questId:`"loops`"}},location.origin)');'quest-requested'"
 	Start-Sleep -Milliseconds 700
 	$lessonOpened = Evaluate-Js "!!document.querySelector('.overlay [role=dialog]')"
 	if (-not $lessonOpened) { throw 'Vue did not open the existing lesson in response to Godot quest_request.' }

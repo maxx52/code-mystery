@@ -8,6 +8,9 @@ const HUD_SCENE := preload("res://scenes/ui/world_hud.tscn")
 const A := "res://assets/models/redesign/architecture/"
 const N := "res://assets/models/redesign/nature/"
 
+const REST_AREAS := [Vector2(-6.5, 12.6), Vector2(6.7, 13.0)]
+const LESSON_ARTIFACT := preload("res://scripts/world/lesson_artifact.gd")
+const ARTIFACT_PATH := "res://assets/models/lesson_artifacts/"
 const QUESTS := ["portal", "library", "robot", "forest", "loops", "while"]
 const QUEST_TITLES := ["Площадь портала", "Волшебная библиотека", "Мастерская механизмов", "Древние лесные ворота", "Звёздный мост", "Поляна светлячков"]
 const QUEST_COLORS := [Color("a56bff"), Color("6fc6ff"), Color("ffc56b"), Color("75e3b2"), Color("ffda72"), Color("b8f58f")]
@@ -27,7 +30,8 @@ var pixel: Node3D
 var hud: AcademyWorldHUD
 var nearby_site := ""
 var quest_sites: Dictionary = {}
-var quest_crystals: Dictionary = {}
+var lesson_artifacts: Dictionary = {}
+var progress_initialized := false
 var animated_props: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var environment: Environment
@@ -74,7 +78,7 @@ func _ready() -> void:
 	GodotVueBridge.graphics_profile_requested.connect(_apply_graphics_profile)
 	GodotVueBridge.progress_received.connect(_apply_progress)
 	for quest_id in ProgressStore.done:
-		_complete_quest(quest_id)
+		_complete_quest(quest_id, false)
 	GodotVueBridge.sync_progress()
 	_apply_graphics_profile(1)
 	for argument in OS.get_cmdline_user_args():
@@ -94,6 +98,11 @@ func _ready() -> void:
 			var probe: Node = load("res://tests/movement_camera_test.gd").new()
 			add_child(probe)
 			probe.run(player)
+			break
+		if argument == "--test-world-quality":
+			var quality_probe: Node = load("res://tests/world_quality_test.gd").new()
+			add_child(quality_probe)
+			quality_probe.run()
 			break
 		if argument == "--test-crystal-garden":
 			var garden_probe: Node = load("res://tests/crystal_garden_test.gd").new()
@@ -270,6 +279,7 @@ func _build_academy() -> void:
 	# One readable hall assembled from the pack's CC0 plaster, glazing and roofs.
 	# Edge-aligned wall modules remove the floating panels and duplicate overlays.
 	var front_z := -12.0
+	_seal_building(Vector3(0, 0, -16), Vector2(14, 8), Color("b9a489"))
 	for i in range(-3, 4):
 		var x := float(i) * 2.0
 		var wall := "Wall_Plaster_Door_Round" if i == 0 else ("Wall_Plaster_Window_Wide_Round" if abs(i) == 1 or abs(i) == 3 else "Wall_Plaster_Straight")
@@ -283,6 +293,8 @@ func _build_academy() -> void:
 			var z := front_z - float(segment) * 2.0
 			var wall := "Wall_Plaster_Window_Wide_Round" if segment == 2 else "Wall_Plaster_Straight"
 			_place_arch(wall, Vector3(side * 7.0, 0.0, z), side * PI * 0.5, Vector3.ONE, Color("eee0c7"))
+			if segment == 2:
+				_fit_arch("Window_Wide_Round1", Vector3(side * 7.03, 1.0, z), side * PI * 0.5, Vector3(1.02, 0.99, 1.0), Color("80b7c8"))
 			_place_arch("Wall_Plaster_Straight", Vector3(side * 7.0, 3.02, z), side * PI * 0.5, Vector3.ONE, Color("f2e7d4"))
 	_build_textured_gable(0.0, front_z + 0.16, 14.0, 5.94, 9.05, Color("f3e5ce"))
 	_build_textured_gable(0.0, -20.16, 14.0, 5.94, 9.05, Color("e8dac3"))
@@ -291,12 +303,12 @@ func _build_academy() -> void:
 	_add_academy_cornice(Vector3(0, 3.04, -11.48), 14.4, Color("dfc17b"))
 	for x in [-6.4, -3.2, 3.2, 6.4]:
 		_add_academy_column(Vector3(x, 0.0, -11.46))
-	_add_stained_glass(Vector3(0, 5.85, -11.46), 1.18)
+	_add_stained_glass(Vector3(0, 6.18, front_z + 0.23), 1.08)
 	for x in [-6.0, -2.0, 2.0, 6.0]:
-		_add_stained_glass(Vector3(x, 0.0, -11.55), 0.84)
-		_add_stained_glass(Vector3(x, 3.02, -11.55), 0.84)
-	_place_arch("Door_8_Round", Vector3(0.0, 0.06, front_z - 0.24), 0.0, Vector3(1.22, 1.2, 1.0), Color("a98456"))
-	_place_arch("Stairs_Exterior_Straight", Vector3(0, 0.0, -9.1), 0.0, Vector3(1.65, 1.0, 1.55), Color("e6d3ad"))
+		_add_stained_glass(Vector3(x, 1.01, front_z + 0.04), 1.01)
+		_add_stained_glass(Vector3(x, 4.03, front_z + 0.04), 1.01)
+	_fit_arch("Door_8_Round", Vector3(0.0, -0.02, front_z - 0.02), 0.0, Vector3(1.18, 1.10, 1.0), Color("a98456"))
+	_fit_arch("Stairs_Exterior_Straight", Vector3(0, -0.29, -10.62), 0.0, Vector3(1.32, 0.40, 1.30), Color("e6d3ad"))
 	for side: float in [-1.0, 1.0]:
 		_place_arch("Balcony_Simple_Straight", Vector3(side * 4.0, 3.05, -11.35), 0.0, Vector3(1.05, 0.92, 0.92))
 		_place_arch("Prop_MetalFence_Ornament", Vector3(side * 4.0, 3.32, -10.94), 0.0, Vector3(0.8, 0.55, 0.55), Color("e9c875"))
@@ -315,7 +327,7 @@ func _build_academy() -> void:
 	_build_academy_collision()
 
 func _add_stained_glass(at: Vector3, scale_value: float) -> void:
-	var window := _place_arch("Window_Wide_Round1", at, 0.0, Vector3.ONE * scale_value, Color("8fcfd5"))
+	var window := _fit_arch("Window_Wide_Round1", at, 0.0, Vector3(scale_value, scale_value, 0.40), Color("8fcfd5"))
 	if window == null: return
 	for mesh_node in window.find_children("*", "MeshInstance3D", true, false):
 		if mesh_node.mesh == null: continue
@@ -333,10 +345,7 @@ func _build_academy_collision() -> void:
 	var body := StaticBody3D.new()
 	body.name = "Academy Building Collision"
 	add_child(body)
-	# Leave the rounded front doorway open while blocking the wall sections around it.
-	_add_box_collider(body, Vector3(-4.1, 1.55, -12.0), Vector3(5.8, 3.1, 0.45))
-	_add_box_collider(body, Vector3(4.1, 1.55, -12.0), Vector3(5.8, 3.1, 0.45))
-	_add_box_collider(body, Vector3(0.0, 2.85, -12.0), Vector3(2.4, 0.5, 0.45))
+	_add_box_collider(body, Vector3(0.0, 1.55, -12.10), Vector3(14.0, 3.1, 0.30))
 	_add_box_collider(body, Vector3(0.0, 4.5, -12.0), Vector3(14.0, 3.0, 0.45))
 	_add_box_collider(body, Vector3(0.0, 1.55, -20.0), Vector3(14.0, 3.1, 0.45))
 	_add_box_collider(body, Vector3(0.0, 4.5, -20.0), Vector3(14.0, 3.0, 0.45))
@@ -381,6 +390,49 @@ func _place_arch(asset: String, at: Vector3, yaw := 0.0, scale_value := Vector3.
 	elif tint != Color.WHITE:
 		_tint_model(node, tint)
 	return node
+
+func _fit_arch(asset: String, at: Vector3, yaw: float, dimensions: Vector3, tint: Color) -> Node3D:
+	var model := _place_arch(asset, at, yaw, dimensions, tint)
+	if model == null:
+		return null
+	var bounds := AABB()
+	var first := true
+	var meshes := model.find_children("*", "MeshInstance3D", true, false)
+	if model is MeshInstance3D:
+		meshes.append(model)
+	for item: MeshInstance3D in meshes:
+		var part := item.global_transform * item.get_aabb()
+		bounds = part if first else bounds.merge(part)
+		first = false
+	if not first:
+		var center := bounds.get_center()
+		model.global_position += at - Vector3(center.x, bounds.position.y, center.z)
+	return model
+
+func _facade_box(label: String, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = label
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	part.position = at
+	part.material_override = material
+	add_child(part)
+	return part
+
+func _seal_building(at: Vector3, footprint: Vector2, color: Color) -> void:
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = color
+	stone.albedo_texture = load(A + "T_Plaster_BaseColor.png")
+	stone.uv1_scale = Vector3(4.0, 2.0, 1.0)
+	var base := at.y - 0.65
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
+		base = minf(base, _terrain_height(at.x + footprint.x * corner.x * 0.5, at.z + footprint.y * corner.y * 0.5) - 0.14)
+	var top := at.y + 0.045
+	_facade_box("Continuous masonry foundation", Vector3(at.x, (top + base) * 0.5, at.z), Vector3(footprint.x + 0.03, top - base, footprint.y + 0.03), stone)
+	stone = stone.duplicate()
+	stone.albedo_color = color.darkened(0.42)
+	_facade_box("Opaque building interior backing", at + Vector3(0, 2.95, 0), Vector3(footprint.x - 0.52, 5.9, footprint.y - 0.74), stone)
 
 func _colorize_roof(model: Node3D, color: Color) -> void:
 	for mesh_node in model.find_children("*", "MeshInstance3D", true, false):
@@ -527,7 +579,7 @@ func _build_path_network() -> void:
 	# Keep planting and props clear of the full bridge deck as well as its paths.
 	route_paths.append([Vector3(19.8, 0, QUEST_POSITIONS["loops"].z), Vector3(44.2, 0, QUEST_POSITIONS["loops"].z)])
 
-func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy Court Continuous Paving", tint := Color("fff4de")) -> void:
+func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy Court Continuous Paving", tint := Color("fff4de"), flat := false) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sections := 96
@@ -536,8 +588,8 @@ func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy
 		var angle_b := TAU * float(index + 1) / float(sections)
 		var a_xz := Vector2(center.x + cos(angle_a) * radius, center.z + sin(angle_a) * radius)
 		var b_xz := Vector2(center.x + cos(angle_b) * radius, center.z + sin(angle_b) * radius)
-		var a := Vector3(a_xz.x, _terrain_height(a_xz.x, a_xz.y) + 0.13, a_xz.y)
-		var b := Vector3(b_xz.x, _terrain_height(b_xz.x, b_xz.y) + 0.13, b_xz.y)
+		var a := Vector3(a_xz.x, center.y if flat else _terrain_height(a_xz.x, a_xz.y) + 0.13, a_xz.y)
+		var b := Vector3(b_xz.x, center.y if flat else _terrain_height(b_xz.x, b_xz.y) + 0.13, b_xz.y)
 		# World-projected UVs preserve one consistent cobble size at every radius.
 		for data in [[center, Vector2(center.x, center.z) * 0.33], [b, b_xz * 0.33], [a, a_xz * 0.33]]:
 			surface.set_uv(data[1])
@@ -553,7 +605,7 @@ func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	plaza.material_override = material
 	plaza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(plaza)
+	add_child(plaza, true)
 	# The terrain provides the single continuous collision surface at plaza seams.
 
 func _build_path_ribbon(points: Array, width: float, add_collision := true) -> void:
@@ -694,6 +746,7 @@ func _build_portal_plaza() -> void:
 	portal_site.body_exited.connect(_on_site_exited.bind(portal_site))
 	add_child(portal_site)
 	quest_sites["portal"] = portal_site
+	_add_lesson_artifact("portal", Vector3(center.x + 1.65, floor_y + 0.79, center.z + 0.58), QUEST_COLORS[0])
 	var frame := _place_arch("DoorFrame_Round_Brick", Vector3(center.x, floor_y, center.z - 1.0), 0.0, Vector3(1.48, 1.55, 1.0), Color("eadbbd"))
 	if frame: frame.name = "Portal Plaza Rune Stone Arch"
 	# Recess the portal veil behind the stone plane; the torus never intersects it.
@@ -772,8 +825,11 @@ func _build_central_gardens() -> void:
 			var z := -2.0 + float(index) * 3.8
 			_store_transform(plants, "CommonTree_1", Vector3(side * 14.0, 0.0, z), side * 0.08, Vector3.ONE * 0.46)
 	_scatter_asset_batches(N, plants, false)
-	for spec in [[Vector3(-10.0, ground, 7.0), -0.22], [Vector3(10.0, ground, 7.0), 0.22]]:
-		_build_courtyard_bench(spec[0], float(spec[1]))
+	for point: Vector2 in REST_AREAS:
+		var y := _terrain_height(point.x, point.y) + 0.13
+		var at := Vector3(point.x, y, point.y)
+		_build_paved_plaza(at, 1.45, "Bench Rest Paving", Color("d5bd98"), true)
+		_build_courtyard_bench(at, PI if point.x > 0 else 0.0)
 
 func _build_fountain(origin: Vector3) -> void:
 	var stone := StandardMaterial3D.new()
@@ -851,49 +907,45 @@ func _make_fountain_basin(radius: float, height: float, segments: int) -> ArrayM
 	return surface.commit()
 
 func _build_courtyard_bench(origin: Vector3, yaw: float) -> void:
-	var bench := Node3D.new()
-	bench.name = "Oak Courtyard Bench"
+	var bench := StaticBody3D.new()
+	bench.name = "Courtyard Bench"
 	bench.position = origin
 	bench.rotation.y = yaw
+	add_child(bench, true)
 	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("bd8251")
+	wood.albedo_color = Color("ac774c")
+	wood.albedo_texture = load(A + "T_WoodTrim_BaseColor.png")
+	wood.normal_enabled = true
+	wood.normal_texture = load(A + "T_WoodTrim_Normal.png")
 	wood.roughness = 0.72
 	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color("756256")
-	metal.roughness = 0.82
-	# Three parallel seat slats and three upright back slats form a readable bench.
-	for index in range(3):
-		var seat := MeshInstance3D.new()
-		var seat_mesh := BoxMesh.new()
-		seat_mesh.size = Vector3(1.7, 0.08, 0.16)
-		seat.mesh = seat_mesh
-		seat.position = Vector3(0, 0.53, -0.17 + float(index) * 0.18)
-		seat.material_override = wood
-		bench.add_child(seat)
-		var back := MeshInstance3D.new()
-		var back_mesh := BoxMesh.new()
-		back_mesh.size = Vector3(1.7, 0.15, 0.08)
-		back.mesh = back_mesh
-		back.position = Vector3(0, 0.73 + float(index) * 0.18, -0.31)
-		back.material_override = wood
-		bench.add_child(back)
-	for side in [-1.0, 1.0]:
-		for z in [-0.25, 0.25]:
-			var leg := MeshInstance3D.new()
-			var leg_mesh := BoxMesh.new()
-			leg_mesh.size = Vector3(0.10, 0.5, 0.10)
-			leg.mesh = leg_mesh
-			leg.position = Vector3(side * 0.68, 0.25, z)
-			leg.material_override = metal
-			bench.add_child(leg)
-		var upright := MeshInstance3D.new()
-		var upright_mesh := BoxMesh.new()
-		upright_mesh.size = Vector3(0.09, 0.75, 0.09)
-		upright.mesh = upright_mesh
-		upright.position = Vector3(side * 0.68, 0.87, -0.31)
-		upright.material_override = metal
-		bench.add_child(upright)
-	add_child(bench)
+	metal.albedo_color = Color("63503e")
+	metal.metallic = 0.68
+	metal.roughness = 0.42
+	for index in 3:
+		_bench_part(bench, "Seat slat", Vector3(0, 0.48, -0.18 + index * 0.18), Vector3(1.74, 0.075, 0.17), wood)
+		_bench_part(bench, "Back slat", Vector3(0, 0.64 + index * 0.17, -0.31), Vector3(1.74, 0.15, 0.085), wood)
+	for side: float in [-1, 1]:
+		for z: float in [-0.245, 0.25]:
+			var x := side * 0.70
+			_bench_part(bench, "Foot", Vector3(x, 0.027, z), Vector3(0.18, 0.054, 0.20), metal)
+			_bench_part(bench, "Leg", Vector3(x, 0.24, z), Vector3(0.095, 0.46, 0.095), metal)
+		var x := side * 0.70
+		_bench_part(bench, "Side brace", Vector3(x, 0.19, 0), Vector3(0.075, 0.07, 0.51), metal)
+		_bench_part(bench, "Back support", Vector3(x, 0.71, -0.32), Vector3(0.095, 0.53, 0.11), metal)
+		_bench_part(bench, "Arm support", Vector3(x, 0.61, 0.23), Vector3(0.086, 0.24, 0.09), metal)
+		_bench_part(bench, "Wooden armrest", Vector3(x, 0.74, 0.0), Vector3(0.14, 0.085, 0.58), wood)
+
+func _bench_part(bench: StaticBody3D, label: String, at: Vector3, size: Vector3, material: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var part := MeshInstance3D.new()
+	part.name = label
+	part.position = at
+	part.mesh = mesh
+	part.material_override = material
+	bench.add_child(part, true)
+	_add_box_collider(bench, at, size)
 
 func _build_lesson_architecture() -> void:
 	_build_library_lodge((QUEST_POSITIONS["library"] as Vector3) + Vector3(0, 0, -9.0))
@@ -905,30 +957,32 @@ func _build_lesson_architecture() -> void:
 func _build_library_lodge(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
 	var front_z := center.z + 4.0
+	_seal_building(Vector3(center.x, ground, center.z), Vector2(14, 8), Color("b89f80"))
 	for segment in range(-3, 4):
 		var x := center.x + float(segment) * 2.0
 		var wall := "Wall_Plaster_Door_Round" if segment == 0 else ("Wall_Plaster_Window_Wide_Round" if abs(segment) == 2 else "Wall_Plaster_Straight")
-		_place_arch(wall, Vector3(x, ground, front_z), 0, Vector3(1, 1, 1), Color("ded1b2"))
+		_place_arch(wall, Vector3(x, ground, front_z), 0, Vector3.ONE, Color("ded1b2"))
+		if abs(segment) == 2:
+			_fit_arch("Window_Wide_Round1", Vector3(x, ground + 1.01, front_z + 0.04), 0.0, Vector3.ONE, Color("76adcb"))
 		_place_arch("Wall_Plaster_Straight", Vector3(x, ground + 3.05, front_z), 0, Vector3.ONE, Color("ded1b2"))
 		_place_arch("Wall_Plaster_Straight", Vector3(x, ground, center.z - 4.0), PI, Vector3.ONE, Color("c8b99a"))
+		_place_arch("Wall_Plaster_Straight", Vector3(x, ground + 3.02, center.z - 4.0), PI, Vector3.ONE, Color("d0c0a3"))
 	for side in [-1.0, 1.0]:
-		for segment in range(-1, 2):
-			var z := center.z + float(segment) * 2.0
-			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 6.0, ground, z), side * PI * 0.5, Vector3.ONE, Color("d5c6a5"))
-			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 6.0, ground + 3.05, z), side * PI * 0.5, Vector3.ONE, Color("d5c6a5"))
-	_place_arch("Door_2_Round", Vector3(center.x, ground + 0.04, front_z - 0.15), 0, Vector3(1.1, 1.15, 1), Color("8b6849"))
+		for segment in range(4):
+			var z := center.z - 3.0 + float(segment) * 2.0
+			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 7.0, ground, z), side * PI * 0.5, Vector3.ONE, Color("d5c6a5"))
+			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 7.0, ground + 3.05, z), side * PI * 0.5, Vector3.ONE, Color("d5c6a5"))
+	_fit_arch("Door_2_Round", Vector3(center.x, ground - 0.02, front_z - 0.02), 0, Vector3(1.18, 1.10, 1), Color("8b6849"))
 	_place_arch("Roof_RoundTiles_8x12", Vector3(center.x, ground + 4.45, center.z), 0, Vector3(1.35, 0.9, 0.86), Color("6785bd"))
 	_build_textured_gable(center.x, front_z + 0.52, 12.0, ground + 6.08, ground + 8.65, Color("e4d7b8"))
 	_place_arch("Window_Wide_Round1", Vector3(center.x, ground + 7.02, front_z + 0.72), 0.0, Vector3(0.86, 0.86, 1.0), Color("77c2d7"))
-	_place_arch("Roof_Dormer_RoundTile", Vector3(center.x, ground + 5.12, center.z + 0.1), 0, Vector3(0.9, 0.85, 0.9), Color("8068cf"))
 	var body := StaticBody3D.new()
 	body.name = "Library Lodge Collision"
 	add_child(body)
-	_add_box_collider(body, Vector3(center.x - 4.2, ground + 1.5, front_z), Vector3(5.6, 3.0, 0.45))
-	_add_box_collider(body, Vector3(center.x + 4.2, ground + 1.5, front_z), Vector3(5.6, 3.0, 0.45))
-	_add_box_collider(body, Vector3(center.x, ground + 1.5, center.z - 4.0), Vector3(12.0, 3.0, 0.45))
+	_add_box_collider(body, Vector3(center.x, ground + 1.5, front_z - 0.10), Vector3(14.0, 3.0, 0.30))
+	_add_box_collider(body, Vector3(center.x, ground + 1.5, center.z - 4.0), Vector3(14.0, 3.0, 0.45))
 	for side in [-1.0, 1.0]:
-		_add_box_collider(body, Vector3(center.x + side * 6.0, ground + 1.5, center.z), Vector3(0.45, 3.0, 8.0))
+		_add_box_collider(body, Vector3(center.x + side * 7.0, ground + 1.5, center.z), Vector3(0.45, 3.0, 8.0))
 	for side in [-1.0, 1.0]:
 		var lamp := OmniLight3D.new()
 		lamp.name = "Library Reading Lantern"
@@ -941,31 +995,32 @@ func _build_library_lodge(center: Vector3) -> void:
 func _build_robot_workshop(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
 	var front_z := center.z + 4.0
+	_seal_building(Vector3(center.x, ground, center.z), Vector2(14, 8), Color("b89f80"))
 	for segment in range(-3, 4):
 		var x := center.x + float(segment) * 2.0
 		var wall := "Wall_UnevenBrick_Straight" if abs(segment) == 3 else ("Wall_Plaster_Door_Round" if segment == 0 else "Wall_Plaster_Window_Wide_Round")
 		_place_arch(wall, Vector3(x, ground, front_z), 0, Vector3.ONE, Color("bd9d71"))
+		if abs(segment) in [1, 2]:
+			_fit_arch("Window_Wide_Round1", Vector3(x, ground + 1.01, front_z + 0.04), 0.0, Vector3.ONE, Color("d5a25e"))
 		_place_arch("Wall_Plaster_Straight", Vector3(x, ground + 3.05, front_z), 0, Vector3.ONE, Color("d4bd94"))
 		_place_arch("Wall_UnevenBrick_Straight", Vector3(x, ground, center.z - 4.0), PI, Vector3.ONE)
+		_place_arch("Wall_Plaster_Straight", Vector3(x, ground + 3.02, center.z - 4.0), PI, Vector3.ONE, Color("d5bd90"))
 	for side in [-1.0, 1.0]:
-		for segment in range(-1, 2):
-			var z := center.z + float(segment) * 2.0
-			_place_arch("Wall_UnevenBrick_Straight", Vector3(center.x + side * 6.0, ground, z), side * PI * 0.5)
-			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 6.0, ground + 3.05, z), side * PI * 0.5, Vector3.ONE, Color("d5bd90"))
-	_place_arch("Door_8_Round", Vector3(center.x, ground + 0.03, front_z - 0.12), 0, Vector3(1.0, 1.05, 1), Color("885736"))
+		for segment in range(4):
+			var z := center.z - 3.0 + float(segment) * 2.0
+			_place_arch("Wall_UnevenBrick_Straight", Vector3(center.x + side * 7.0, ground, z), side * PI * 0.5)
+			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 7.0, ground + 3.05, z), side * PI * 0.5, Vector3.ONE, Color("d5bd90"))
+	_fit_arch("Door_8_Round", Vector3(center.x, ground - 0.02, front_z - 0.02), 0, Vector3(1.18, 1.10, 1), Color("885736"))
 	_place_arch("Roof_RoundTiles_8x12", Vector3(center.x, ground + 4.4, center.z), 0, Vector3(1.38, 0.95, 0.85), Color("b66c58"))
 	_build_textured_gable(center.x, front_z + 0.52, 12.0, ground + 6.08, ground + 8.65, Color("dfc596"))
 	_place_arch("Window_Wide_Round1", Vector3(center.x, ground + 7.02, front_z + 0.72), 0.0, Vector3(0.86, 0.86, 1.0), Color("f0ad65"))
-	for side in [-1.0, 1.0]:
-		_place_arch("Prop_MetalFence_Ornament", Vector3(center.x + side * 4.0, ground + 3.28, front_z - 0.18), 0, Vector3(0.8, 0.8, 0.8), Color("edbd64"))
 	var body := StaticBody3D.new()
 	body.name = "Robot Workshop Collision"
 	add_child(body)
-	_add_box_collider(body, Vector3(center.x - 4.2, ground + 1.5, front_z), Vector3(5.6, 3.0, 0.45))
-	_add_box_collider(body, Vector3(center.x + 4.2, ground + 1.5, front_z), Vector3(5.6, 3.0, 0.45))
-	_add_box_collider(body, Vector3(center.x, ground + 1.5, center.z - 4.0), Vector3(12.0, 3.0, 0.45))
+	_add_box_collider(body, Vector3(center.x, ground + 1.5, front_z - 0.10), Vector3(14.0, 3.0, 0.30))
+	_add_box_collider(body, Vector3(center.x, ground + 1.5, center.z - 4.0), Vector3(14.0, 3.0, 0.45))
 	for side in [-1.0, 1.0]:
-		_add_box_collider(body, Vector3(center.x + side * 6.0, ground + 1.5, center.z), Vector3(0.45, 3.0, 8.0))
+		_add_box_collider(body, Vector3(center.x + side * 7.0, ground + 1.5, center.z), Vector3(0.45, 3.0, 8.0))
 
 func _build_textured_gable(center_x: float, front_z: float, width: float, base_y: float, peak_y: float, tint: Color) -> void:
 	var surface := SurfaceTool.new()
@@ -1026,8 +1081,8 @@ func _build_star_bridge(center: Vector3) -> void:
 			var b := Vector3(x1, _bridge_deck_height(x1, z0), z0)
 			var c := Vector3(x0, _bridge_deck_height(x0, z1), z1)
 			var d := Vector3(x1, _bridge_deck_height(x1, z1), z1)
-			# Upward winding is shared by the rendered deck and its one-sided collision.
-			for vertex_data in [[a, Vector2(x0, z0) * 0.34], [c, Vector2(x0, z1) * 0.34], [b, Vector2(x1, z0) * 0.34], [b, Vector2(x1, z0) * 0.34], [c, Vector2(x0, z1) * 0.34], [d, Vector2(x1, z1) * 0.34]]:
+			# Godot's clockwise front face for this X/Z quad points up.
+			for vertex_data in [[a, Vector2(x0, z0) * 0.34], [b, Vector2(x1, z0) * 0.34], [c, Vector2(x0, z1) * 0.34], [b, Vector2(x1, z0) * 0.34], [d, Vector2(x1, z1) * 0.34], [c, Vector2(x0, z1) * 0.34]]:
 				deck_surface.set_uv(vertex_data[1])
 				deck_surface.add_vertex(vertex_data[0])
 	deck_surface.generate_normals()
@@ -1042,6 +1097,7 @@ func _build_star_bridge(center: Vector3) -> void:
 	deck.material_override = paving
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(deck)
+	_build_bridge_stonework(center, x_min, x_max, deck_half_width)
 	var bridge_collision := StaticBody3D.new()
 	bridge_collision.name = "Starbridge Continuous Walkable Collision"
 	var collision_step := (x_max - x_min) / float(longitudinal_segments)
@@ -1118,6 +1174,50 @@ func _build_star_bridge(center: Vector3) -> void:
 					light.light_energy = 0.22
 					light.omni_range = 3.0
 					add_child(light)
+
+func _build_bridge_stonework(center: Vector3, west: float, east: float, half_width: float) -> void:
+	var masonry := StandardMaterial3D.new()
+	masonry.albedo_color = Color("ac9b86")
+	masonry.albedo_texture = load(A + "T_UnevenBrick_BaseColor.png")
+	masonry.normal_enabled = true
+	masonry.normal_texture = load(A + "T_UnevenBrick_Normal.png")
+	masonry.roughness = 0.89
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for segment in 80:
+		var x0 := lerpf(west, east, float(segment) / 80.0)
+		var x1 := lerpf(west, east, float(segment + 1) / 80.0)
+		for side: float in [-1, 1]:
+			var z := center.z + side * half_width
+			var a := Vector3(x0, _bridge_deck_height(x0, z), z)
+			var b := Vector3(x1, _bridge_deck_height(x1, z), z)
+			var c := a - Vector3.UP * 0.44
+			var d := b - Vector3.UP * 0.44
+			var vertices := [a, c, b, b, c, d] if side < 0 else [a, b, c, b, d, c]
+			for point: Vector3 in vertices:
+				surface.set_uv(Vector2(point.x, point.y) * 0.62)
+				surface.add_vertex(point)
+		var left := center.z - half_width
+		var right := center.z + half_width
+		var a := Vector3(x0, _bridge_deck_height(x0, left) - 0.44, left)
+		var b := Vector3(x1, _bridge_deck_height(x1, left) - 0.44, left)
+		var c := Vector3(x0, _bridge_deck_height(x0, right) - 0.44, right)
+		var d := Vector3(x1, _bridge_deck_height(x1, right) - 0.44, right)
+		for point: Vector3 in [a, c, b, b, c, d]:
+			surface.set_uv(Vector2(point.x, point.z) * 0.62)
+			surface.add_vertex(point)
+	surface.generate_normals()
+	var apron := MeshInstance3D.new()
+	apron.name = "Starbridge Stone Fascia"
+	apron.mesh = surface.commit()
+	apron.material_override = masonry
+	add_child(apron)
+	for offset: float in [-6.7, -2.35, 2.35, 6.7]:
+		var x := center.x + offset
+		var top := _bridge_deck_height(x, center.z) - 0.31
+		var base := minf(top - 0.45, _terrain_height(x, center.z) - 0.24)
+		_facade_box("Starbridge Masonry Pier", Vector3(x, (top + base) * 0.5, center.z), Vector3(1.0, top - base, 3.8), masonry)
+		_facade_box("Starbridge Pier Capital", Vector3(x, top - 0.08, center.z), Vector3(1.35, 0.26, 4.12), masonry)
 
 func _build_firefly_glen(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
@@ -1250,6 +1350,15 @@ func _build_wind_grass() -> void:
 	grass_batches.append(grass)
 
 func _is_reserved_space(point: Vector2) -> bool:
+	var river_center: Vector3 = QUEST_POSITIONS["loops"]
+	if absf(point.x - river_center.x) < 4.3 and absf(point.y - river_center.z) < 14.0:
+		if _terrain_height(point.x, point.y) < _river_surface_height(river_center, point.y) + 0.06:
+			return true
+	for rest: Vector2 in REST_AREAS:
+		if point.distance_to(rest) < 1.65:
+			return true
+	if absf(absf(point.x) - 30.0) < 7.5 and absf(point.y + 25.0) < 4.5:
+		return true
 	if absf(point.x) < 11.5 and point.y < -7.0 and point.y > -28.0:
 		return true
 	for quest_id in QUEST_POSITIONS:
@@ -1326,11 +1435,12 @@ func _build_nature() -> void:
 	for side: float in [-1.0, 1.0]:
 		for index in range(14):
 			var z := 3.0 + float(index) * 2.9
-			var x := 32.0 + side * (5.2 + sin(float(index) * 0.52) * 0.7)
+			var x := 32.0 + side * (3.4 + sin(float(index) * 0.82) * 0.66)
 			if _near_lesson_or_route(Vector2(x, z), 0.0, 5.2):
 				continue
 			var rock := "Rock_Big_1" if index % 4 == 0 else "Rock_Medium_%d" % (index % 4 + 1)
-			_store_transform(banks, rock, Vector3(x, -0.1, z), float(index) * 0.63, Vector3(0.6, 0.44, 0.58))
+			_store_transform(banks, rock, Vector3(x, -0.14, z), float(index) * 0.63, Vector3(0.51, 0.33, 0.57))
+			_store_transform(banks, "Grass_Wispy_Tall", Vector3(x + side * 0.56, 0, z + 0.71), float(index) * 0.36, Vector3.ONE * 0.39)
 	_scatter_asset_batches(N, banks, false)
 	# The distant ridge uses a broken silhouette of boulders and pines, never a flat horizon wall.
 	var mountains := {}
@@ -1441,15 +1551,27 @@ func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shad
 			grass_batches.append(batch)
 		template.queue_free()
 
+func _river_surface_height(center: Vector3, z: float) -> float:
+	var taper := 1.0 - smoothstep(11.9, 14.0, absf(z - center.z))
+	return _terrain_height(center.x, z) + lerpf(-0.15, 0.57, taper) + 0.035 * sin(z * 0.8)
+
 func _build_lake_and_waterfall() -> void:
 	var center: Vector3 = QUEST_POSITIONS["loops"]
-	var river_y := _terrain_height(center.x, center.z) + 0.09
 	var pool := MeshInstance3D.new()
 	pool.name = "Starbridge River"
-	var pool_mesh := PlaneMesh.new()
-	pool_mesh.size = Vector2(8.1, 28.0)
-	pool.mesh = pool_mesh
-	pool.position = Vector3(center.x, river_y, center.z)
+	var river := SurfaceTool.new()
+	river.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for segment in 56:
+		var t0 := float(segment) / 56.0
+		var t1 := float(segment + 1) / 56.0
+		for point: Vector2 in [Vector2(0, t0), Vector2(1, t0), Vector2(0, t1), Vector2(1, t0), Vector2(1, t1), Vector2(0, t1)]:
+			var z := center.z + lerpf(-14.0, 14.0, point.y)
+			var width := 4.0 + sin(point.y * 17.0) * 0.24
+			var x := center.x + lerpf(-width, width, point.x)
+			river.set_uv(point)
+			river.add_vertex(Vector3(x, _river_surface_height(center, z), z))
+	river.generate_normals()
+	pool.mesh = river.commit()
 	var water := ShaderMaterial.new()
 	water.shader = load("res://shaders/shallow_water.gdshader")
 	water.set_shader_parameter("water_color", Color("48a8b8"))
@@ -1461,7 +1583,7 @@ func _build_lake_and_waterfall() -> void:
 	var sheet := QuadMesh.new()
 	sheet.size = Vector2(7.5, 4.2)
 	waterfall.mesh = sheet
-	waterfall.position = Vector3(center.x, river_y + 1.8, center.z - 14.0)
+	waterfall.position = Vector3(center.x, _river_surface_height(center, center.z - 14.0) + 1.8, center.z - 14.0)
 	var veil := ShaderMaterial.new()
 	veil.shader = load("res://shaders/waterfall.gdshader")
 	veil.set_shader_parameter("water_color", Color(0.38, 0.78, 0.91, 0.82))
@@ -1484,34 +1606,10 @@ func _build_lesson_sites() -> void:
 			ground = _bridge_deck_height(at.x, at.z)
 		if quest_id == "portal":
 			continue
-		var crystal := MeshInstance3D.new()
-		crystal.name = "Lesson Beacon " + quest_id
-		var crystal_mesh := PrismMesh.new()
-		crystal_mesh.size = Vector3(0.36, 0.68, 0.34)
-		crystal.mesh = crystal_mesh
-		crystal.position = Vector3(at.x, ground + 0.82, at.z)
-		crystal.rotation_degrees = Vector3(0, 15, 5)
-		var gem := StandardMaterial3D.new()
-		gem.albedo_color = QUEST_COLORS[i].lightened(0.32)
-		gem.metallic = 0.32
-		gem.roughness = 0.2
-		gem.emission_enabled = true
-		gem.emission = QUEST_COLORS[i]
-		gem.emission_energy_multiplier = 1.1
-		crystal.material_override = gem
-		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(crystal)
-		animated_props.append({"node": crystal, "origin": crystal.position, "phase": rng.randf_range(0, TAU)})
-		quest_crystals[quest_id] = crystal
-		var ring := MeshInstance3D.new()
-		var ring_mesh := TorusMesh.new()
-		ring_mesh.inner_radius = 0.38
-		ring_mesh.outer_radius = 0.43
-		ring.mesh = ring_mesh
-		ring.position = Vector3(at.x, ground + 0.35, at.z)
-		ring.material_override = gem
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(ring)
+		var offset := Vector3(0, 1.04, 0)
+		if quest_id == "loops":
+			offset.z = -1.60
+		_add_lesson_artifact(quest_id, Vector3(at.x, ground, at.z) + offset, QUEST_COLORS[i])
 		var area := Area3D.new()
 		area.position = Vector3(at.x, ground, at.z)
 		area.set_meta("quest_id", quest_id)
@@ -1550,6 +1648,19 @@ func _build_crystal_site() -> void:
 	area.body_exited.connect(_on_site_exited.bind(area))
 	add_child(area)
 	quest_sites["arrays"] = area
+	_add_lesson_artifact("arrays", at, Color("ce89f3"), true)
+
+func _add_lesson_artifact(id: String, at: Vector3, color: Color, anchored := false) -> void:
+	var model := load(ARTIFACT_PATH + id + ".glb") as PackedScene
+	if model == null:
+		push_error("Missing artifact for " + id)
+		return
+	var artifact := LESSON_ARTIFACT.new()
+	artifact.name = "Lesson Artifact " + id
+	artifact.position = at
+	add_child(artifact)
+	artifact.configure(model, color, anchored)
+	lesson_artifacts[id] = artifact
 
 func _bridge_deck_height(x: float, z: float) -> float:
 	var center: Vector3 = QUEST_POSITIONS["loops"]
@@ -1631,10 +1742,17 @@ func _process(delta: float) -> void:
 func _on_site_entered(body: Node3D, area: Area3D) -> void:
 	if body == player:
 		nearby_site = str(area.get_meta("quest_id"))
+		if lesson_artifacts.has(nearby_site):
+			lesson_artifacts[nearby_site].nearby = true
 		hud.show_hint("Нажми E · " + str(area.get_meta("title")))
 
 func _on_site_exited(body: Node3D, area: Area3D) -> void:
-	if body == player and nearby_site == str(area.get_meta("quest_id")):
+	if body != player:
+		return
+	var id := str(area.get_meta("quest_id"))
+	if lesson_artifacts.has(id):
+		lesson_artifacts[id].nearby = false
+	if nearby_site == id:
 		nearby_site = ""
 		hud.show_hint("WASD · движение   Shift · бег   Space · прыжок   ЛКМ + движение · камера   E · исследовать")
 
@@ -1642,17 +1760,16 @@ func _interact() -> void:
 	if not nearby_site.is_empty():
 		hud.open_quest(nearby_site)
 
-func _complete_quest(quest_id: String) -> void:
+func _complete_quest(quest_id: String, animate := true) -> void:
 	ProgressStore.mark_complete(quest_id)
-	if quest_crystals.has(quest_id):
-		var crystal: MeshInstance3D = quest_crystals[quest_id]
-		if is_instance_valid(crystal) and crystal.material_override is StandardMaterial3D:
-			crystal.material_override.emission_energy_multiplier = 2.2
+	if lesson_artifacts.has(quest_id):
+		lesson_artifacts[quest_id].complete(animate)
 
 func _apply_progress(progress: Dictionary) -> void:
-	crystal_garden.set_active_count(ProgressStore.array_count)
+	crystal_garden.set_active_count(ProgressStore.array_count, progress_initialized)
 	for quest_id in progress.get("done", []):
-		_complete_quest(str(quest_id))
+		_complete_quest(str(quest_id), progress_initialized)
+	progress_initialized = true
 
 func _capture_initial_frame(output_path: String) -> void:
 	await get_tree().create_timer(4.0).timeout

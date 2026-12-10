@@ -6,14 +6,14 @@
                      "height":  720
                  },
     "approach":  {
-                     "x":  24.0029296875,
-                     "y":  0.131930574774742,
-                     "z":  23.6050720214844
+                     "x":  21.1275844573975,
+                     "y":  0.164624020457268,
+                     "z":  21.8283576965332
                  },
-    "walkFarBankX":  50.8512649536133,
-    "walkReturnX":  23.8347682952881,
-    "runFarBankX":  58.1488037109375,
-    "minimumWalkHeight":  -0.481,
+    "walkFarBankX":  47.178165435791,
+    "walkReturnX":  19.9590511322021,
+    "runFarBankX":  54.6201972961426,
+    "minimumWalkHeight":  -0.314,
     "airborneWalkSamples":  0,
     "lessonOpenedByE":  true,
     "progressBefore":  "[\"portal\"]",

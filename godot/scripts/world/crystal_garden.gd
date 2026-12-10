@@ -9,23 +9,9 @@ var finale := 0.0
 var time := 0.0
 
 func _ready() -> void:
-	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color("3c3159")
-	stone.metallic = 0.25
-	var pedestal := CylinderMesh.new()
-	pedestal.top_radius = 1.15
-	pedestal.bottom_radius = 1.50
-	pedestal.height = 0.95
-	pedestal.radial_segments = 8
-	_piece(self, pedestal, Vector3(0, 0.47, 0), stone).name = "Magic Pedestal"
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.98
-	ring.outer_radius = 1.13
-	ring.rings = 24
 	var magic := StandardMaterial3D.new()
 	magic.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	magic.albedo_color = Color("dbacf9")
-	_piece(self, ring, Vector3(0, 0.95, 0), magic)
 	for i in COLORS.size():
 		var angle := -PI + i * PI / 4.0
 		var gem := Node3D.new()

@@ -10,7 +10,7 @@ func run(player: AcademyPlayer) -> void:
 			failed = true
 			break
 	var garden: Node3D = world.crystal_garden
-	if garden.gems.size() != 5 or garden.motes.is_empty() or not garden.has_node("Magic Pedestal"):
+	if garden.gems.size() != 5 or garden.motes.is_empty() or not world.lesson_artifacts.has("arrays"):
 		push_error("The crystal garden is missing game objects")
 		failed = true
 	if world.nearby_site != "arrays" or not player.is_on_floor():
