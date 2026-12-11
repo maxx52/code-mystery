@@ -80,4 +80,4 @@ func _on_window_message(args: Array) -> void:
 				quest_completed.emit(quest_id)
 
 func _progress_payload() -> Dictionary:
-	return {"done":ProgressStore.done, "mastered":ProgressStore.mastered, "xp":ProgressStore.xp}
+	return {"done":ProgressStore.done, "mastered":ProgressStore.mastered, "xp":ProgressStore.xp, "arrayCount":ProgressStore.array_count, "alchemyCount":ProgressStore.alchemy_count}

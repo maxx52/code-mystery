@@ -21,7 +21,8 @@ const QUEST_POSITIONS := {
 	"forest": Vector3(-32, 0, 22),
 	"loops": Vector3(32, 0, 22),
 	"while": Vector3(0, 0, 52),
-	"arrays": Vector3(-13, 0, 25)
+	"arrays": Vector3(-13, 0, 25),
+	"alchemy": Vector3(16, 0, -34)
 }
 
 var crystal_garden: Node3D
@@ -42,6 +43,7 @@ var graphics_profile := 1
 var _performance_report_elapsed := 0.0
 var _player_report_elapsed := 0.0
 var route_paths: Array = []
+var alchemy_parts: Dictionary = {}
 
 func _ready() -> void:
 	rng.seed = 2_634_110
@@ -91,6 +93,9 @@ func _ready() -> void:
 		if argument.begins_with("--capture-image="):
 			_capture_initial_frame(argument.trim_prefix("--capture-image="))
 			break
+		if argument.begins_with("--capture-alchemy="):
+			_capture_alchemy_view(argument.trim_prefix("--capture-alchemy="))
+			break
 		if argument.begins_with("--benchmark-seconds="):
 			_run_fps_benchmark(maxi(1, int(argument.trim_prefix("--benchmark-seconds="))))
 			break
@@ -113,6 +118,11 @@ func _ready() -> void:
 			var bridge_probe: Node = load("res://tests/star_bridge_traversal_test.gd").new()
 			add_child(bridge_probe)
 			bridge_probe.run(player)
+			break
+		if argument == "--test-alchemy-lab":
+			var alchemy_probe: Node = load("res://tests/alchemy_lab_test.gd").new()
+			add_child(alchemy_probe)
+			alchemy_probe.run(player)
 			break
 
 func _build_environment() -> void:
@@ -222,6 +232,22 @@ func _capture_six_views(output_dir: String) -> void:
 	player.visual_root.rotation.y = original_visual_yaw
 	player.spring_arm.spring_length = spring
 	get_tree().quit()
+
+func _capture_alchemy_view(output_path: String) -> void:
+	var absolute_path := ProjectSettings.globalize_path(output_path) if output_path.begins_with("user://") or output_path.begins_with("res://") else output_path
+	var center: Vector3 = QUEST_POSITIONS["alchemy"]
+	var start := Vector3(center.x, _terrain_height(center.x, center.z + 7.0) + 0.06, center.z + 7.0)
+	player.global_position = start
+	player.velocity = Vector3.ZERO
+	player.visual_root.rotation.y = PI
+	player.camera_pivot.global_position = start + Vector3(0, 1.52, 0)
+	player.camera_pivot.rotation = Vector3(-0.11, 0.0, 0.0)
+	player.spring_arm.spring_length = 12.5
+	await get_tree().create_timer(1.4).timeout
+	await RenderingServer.frame_post_draw
+	var result := get_viewport().get_texture().get_image().save_png(absolute_path)
+	print("ALCHEMY_CAPTURE %s result=%s" % [absolute_path, error_string(result)])
+	get_tree().quit(0 if result == OK else 1)
 
 func _capture_plaza_views(output_dir: String) -> void:
 	var absolute_dir := ProjectSettings.globalize_path(output_dir) if output_dir.begins_with("user://") or output_dir.begins_with("res://") else output_dir
@@ -568,7 +594,9 @@ func _build_path_network() -> void:
 		# The west approach now arrives at the buried start of the bridge ramp.
 		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
 		[Vector3(0, 0, 9.0), Vector3(0, 0, 14), Vector3(-4, 0, 19), Vector3(-8, 0, 23), Vector3(-9.7, 0, 24.3)],
-		[Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)]
+		[Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)],
+		# The alchemy lab sits behind the workshop with a broad, level approach.
+		[Vector3(24, 0, -12), Vector3(22, 0, -20), Vector3(19, 0, -27), Vector3(16, 0, -34)]
 	]
 	route_paths = []
 	_build_paved_plaza(Vector3(0, _terrain_height(0, 1.5) + 0.13, 1.5), 8.0)
@@ -953,6 +981,7 @@ func _build_lesson_architecture() -> void:
 	_build_ancient_forest_gate(QUEST_POSITIONS["forest"] as Vector3)
 	_build_star_bridge(QUEST_POSITIONS["loops"] as Vector3)
 	_build_firefly_glen(QUEST_POSITIONS["while"] as Vector3)
+	_build_alchemy_lab(QUEST_POSITIONS["alchemy"] as Vector3)
 
 func _build_library_lodge(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
@@ -1272,6 +1301,287 @@ func _build_firefly_glen(center: Vector3) -> void:
 		add_child(firefly)
 		animated_props.append({"node": firefly, "origin": firefly.position, "phase": angle})
 
+func _build_alchemy_lab(front: Vector3) -> void:
+	var center := Vector3(front.x, 0.0, front.z - 5.5)
+	var ground := _terrain_height(center.x, center.z)
+	_build_paved_plaza(Vector3(center.x, _terrain_height(center.x, center.z) + 0.13, center.z), 5.5, "Alchemy Laboratory Paving", Color("c9b6d8"))
+	var wall_tint := Color("c7b3cf")
+	for x_offset: float in [-4.0, -2.0, 0.0, 2.0, 4.0]:
+		_place_arch("Wall_Plaster_Straight", Vector3(center.x + x_offset, ground, center.z - 3.7), 0.0, Vector3.ONE, wall_tint)
+	for side: float in [-1.0, 1.0]:
+		for z_offset: float in [-3.0, -1.0]:
+			_place_arch("Wall_Plaster_Straight", Vector3(center.x + side * 5.0, ground, center.z + z_offset), side * PI * 0.5, Vector3.ONE, wall_tint)
+	_place_arch("Roof_RoundTiles_8x12", Vector3(center.x, ground + 2.98, center.z - 1.6), 0.0, Vector3(0.94, 0.56, 0.80), Color("6b58a8"))
+	var beam := StandardMaterial3D.new()
+	beam.albedo_color = Color("5b3a28")
+	beam.roughness = 0.78
+	_facade_box("Alchemy Front Beam", Vector3(center.x, ground + 2.86, center.z - 0.05), Vector3(10.4, 0.24, 0.26), beam)
+	for side: float in [-1.0, 1.0]:
+		_facade_box("Alchemy Side Beam", Vector3(center.x + side * 5.05, ground + 2.86, center.z - 2.0), Vector3(0.24, 0.24, 4.2), beam)
+	_build_textured_gable(center.x, center.z + 0.02, 10.0, ground + 2.88, ground + 4.92, wall_tint)
+	_build_textured_gable(center.x, center.z - 3.74, 10.0, ground + 2.88, ground + 4.92, wall_tint)
+	_place_arch("Wall_Plaster_Window_Wide_Round", Vector3(center.x - 2.0, ground + 0.0, center.z - 3.68), 0.0, Vector3.ONE, Color("d4c2dd"))
+	_fit_arch("Window_Wide_Round1", Vector3(center.x - 2.0, ground + 1.01, center.z - 3.63), 0.0, Vector3.ONE, Color("8fd8cf"))
+	var collision := StaticBody3D.new()
+	collision.name = "Alchemy Laboratory Collision"
+	add_child(collision)
+	_add_box_collider(collision, Vector3(center.x, ground + 1.5, center.z - 3.7), Vector3(10.4, 3.0, 0.32))
+	for side: float in [-1.0, 1.0]:
+		_add_box_collider(collision, Vector3(center.x + side * 5.0, ground + 1.5, center.z - 2.0), Vector3(0.32, 3.0, 3.6))
+	for side: float in [-1.0, 1.0]:
+		var lantern := OmniLight3D.new()
+		lantern.name = "Alchemy Hanging Lantern"
+		lantern.position = Vector3(center.x + side * 4.1, ground + 2.4, center.z - 1.0)
+		lantern.light_color = Color("a9ffd1")
+		lantern.light_energy = 0.32
+		lantern.omni_range = 4.5
+		add_child(lantern)
+	_build_lab_table(Vector3(center.x - 3.0, ground, center.z - 0.4), 0.10)
+	_build_lab_table(Vector3(center.x + 3.0, ground, center.z - 0.7), -0.12)
+	_build_lab_shelf(Vector3(center.x - 2.8, ground, center.z - 3.25))
+	_build_lab_cauldron(Vector3(center.x, ground, center.z - 2.55))
+	for side: float in [-1.0, 1.0]:
+		_build_lab_crystal(Vector3(center.x + side * 4.25, ground, center.z + 1.7), Color("bd8bff") if side < 0.0 else Color("6ce5a4"))
+	_build_lab_flasks(Vector3(center.x - 3.0, ground + 0.96, center.z - 0.4))
+	_build_lab_books(Vector3(center.x + 3.0, ground + 0.96, center.z - 0.7))
+
+func _build_lab_table(base: Vector3, yaw: float) -> void:
+	var table := StaticBody3D.new()
+	table.name = "Alchemy Wooden Table"
+	table.position = base
+	table.rotation.y = yaw
+	add_child(table)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("7b4c35")
+	wood.roughness = 0.82
+	wood.albedo_texture = load(A + "T_WoodTrim_BaseColor.png")
+	var top := MeshInstance3D.new()
+	top.name = "Alchemy Table Top"
+	var top_mesh := BoxMesh.new()
+	top_mesh.size = Vector3(2.6, 0.16, 1.05)
+	top.mesh = top_mesh
+	top.position = Vector3(0, 0.98, 0)
+	top.material_override = wood
+	table.add_child(top)
+	_add_box_collider(table, Vector3(0, 0.98, 0), Vector3(2.6, 0.16, 1.05))
+	for x: float in [-1.05, 1.05]:
+		for z: float in [-0.36, 0.36]:
+			var leg := MeshInstance3D.new()
+			leg.name = "Alchemy Table Leg"
+			var leg_mesh := BoxMesh.new()
+			leg_mesh.size = Vector3(0.14, 0.9, 0.14)
+			leg.mesh = leg_mesh
+			leg.position = Vector3(x, 0.46, z)
+			leg.material_override = wood
+			table.add_child(leg)
+			_add_box_collider(table, leg.position, Vector3(0.14, 0.9, 0.14))
+	alchemy_parts["tables"] = alchemy_parts.get("tables", []) + [table]
+
+func _build_lab_shelf(base: Vector3) -> void:
+	var shelf := StaticBody3D.new()
+	shelf.name = "Alchemy Potion Shelf"
+	shelf.position = base
+	add_child(shelf)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("5e3b2a")
+	wood.roughness = 0.8
+	for height: float in [0.65, 1.25, 1.85]:
+		var plank := MeshInstance3D.new()
+		plank.name = "Potion Shelf Plank"
+		var plank_mesh := BoxMesh.new()
+		plank_mesh.size = Vector3(2.4, 0.10, 0.55)
+		plank.mesh = plank_mesh
+		plank.position = Vector3(0, height, 0)
+		plank.material_override = wood
+		shelf.add_child(plank)
+		_add_box_collider(shelf, plank.position, Vector3(2.4, 0.10, 0.55))
+	for x: float in [-1.12, 1.12]:
+		var support := MeshInstance3D.new()
+		support.name = "Potion Shelf Support"
+		var support_mesh := BoxMesh.new()
+		support_mesh.size = Vector3(0.12, 2.2, 0.6)
+		support.mesh = support_mesh
+		support.position = Vector3(x, 1.1, 0)
+		support.material_override = wood
+		shelf.add_child(support)
+		_add_box_collider(shelf, support.position, Vector3(0.12, 2.2, 0.6))
+	var colors := [Color("fa678a"), Color("ffbd55"), Color("6ce5a4"), Color("61ceff"), Color("bd8bff")]
+	var flasks: Array = alchemy_parts.get("flasks", [])
+	for index in range(10):
+		var row := int(index / 4)
+		var column := index % 4
+		var bottle := _lab_bottle(Vector3(-0.82 + column * 0.55, 0.74 + row * 0.60, 0.0), colors[index % colors.size()])
+		bottle.position += shelf.position
+		add_child(bottle)
+		flasks.append(bottle)
+	alchemy_parts["shelves"] = alchemy_parts.get("shelves", []) + [shelf]
+	alchemy_parts["flasks"] = flasks
+
+func _lab_bottle(at: Vector3, color: Color) -> MeshInstance3D:
+	var bottle := MeshInstance3D.new()
+	bottle.name = "Alchemy Glass Flask"
+	var flask := CylinderMesh.new()
+	flask.top_radius = 0.055
+	flask.bottom_radius = 0.13
+	flask.height = 0.30
+	flask.radial_segments = 10
+	bottle.mesh = flask
+	bottle.position = at
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.18
+	material.metallic = 0.1
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = 1.15
+	bottle.material_override = material
+	bottle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return bottle
+
+func _build_lab_cauldron(base: Vector3) -> void:
+	var cauldron := StaticBody3D.new()
+	cauldron.name = "Alchemy Cauldron"
+	cauldron.position = base
+	add_child(cauldron)
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color("2b2838")
+	iron.metallic = 0.72
+	iron.roughness = 0.34
+	var body := MeshInstance3D.new()
+	body.name = "Cauldron Body"
+	var body_mesh := CylinderMesh.new()
+	body_mesh.top_radius = 0.78
+	body_mesh.bottom_radius = 0.52
+	body_mesh.height = 1.05
+	body_mesh.radial_segments = 24
+	body.mesh = body_mesh
+	body.position = Vector3(0, 0.66, 0)
+	body.material_override = iron
+	cauldron.add_child(body)
+	_add_box_collider(cauldron, Vector3(0, 0.66, 0), Vector3(1.55, 1.12, 1.55))
+	var rim := MeshInstance3D.new()
+	rim.name = "Cauldron Brass Rim"
+	var rim_mesh := TorusMesh.new()
+	rim_mesh.inner_radius = 0.72
+	rim_mesh.outer_radius = 0.86
+	rim.mesh = rim_mesh
+	rim.position = Vector3(0, 1.20, 0)
+	rim.material_override = _emissive_material(Color("d9a441"), 0.32)
+	cauldron.add_child(rim)
+	var brew := MeshInstance3D.new()
+	brew.name = "Glowing Alchemy Brew"
+	var brew_mesh := CylinderMesh.new()
+	brew_mesh.top_radius = 0.70
+	brew_mesh.bottom_radius = 0.70
+	brew_mesh.height = 0.06
+	brew_mesh.radial_segments = 24
+	brew.mesh = brew_mesh
+	brew.position = Vector3(0, 1.16, 0)
+	brew.material_override = _emissive_material(Color("6cf0b0"), 2.2)
+	cauldron.add_child(brew)
+	for index in range(3):
+		var angle := TAU * float(index) / 3.0
+		var leg := MeshInstance3D.new()
+		leg.name = "Cauldron Iron Leg"
+		var leg_mesh := CylinderMesh.new()
+		leg_mesh.top_radius = 0.07
+		leg_mesh.bottom_radius = 0.09
+		leg_mesh.height = 0.38
+		leg_mesh.radial_segments = 8
+		leg.mesh = leg_mesh
+		leg.position = Vector3(cos(angle) * 0.34, 0.19, sin(angle) * 0.34)
+		leg.material_override = iron
+		cauldron.add_child(leg)
+	var light := OmniLight3D.new()
+	light.name = "Cauldron Glow"
+	light.position = Vector3(0, 1.4, 0)
+	light.light_color = Color("6cf0b0")
+	light.light_energy = 1.0
+	light.omni_range = 4.2
+	cauldron.add_child(light)
+	var bubbles := CPUParticles3D.new()
+	bubbles.name = "Cauldron Bubbles"
+	bubbles.add_to_group("magic_particles")
+	bubbles.position = Vector3(0, 1.22, 0)
+	bubbles.amount = 28
+	bubbles.lifetime = 2.2
+	bubbles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	bubbles.emission_sphere_radius = 0.62
+	bubbles.direction = Vector3.UP
+	bubbles.spread = 16.0
+	bubbles.gravity = Vector3(0, 1.35, 0)
+	bubbles.initial_velocity_min = 0.28
+	bubbles.initial_velocity_max = 0.72
+	bubbles.scale_amount_min = 0.45
+	bubbles.scale_amount_max = 1.15
+	bubbles.color = Color("a8ffd8")
+	var bubble_mesh := SphereMesh.new()
+	bubble_mesh.radius = 0.075
+	bubble_mesh.height = 0.15
+	bubbles.mesh = bubble_mesh
+	bubbles.material_override = _emissive_material(Color("8cf5cb"), 2.4)
+	cauldron.add_child(bubbles)
+	alchemy_parts["kettle"] = cauldron
+	alchemy_parts["bubbles"] = bubbles
+
+func _build_lab_crystal(base: Vector3, color: Color) -> void:
+	var pedestal := MeshInstance3D.new()
+	pedestal.name = "Alchemy Crystal Pedestal"
+	var stone := CylinderMesh.new()
+	stone.top_radius = 0.34
+	stone.bottom_radius = 0.42
+	stone.height = 0.55
+	stone.radial_segments = 8
+	pedestal.mesh = stone
+	pedestal.position = base + Vector3(0, 0.28, 0)
+	pedestal.material_override = _emissive_material(Color("6d5b86"), 0.05)
+	add_child(pedestal)
+	var crystal := MeshInstance3D.new()
+	crystal.name = "Glowing Alchemy Crystal"
+	var shard := CylinderMesh.new()
+	shard.top_radius = 0.0
+	shard.bottom_radius = 0.24
+	shard.height = 1.05
+	shard.radial_segments = 6
+	crystal.mesh = shard
+	crystal.position = base + Vector3(0, 1.08, 0)
+	crystal.material_override = _emissive_material(color, 1.9)
+	crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(crystal)
+	animated_props.append({"node": crystal, "origin": crystal.position, "phase": base.x})
+	alchemy_parts["crystals"] = alchemy_parts.get("crystals", []) + [crystal]
+
+func _build_lab_flasks(base: Vector3) -> void:
+	var colors := [Color("8cf5cb"), Color("ff9ec4"), Color("9fc8ff")]
+	var flasks: Array = alchemy_parts.get("flasks", [])
+	for index in range(colors.size()):
+		var flask := _lab_bottle(base + Vector3(-0.7 + index * 0.68, 0.04, 0.10), colors[index])
+		flask.scale = Vector3(1.25, 1.15, 1.25)
+		add_child(flask)
+		flasks.append(flask)
+	alchemy_parts["flasks"] = flasks
+
+func _build_lab_books(base: Vector3) -> void:
+	var books: Array = []
+	var covers := [Color("6f4aa8"), Color("b85c78"), Color("3c7f8c")]
+	for index in range(3):
+		var book := MeshInstance3D.new()
+		book.name = "Alchemy Magic Book"
+		var cover := BoxMesh.new()
+		cover.size = Vector3(0.52, 0.09, 0.38)
+		book.mesh = cover
+		book.position = base + Vector3(-0.55 + index * 0.52, 0.05 + index * 0.02, -0.16)
+		book.rotation.y = -0.18 + index * 0.15
+		var material := StandardMaterial3D.new()
+		material.albedo_color = covers[index]
+		material.roughness = 0.62
+		book.material_override = material
+		add_child(book)
+		var pages := _facade_box("Alchemy Book Pages", book.position + Vector3(0, 0.055, 0), Vector3(0.45, 0.035, 0.32), _emissive_material(Color("f4e0b0"), 0.05))
+		pages.rotation.y = book.rotation.y
+		books.append(book)
+	alchemy_parts["books"] = books
+
 func _emissive_material(color: Color, energy: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
@@ -1360,6 +1670,8 @@ func _is_reserved_space(point: Vector2) -> bool:
 	if absf(absf(point.x) - 30.0) < 7.5 and absf(point.y + 25.0) < 4.5:
 		return true
 	if absf(point.x) < 11.5 and point.y < -7.0 and point.y > -28.0:
+		return true
+	if absf(point.x - 16.0) < 8.0 and point.y < -30.0 and point.y > -46.0:
 		return true
 	for quest_id in QUEST_POSITIONS:
 		var center: Vector3 = QUEST_POSITIONS[quest_id]
@@ -1623,6 +1935,23 @@ func _build_lesson_sites() -> void:
 		area.body_exited.connect(_on_site_exited.bind(area))
 		add_child(area)
 		quest_sites[quest_id] = area
+	var alchemy_at: Vector3 = QUEST_POSITIONS["alchemy"]
+	var alchemy_ground := _terrain_height(alchemy_at.x, alchemy_at.z)
+	_add_lesson_artifact("alchemy", Vector3(alchemy_at.x, alchemy_ground + 1.04, alchemy_at.z), Color("7bf5c4"))
+	var alchemy_area := Area3D.new()
+	alchemy_area.name = "Alchemy Lesson Interaction"
+	alchemy_area.position = Vector3(alchemy_at.x, alchemy_ground, alchemy_at.z)
+	alchemy_area.set_meta("quest_id", "alchemy")
+	alchemy_area.set_meta("title", "Алхимическая лаборатория")
+	var alchemy_collision := CollisionShape3D.new()
+	var alchemy_shape := SphereShape3D.new()
+	alchemy_shape.radius = 2.6
+	alchemy_collision.shape = alchemy_shape
+	alchemy_area.add_child(alchemy_collision)
+	alchemy_area.body_entered.connect(_on_site_entered.bind(alchemy_area))
+	alchemy_area.body_exited.connect(_on_site_exited.bind(alchemy_area))
+	add_child(alchemy_area)
+	quest_sites["alchemy"] = alchemy_area
 
 func _build_crystal_site() -> void:
 	var at: Vector3 = QUEST_POSITIONS["arrays"]

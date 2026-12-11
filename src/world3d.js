@@ -66,7 +66,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(!flight){model.root.setEnabled(false);console.warn('Pixel: no flight animation');return}
  flight.start(true);pixelModel=model;prototypeDragon.forEach(m=>m.setEnabled(false));
  }).catch(console.warn);
- const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0},{id:'arrays',x:-9,z:9}];
+ const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0},{id:'arrays',x:-9,z:9},{id:'alchemy',x:-3,z:-9}];
  for(const s of sites){cyl('pedestal',.35,2.8,3.2,stone,s.x,.18,s.z);const ring=mesh('CreateTorus','rune',{diameter:2.7,thickness:.12,tessellation:48},magic,s.x,.4,s.z);s.ring=ring;
  if(s.id==='portal'){s.art=mesh('CreateTorus','portal',{diameter:3.1,thickness:.32,tessellation:48},magic,s.x,2,s.z);s.art.rotation.x=Math.PI/2}
  else if(s.id==='robot'){s.art=box('robot',1,1.1,.8,cyan,s.x,1.4,s.z);ball('robot head',.75,stone,s.x,2.25,s.z)}
@@ -84,6 +84,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
   });
  }
  else if(s.id==='library'){s.art=box('book',1.2,.22,.85,roof,s.x,1.5,s.z);box('pages',1.1,.15,.78,stone,s.x,1.65,s.z)}
+ else if(s.id==='alchemy'){s.art=cyl('alchemy cauldron',.8,1.15,.72,wood,s.x,1.42,s.z);cyl('cauldron rim',.16,1.3,1.15,gold,s.x,1.86,s.z);ball('cauldron brew',.78,magic,s.x,1.9,s.z).scaling.y=.32;s.flame=mesh('CreatePolyhedron','alchemy flame',{type:0,size:.34},pink,s.x,1.05,s.z)}
  else{s.art=mesh('CreatePolyhedron','crystal',{type:1,size:.95},cyan,s.x,1.7,s.z)}
  }
  const courtyard=decorateCourtyard(scene,shadows,sites);
@@ -116,6 +117,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  });
  if(s.id==='loops'){s.tiles.forEach((tile,i)=>{tile.setEnabled(done);tile.position.y=.55+(done?.08*Math.sin(phase*2+i):0)})}
  if(s.id==='forest'){s.gates.forEach((g,i)=>g.rotation.y=(i?1:-1)*p*Math.PI/2)}
+ if(s.id==='alchemy'){s.art.material=done?magic:wood;s.flame.setEnabled(done);s.flame.position.y=1.05+.12*Math.sin(phase*5);s.flame.rotation.y=phase*1.4;s.flame.scaling.setAll(.8+.2*Math.sin(phase*4))}
  }
  // Swap only the visual hero; movement and quests remain on the existing parent.
  let heroModel=null,activeAnimation=null;

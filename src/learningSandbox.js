@@ -41,6 +41,7 @@ function run(engine, code, scenario) {
         return evaluate(expression, handle => {
           if (vm.typeof(handle) !== typeof expected) return false
           if (typeof expected === 'number') return vm.getNumber(handle) === expected
+          if (typeof expected === 'boolean') return vm.dump(handle) === expected
           return normalize(vm.getString(handle)) === normalize(expected)
         })
         }

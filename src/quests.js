@@ -7,7 +7,8 @@ export const quests=[
 {id:"forest",name:"Ворота леса",topic:"Условия",description:"Если найден ключ hasKey, вызови openGate().",starter:"",hint:"Сначала проверь, найден ли ключ. Действие открытия должно находиться внутри условия, а не выполняться всегда.",value:true,variable:"condition",xp:125},
 {id:"loops",name:"Звёздный мост",topic:"Циклы",description:"Пробуди звёздный мост с помощью повторений.",hint:"Цикл повторяет команды внутри фигурных скобок.",xp:150},
 {id:"while",name:"Тайна светлячков",topic:"Цикл while",description:"Разбуди светлячков и освети тропинку.",hint:"Цикл while повторяется, пока условие истинно.",xp:150},
-{id:"arrays",name:"Тайна зачарованных кристаллов",topic:"Массивы JavaScript",description:"Верни свет пяти кристаллам в магическом саду.",duration:"30–40 минут",xp:150}
+{id:"arrays",name:"Тайна зачарованных кристаллов",topic:"Массивы JavaScript",description:"Верни свет пяти кристаллам в магическом саду.",duration:"30–40 минут",xp:150},
+{id:"alchemy",name:"Тайна алхимической лаборатории",topic:"Объекты JavaScript",description:"Собери свойства котла и верни лаборатории свет.",duration:"35–45 минут",xp:150}
 ];
 export function validateQuest(quest, code) {
   if (!quest) return Promise.resolve(false)

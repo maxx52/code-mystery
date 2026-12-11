@@ -138,6 +138,63 @@ export function validateRepeats(code, stage, whileOnly = false) {
   }], tree => usesCallInside(tree, action, whileOnly ? ['WhileStatement'] : loopTypes))
 }
 
+const declaresObject = (name, properties) => tree =>
+  tree.body.some(node => node.type === 'VariableDeclaration' &&
+    node.declarations.some(declaration => declaration.id.type === 'Identifier' &&
+      declaration.id.name === name && declaration.init?.type === 'ObjectExpression' &&
+      properties.every(property => declaration.init.properties.some(entry =>
+        entry.type === 'Property' && !entry.computed &&
+        (entry.key.name === property || entry.key.value === property)))))
+
+const assignsMember = (object, property) => tree => {
+  let found = false
+  ancestor(tree, { AssignmentExpression(node) {
+    found ||= node.left.type === 'MemberExpression' && isMember(node.left, object, property)
+  } })
+  return found
+}
+
+const readsMember = (object, property) => tree => {
+  let found = false
+  ancestor(tree, { MemberExpression(node) {
+    found ||= isMember(node, object, property)
+  } })
+  return found
+}
+
+export function validateAlchemy(code, stage) {
+  if (!Number.isInteger(stage) || stage < 0 || stage > 4) return Promise.resolve(false)
+  if (stage === 0) {
+    return validateProgram(code, [{
+      values: { 'potion.name': 'Луна', 'potion.power': 3 }
+    }], declaresObject('potion', ['name', 'power']))
+  }
+  if (stage === 1) {
+    const fixtures = [4, 9]
+    return validateProgram(code, fixtures.map(power => ({
+      setup: 'const potion = ' + JSON.stringify({ name: 'Луна', power }),
+      values: { strength: power }
+    })), readsMember('potion', 'power'))
+  }
+  if (stage === 2) {
+    const fixtures = [4, 9]
+    return validateProgram(code, fixtures.map(power => ({
+      setup: 'const potion = ' + JSON.stringify({ name: 'Луна', power }),
+      values: { 'potion.name': 'Луна', 'potion.power': power + 2 }
+    })), assignsMember('potion', 'power'))
+  }
+  if (stage === 3) {
+    const fixtures = [6, 2]
+    return validateProgram(code, fixtures.map(power => ({
+      setup: 'const potion = ' + JSON.stringify({ name: 'Луна', power }),
+      values: { 'potion.name': 'Луна', 'potion.power': power, 'potion.ready': true }
+    })), assignsMember('potion', 'ready'))
+  }
+  return validateProgram(code, [{
+    values: { 'cauldron.name': 'Арка', 'cauldron.power': 7, 'cauldron.ready': true }
+  }], declaresObject('cauldron', ['name', 'power', 'ready']))
+}
+
 export function validateCrystal(code, index, colors) {
   if (index === 0) return validateValue(code, 'crystals', colors.slice(0, 3))
   const names = [null, 'first', 'third', 'count', 'crystals']
