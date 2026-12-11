@@ -29,15 +29,24 @@ test('task 1 creates an object with the right property types', async () => {
 test('task 2 reads a property and works for other values', async () => {
   for (const code of [
     'const strength = potion.power;',
+    'const strenght = potion.power',
+    'let storedValue = potion["power"]',
+    "const $alchemyPower = potion['power'];",
     "const strength = potion['power']",
     '// читаем силу\nlet strength = potion.power'
   ]) assert.equal(await validateAlchemyStage(1, code), true, code)
   for (const code of [
     'const strength = 4;',
+    'let answer = 9',
     'const strength = "4";',
     'const strength = potion.name;',
-    'const power = potion.power;'
+    'potion.power;',
+    'const strength = 4; potion.power;',
+    'var strength = potion.power;'
   ]) assert.equal(await validateAlchemyStage(1, code), false, code)
+  assert.doesNotMatch(alchemyStages[1].task, /переменн\w+ strength/i)
+  assert.ok(alchemyStages[1].task.includes('выбранным тобой именем'))
+  assert.ok(alchemyStages[1].hints.every(hint => !hint.includes('potion.power =')))
 })
 
 test('task 3 changes a number without hardcoding the result', async () => {

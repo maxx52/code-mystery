@@ -162,6 +162,17 @@ const readsMember = (object, property) => tree => {
   return found
 }
 
+const memberValueBinding = (tree, object, property) => {
+  for (const statement of tree.body) {
+    if (statement.type !== 'VariableDeclaration' || !['const', 'let'].includes(statement.kind)) continue
+    for (const declaration of statement.declarations) {
+      if (declaration.id.type === 'Identifier' && declaration.init?.type === 'MemberExpression' &&
+        isMember(declaration.init, object, property)) return declaration.id.name
+    }
+  }
+  return null
+}
+
 export function validateAlchemy(code, stage) {
   if (!Number.isInteger(stage) || stage < 0 || stage > 4) return Promise.resolve(false)
   if (stage === 0) {
@@ -170,11 +181,16 @@ export function validateAlchemy(code, stage) {
     }], declaresObject('potion', ['name', 'power']))
   }
   if (stage === 1) {
+    if (typeof code !== 'string' || code.length > 2000) return Promise.resolve(false)
+    let resultName
+    try { resultName = memberValueBinding(parse(code, { ecmaVersion: 'latest' }), 'potion', 'power') }
+    catch { return Promise.resolve(false) }
+    if (!resultName) return Promise.resolve(false)
     const fixtures = [4, 9]
     return validateProgram(code, fixtures.map(power => ({
       setup: 'const potion = ' + JSON.stringify({ name: 'Луна', power }),
-      values: { strength: power }
-    })), readsMember('potion', 'power'))
+      values: { [resultName]: power }
+    })), tree => memberValueBinding(tree, 'potion', 'power') === resultName && readsMember('potion', 'power')(tree))
   }
   if (stage === 2) {
     const fixtures = [4, 9]
