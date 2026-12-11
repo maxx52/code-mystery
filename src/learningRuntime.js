@@ -111,14 +111,14 @@ export function validateRepeats(code, stage, whileOnly = false) {
       if (!firstPass) return false
       // Re-run the same solution with a different starting charge. This rejects dead-loop
       // tricks and hardcoded final values while keeping the lesson's required initial 0.
-      const variedCode = code.slice(0, zeroInitializer.start) + '5' + code.slice(zeroInitializer.end)
-      return validateProgram(variedCode, [{ values: { energy: 17 } }], tree => {
+      const variedCode = code.slice(0, zeroInitializer.start) + '2' + code.slice(zeroInitializer.end)
+      return validateProgram(variedCode, [{ values: { energy: 14 } }], tree => {
         let declarationFound = false
         let updateFound = false
         ancestor(tree, {
           VariableDeclarator(node) {
             declarationFound ||= node.id.type === 'Identifier' && node.id.name === 'energy' &&
-              node.init?.type === 'Literal' && node.init.value === 5
+              node.init?.type === 'Literal' && node.init.value === 2
           },
           AssignmentExpression(node, chain) {
             if (node.left.type !== 'Identifier' || node.left.name !== 'energy' ||

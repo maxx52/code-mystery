@@ -20,3 +20,9 @@ test('rejects wrong counts, mismatched counters, extra actions and arbitrary cod
  assert.equal(await validateLoop(stages[3],'let energy=0;for(let i=0;i<5;i++){energy=energy+3;}'),false)
  assert.equal(await validateLoop(stages[0],'for(let i=0;i<3;i++){createTile();} while(true){}'),false)
 })
+
+test('energy must be accumulated by a live loop and depend on its starting value', async () => {
+ assert.equal(await validateLoop(stages[3], 'let energy = 0; energy = 12; while (false) { energy = energy + 3; }'), false)
+ assert.equal(await validateLoop(stages[3], 'let energy = 0; for (let i = 0; i < 4; i++) energy += 3;'), true)
+ assert.equal(await validateLoop(stages[3], 'let energy = 0; let i = 0; while (i < 4) { energy = 3 + energy; i++; }'), true)
+})
