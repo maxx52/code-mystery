@@ -4,6 +4,7 @@ class_name AcademyWorldHUD
 signal mouse_sensitivity_changed(value: float)
 signal graphics_profile_changed(profile: int)
 signal cursor_release_requested
+signal character_style_changed(use_beta: bool)
 
 const QUESTS := [
 	["portal", "Пробуждение портала", 50],
@@ -23,6 +24,7 @@ var progress_label: Label
 var level_label: Label
 var fps_label: Label
 var sensitivity_slider: HSlider
+var character_style_button: OptionButton
 
 func _ready() -> void:
 	_build_overlay()
@@ -121,7 +123,7 @@ func _build_quest_panel(root: Control) -> void:
 		stack.add_child(quest_button)
 
 func _build_settings_panel(root: Control) -> void:
-	settings_panel = _make_panel(root, Vector2(1.0, 0.0), Vector2(-390, 102), Vector2(-24, 438))
+	settings_panel = _make_panel(root, Vector2(1.0, 0.0), Vector2(-390, 102), Vector2(-24, 486))
 	settings_panel.visible = false
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 9)
@@ -158,6 +160,20 @@ func _build_settings_panel(root: Control) -> void:
 	profiles.select(1)
 	profiles.item_selected.connect(func(index: int): graphics_profile_changed.emit(index))
 	stack.add_child(profiles)
+	var character_label := Label.new()
+	character_label.text = "Персонажи"
+	character_label.add_theme_color_override("font_color", Color("ffe1a0"))
+	stack.add_child(character_label)
+	character_style_button = OptionButton.new()
+	character_style_button.add_item("Классические")
+	character_style_button.add_item("Новые (Beta)")
+	character_style_button.select(0)
+	character_style_button.item_selected.connect(func(index: int): character_style_changed.emit(index == 1))
+	stack.add_child(character_style_button)
+
+func set_character_style(use_beta: bool) -> void:
+	if character_style_button:
+		character_style_button.select(1 if use_beta else 0)
 
 func _button(text_value: String) -> Button:
 	var button := Button.new()

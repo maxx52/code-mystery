@@ -73,12 +73,16 @@ func _ready() -> void:
 	hud = HUD_SCENE.instantiate()
 	add_child(hud)
 	player.set_world_hud(hud)
+	hud.character_style_changed.connect(pixel.set_beta_character)
+	pixel.set_beta_character(_character_beta_enabled(), false)
 	hud.cursor_release_requested.connect(player.release_mouse)
 	player.graphics_profile_requested.connect(_apply_graphics_profile)
 	player.interacted.connect(_interact)
 	GodotVueBridge.quest_completed.connect(_complete_quest)
 	GodotVueBridge.graphics_profile_requested.connect(_apply_graphics_profile)
 	GodotVueBridge.progress_received.connect(_apply_progress)
+	GodotVueBridge.pixel_state_requested.connect(pixel.set_emotion_state)
+	GodotVueBridge.character_style_requested.connect(_set_character_style)
 	for quest_id in ProgressStore.done:
 		_complete_quest(quest_id, false)
 	GodotVueBridge.sync_progress()
@@ -114,6 +118,11 @@ func _ready() -> void:
 			add_child(garden_probe)
 			garden_probe.run(player)
 			break
+		if argument == "--test-character-style":
+			var character_probe: Node = load("res://tests/character_style_test.gd").new()
+			add_child(character_probe)
+			character_probe.run(player, pixel)
+			break
 		if argument == "--test-star-bridge":
 			var bridge_probe: Node = load("res://tests/star_bridge_traversal_test.gd").new()
 			add_child(bridge_probe)
@@ -124,6 +133,14 @@ func _ready() -> void:
 			add_child(alchemy_probe)
 			alchemy_probe.run(player)
 			break
+
+func _character_beta_enabled() -> bool:
+	var config := ConfigFile.new()
+	return config.load("user://character_settings.cfg") == OK and bool(config.get_value("characters", "beta", false))
+
+func _set_character_style(use_beta: bool) -> void:
+	if hud:
+		hud.character_style_changed.emit(use_beta)
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
@@ -2090,6 +2107,9 @@ func _interact() -> void:
 		hud.open_quest(nearby_site)
 
 func _complete_quest(quest_id: String, animate := true) -> void:
+	if animate and is_instance_valid(player):
+		player.play_character_action("Cast", "Celebrate")
+		if is_instance_valid(pixel): pixel.set_emotion_state("celebrate")
 	ProgressStore.mark_complete(quest_id)
 	if lesson_artifacts.has(quest_id):
 		lesson_artifacts[quest_id].complete(animate)

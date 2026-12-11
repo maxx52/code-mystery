@@ -1,0 +1,26 @@
+﻿{
+    "status":  "incomplete",
+    "run":  "Classic Edge smoke test",
+    "browser":  "Microsoft Edge",
+    "profile":  "isolated temporary user-data-dir",
+    "debugAddress":  "127.0.0.1",
+    "viewport":  "1280x720",
+    "webglRenderer":  "ANGLE (AMD Radeon Graphics, Direct3D11)",
+    "godotCanvasCreated":  true,
+    "vueProgressSyncObserved":  true,
+    "godotPayloadsObserved":  [
+                                  "godot_ready",
+                                  "camera_state",
+                                  "character_style_state=classic",
+                                  "progress_update",
+                                  "player_state",
+                                  "performance_state"
+                              ],
+    "startupFpsObserved":  9,
+    "startupFpsIsBenchmark":  false,
+    "benchmarkStarted":  false,
+    "failure":  "Smoke harness timed out waiting for godot_ready in the top-level message snapshot, despite later diagnostic payloads showing the scene had started. A second attempt did not complete before interruption.",
+    "edgeTestProcessClosed":  true,
+    "edgeProfileDataPreserved":  true,
+    "notes":  "No 60-second FPS, 1% low, memory benchmark, Beta run, gameplay capture or character-view shots are claimed."
+}

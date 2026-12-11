@@ -1,6 +1,9 @@
 extends Node3D
 class_name PixelFollower
 
+const CHARACTER_SETTINGS_PATH := "user://character_settings.cfg"
+const BETA_MODEL := "res://assets/models/character_candidates/pixel_candidate.glb"
+
 @export var follow_target: Node3D
 @export var follow_offset := Vector3(-1.25, 1.9, -1.75)
 @export var follow_speed := 3.2
@@ -9,8 +12,10 @@ var animator: AnimationPlayer
 var _last_position := Vector3.ZERO
 var _has_position_sample := false
 var _flight_velocity := Vector3.ZERO
+var emotion_state := "idle"
 
 func _ready() -> void:
+	_apply_saved_character_style()
 	animator = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animator:
 		for animation_name in animator.get_animation_list():
@@ -22,6 +27,41 @@ func _ready() -> void:
 		if not flight_clip.is_empty():
 			animator.play(flight_clip)
 			animator.speed_scale = 1.0
+
+func _using_beta_character() -> bool:
+	return get_child_count() > 0 and get_child(0).name == "PixelBeta"
+
+func _apply_saved_character_style() -> void:
+	var config := ConfigFile.new()
+	if config.load(CHARACTER_SETTINGS_PATH) == OK and bool(config.get_value("characters", "beta", false)):
+		set_beta_character(true, false)
+
+func set_beta_character(use_beta: bool, persist := true) -> void:
+	if get_child_count() == 0 or _using_beta_character() == use_beta:
+		return
+	var old_model := get_child(0)
+	var model_path := BETA_MODEL if use_beta else "res://assets/models/dragon.glb"
+	var packed := load(model_path) as PackedScene
+	if packed == null:
+		push_warning("Could not load companion model: " + model_path)
+		return
+	var replacement := packed.instantiate()
+	replacement.name = "PixelBeta" if use_beta else "PixelModel"
+	replacement.scale = Vector3.ONE * 0.3
+	remove_child(old_model)
+	add_child(replacement)
+	old_model.queue_free()
+	animator = replacement.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if animator != null:
+		var idle := _find_animation("Idle")
+		var fly := _find_animation("Fly")
+		var selected := fly if not fly.is_empty() else idle
+		if not selected.is_empty():
+			animator.play(selected)
+	if persist:
+		var config := ConfigFile.new()
+		config.set_value("characters", "beta", use_beta)
+		config.save(CHARACTER_SETTINGS_PATH)
 
 func _process(delta: float) -> void:
 	phase += delta
@@ -36,6 +76,9 @@ func _process(delta: float) -> void:
 	_last_position = global_position
 	_has_position_sample = true
 	var heading := Vector2(_flight_velocity.x, _flight_velocity.z)
+	if emotion_state in ["explain", "speaking", "thinking", "hint", "error", "success", "celebrate"]:
+		var to_student := follow_target.global_position - global_position
+		heading = Vector2(to_student.x, to_student.z)
 	if heading.length_squared() > 0.04:
 		rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.y), minf(1.0, delta * 3.4))
 	rotation.z = sin(phase * 4.2) * 0.035
@@ -52,3 +95,13 @@ func _find_animation(needle: String) -> String:
 		if animation_name.to_lower() == needle.to_lower():
 			return animation_name
 	return ""
+
+func set_emotion_state(state: String) -> void:
+	var normalized := state.to_lower()
+	var aliases := {"explain":"Talk", "speaking":"Talk", "thinking":"Think", "hint":"Support", "error":"Support", "success":"Joy", "celebrate":"Joy", "idle":"Fly"}
+	emotion_state = normalized
+	var clip := _find_animation(str(aliases.get(normalized, "Fly")))
+	if clip.is_empty():
+		clip = _find_animation("Fly")
+	if animator and not clip.is_empty() and (animator.current_animation != clip or not animator.is_playing()):
+		animator.play(clip, 0.22)

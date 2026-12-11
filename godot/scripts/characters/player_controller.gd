@@ -5,6 +5,8 @@ signal interacted
 signal graphics_profile_requested(profile: int)
 
 const SETTINGS_PATH := "user://player_settings.cfg"
+const CHARACTER_SETTINGS_PATH := "user://character_settings.cfg"
+const BETA_MODEL := "res://assets/models/character_candidates/kira_candidate.glb"
 const MIN_ZOOM := 3.2
 const MAX_ZOOM := 10.5
 
@@ -25,6 +27,8 @@ var anim_player: AnimationPlayer
 var state_anim_player: AnimationPlayer
 var motion_pose: Node3D
 var active_animation := ""
+var action_animation := ""
+var queued_action_animation := ""
 var current_motion_state := MotionState.IDLE
 var current_motion_state_name := "Idle"
 var _camera_dragging := false
@@ -40,6 +44,7 @@ func _ready() -> void:
 	spring_arm = $CameraPivot/SpringArm3D
 	visual_root = $VisualRoot
 	visual_root.rotation.y = PI
+	_apply_saved_character_style()
 	var hero_model := visual_root.get_child(0)
 	visual_root.remove_child(hero_model)
 	motion_pose = Node3D.new()
@@ -50,6 +55,7 @@ func _ready() -> void:
 	camera_pivot.top_level = true
 	camera_pivot.global_position = global_position + Vector3(0, 1.52, 0)
 	anim_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_connect_animation_finished()
 	_configure_imported_animation_loops()
 	_create_motion_state_animations()
 	_load_settings()
@@ -67,6 +73,49 @@ func _connect_hud() -> void:
 		world_hud.mouse_sensitivity_changed.connect(set_mouse_sensitivity)
 	if not world_hud.graphics_profile_changed.is_connected(_on_graphics_profile_changed):
 		world_hud.graphics_profile_changed.connect(_on_graphics_profile_changed)
+	if not world_hud.character_style_changed.is_connected(set_beta_character):
+		world_hud.character_style_changed.connect(set_beta_character)
+	world_hud.set_character_style(_using_beta_character())
+	world_hud.character_style_changed.emit(_using_beta_character())
+	GodotVueBridge.report_character_style(_using_beta_character())
+
+func _using_beta_character() -> bool:
+	return visual_root != null and visual_root.get_child_count() > 0 and visual_root.get_child(0).name == "KiraBeta"
+
+func _apply_saved_character_style() -> void:
+	var config := ConfigFile.new()
+	if config.load(CHARACTER_SETTINGS_PATH) == OK and bool(config.get_value("characters", "beta", false)):
+		set_beta_character(true, false)
+
+func set_beta_character(use_beta: bool, persist := true) -> void:
+	if visual_root == null or visual_root.get_child_count() == 0:
+		return
+	if _using_beta_character() == use_beta:
+		return
+	var old_model := visual_root.get_child(0)
+	var model_path := BETA_MODEL if use_beta else "res://assets/models/hero.glb"
+	var packed := load(model_path) as PackedScene
+	if packed == null:
+		push_warning("Could not load character model: " + model_path)
+		return
+	var replacement := packed.instantiate()
+	replacement.name = "KiraBeta" if use_beta else "Hero"
+	visual_root.remove_child(old_model)
+	visual_root.add_child(replacement)
+	old_model.queue_free()
+	anim_player = replacement.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	action_animation = ""
+	queued_action_animation = ""
+	active_animation = ""
+	_configure_imported_animation_loops()
+	if anim_player != null:
+		_connect_animation_finished()
+		_set_locomotion_animation("Idle", 1.0)
+	if persist:
+		var config := ConfigFile.new()
+		config.set_value("characters", "beta", use_beta)
+		config.save(CHARACTER_SETTINGS_PATH)
+	GodotVueBridge.report_character_style(use_beta)
 
 func _process(delta: float) -> void:
 	var target := global_position + Vector3(0, 1.52, 0)
@@ -101,6 +150,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rotate_camera(event.relative.x, event.relative.y)
 		get_viewport().set_input_as_handled()
 	if event.is_action_pressed("interact"):
+		play_character_action("Interact")
 		interacted.emit()
 		get_viewport().set_input_as_handled()
 
@@ -331,7 +381,7 @@ func _set_pose_state(state: int, state_name: String) -> void:
 		motion_pose.scale = Vector3.ONE
 
 func _set_locomotion_animation(animation_name: String, rate: float) -> void:
-	if anim_player == null:
+	if anim_player == null or not action_animation.is_empty():
 		return
 	var clip_name := _find_animation_name(animation_name)
 	if clip_name.is_empty():
@@ -340,6 +390,31 @@ func _set_locomotion_animation(animation_name: String, rate: float) -> void:
 		anim_player.play(clip_name, 0.12)
 		active_animation = clip_name
 	anim_player.speed_scale = 1.0 if animation_name == "Idle" else clampf(rate, 0.12, 1.3)
+
+func play_character_action(animation_name: String, next_animation := "") -> void:
+	if anim_player == null:
+		return
+	var clip := _find_animation_name(animation_name)
+	if clip.is_empty():
+		return
+	action_animation = clip
+	queued_action_animation = next_animation
+	active_animation = clip
+	anim_player.play(clip, 0.14)
+
+func _connect_animation_finished() -> void:
+	if anim_player and not anim_player.animation_finished.is_connected(_on_character_animation_finished):
+		anim_player.animation_finished.connect(_on_character_animation_finished)
+
+func _on_character_animation_finished(animation_name: StringName) -> void:
+	if str(animation_name) != action_animation:
+		return
+	action_animation = ""
+	active_animation = ""
+	if not queued_action_animation.is_empty():
+		var next := queued_action_animation
+		queued_action_animation = ""
+		play_character_action(next)
 
 func _find_animation_name(needle: String) -> String:
 	if anim_player == null:

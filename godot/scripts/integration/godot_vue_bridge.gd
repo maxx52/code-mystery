@@ -6,6 +6,8 @@ signal progress_received(progress: Dictionary)
 signal quest_completed(quest_id: String)
 signal graphics_profile_requested(profile: int)
 signal camera_cancel_requested
+signal pixel_state_requested(state: String)
+signal character_style_requested(use_beta: bool)
 
 var _window: JavaScriptObject
 var _message_callback: JavaScriptObject
@@ -34,6 +36,9 @@ func report_ui_panel(panel: String, opened: bool) -> void:
 
 func report_performance(fps: int, profile: int) -> void:
 	post_message({"type":"performance_state", "fps":fps, "profile":profile})
+
+func report_character_style(use_beta: bool) -> void:
+	post_message({"type":"character_style_state", "style":"beta" if use_beta else "classic"})
 
 func report_player_state(position: Vector3, velocity: Vector3, grounded: bool, animation_state := "", animation_position := 0.0) -> void:
 	post_message({"type":"player_state", "position":{"x":position.x, "y":position.y, "z":position.z}, "velocity":{"x":velocity.x, "y":velocity.y, "z":velocity.z}, "grounded":grounded, "animation":animation_state, "animation_position":animation_position})
@@ -78,6 +83,12 @@ func _on_window_message(args: Array) -> void:
 			if not quest_id.is_empty():
 				ProgressStore.mark_complete(quest_id)
 				quest_completed.emit(quest_id)
+		"pixel_state":
+			var state := str(message.get("state", "idle"))
+			if state in ["idle", "explain", "speaking", "thinking", "hint", "error", "success", "celebrate"]:
+				pixel_state_requested.emit(state)
+		"character_style":
+			character_style_requested.emit(bool(message.get("useBeta", false)))
 
 func _progress_payload() -> Dictionary:
 	return {"done":ProgressStore.done, "mastered":ProgressStore.mastered, "xp":ProgressStore.xp, "arrayCount":ProgressStore.array_count, "alchemyCount":ProgressStore.alchemy_count}

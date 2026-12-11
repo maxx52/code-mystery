@@ -6,7 +6,7 @@ import {arrayMovie, crystalColors} from './arrayPractice.js'
 import {alchemyMovie, alchemySceneMs} from './alchemyPractice.js'
 import {audioSettings, channelVolume} from './audioSettings.js'
 const props=defineProps({id:String})
-const emit=defineEmits(['finish'])
+const emit=defineEmits(['finish','pixel-state'])
 const index=ref(0),playing=ref(false),sound=ref(audioSettings.voice)
 const frames=computed(()=>props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:lessons[props.id]||[])
 const frame=computed(()=>frames.value[index.value])
@@ -18,14 +18,18 @@ let timer=null, audio=null
 function stopVoice(){
  if(audio){audio.pause();audio=null}
  if('speechSynthesis' in window)window.speechSynthesis.cancel()
+ emit('pixel-state','idle')
 }
 function pause(){playing.value=false;clearTimeout(timer);stopVoice()}
 function narrate(){
  stopVoice()
+ if(playing.value)emit('pixel-state','explain')
  if(!audioSettings.sound||!sound.value||!frame.value)return
  if(recordedMovie.value){
   audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':'alchemy')+'/'+(index.value+1)+'.wav')
   audio.volume=channelVolume('voice')
+  audio.onplay=()=>emit('pixel-state','speaking')
+  audio.onended=()=>emit('pixel-state','idle')
   audio.play().catch(()=>{})
   return
  }
@@ -36,6 +40,9 @@ function narrate(){
  utterance.volume=channelVolume('voice')
  const voice=window.speechSynthesis.getVoices().find(voice=>voice.lang.startsWith('ru'))
  if(voice)utterance.voice=voice
+ utterance.onstart=()=>emit('pixel-state','speaking')
+ utterance.onend=()=>emit('pixel-state','idle')
+ utterance.onerror=()=>emit('pixel-state','idle')
  window.speechSynthesis.speak(utterance)
 }
 function schedule(){clearTimeout(timer);if(!playing.value||!frame.value)return;timer=setTimeout(()=>{if(index.value<frames.value.length-1)index.value++;else pause()},recordedMovie.value?sceneMs.value[index.value]:Math.max(8000,frame.value[2].length*85))}
