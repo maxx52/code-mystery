@@ -56,6 +56,7 @@ export async function validateProgram(code, scenarios, structure = () => true) {
     const tree = parse(code, { ecmaVersion: 'latest' })
     if (!structure(tree)) return false
     if (typeof Worker === 'undefined') {
+      if (typeof window !== 'undefined') return false
       const { runScenarios } = await import('./learningSandbox.js')
       return await runScenarios(code, scenarios)
     }
@@ -83,16 +84,52 @@ export function validateRepeats(code, stage, whileOnly = false) {
   if (!stage) return Promise.resolve(false)
   const { action, count } = stage
   if (action === 'energy') {
+    let zeroInitializer
     return validateProgram(code, [{ values: { energy: 12 } }], tree => {
       let updates = false
+      let invalidWrites = false
       ancestor(tree, { AssignmentExpression(node, chain) {
-        if (node.left.name !== 'energy' || !chain.some(parent => loopTypes.includes(parent.type))) return
+        if (node.left.type !== 'Identifier' || node.left.name !== 'energy') return
+        if (!chain.some(parent => loopTypes.includes(parent.type))) {
+          invalidWrites = true
+          return
+        }
         // The assignment must build on the previous value, not hardcode the answer.
         let readsEnergy = node.operator === '+='
         ancestor(node.right, { Identifier(inner) { readsEnergy ||= inner.name === 'energy' } })
         updates ||= readsEnergy
+      }, VariableDeclarator(node) {
+        if (node.id.type !== 'Identifier' || node.id.name !== 'energy') return
+        if (node.init?.type === 'Literal' && node.init.value === 0 && zeroInitializer === undefined) {
+          zeroInitializer = node.init
+        } else {
+          invalidWrites = true
+        }
       } })
-      return updates
+      return updates && !invalidWrites && zeroInitializer !== undefined
+    }).then(async firstPass => {
+      if (!firstPass) return false
+      // Re-run the same solution with a different starting charge. This rejects dead-loop
+      // tricks and hardcoded final values while keeping the lesson's required initial 0.
+      const variedCode = code.slice(0, zeroInitializer.start) + '5' + code.slice(zeroInitializer.end)
+      return validateProgram(variedCode, [{ values: { energy: 17 } }], tree => {
+        let declarationFound = false
+        let updateFound = false
+        ancestor(tree, {
+          VariableDeclarator(node) {
+            declarationFound ||= node.id.type === 'Identifier' && node.id.name === 'energy' &&
+              node.init?.type === 'Literal' && node.init.value === 5
+          },
+          AssignmentExpression(node, chain) {
+            if (node.left.type !== 'Identifier' || node.left.name !== 'energy' ||
+              !chain.some(parent => loopTypes.includes(parent.type))) return
+            let readsEnergy = node.operator === '+='
+            ancestor(node.right, { Identifier(inner) { readsEnergy ||= inner.name === 'energy' } })
+            updateFound ||= readsEnergy
+          }
+        })
+        return declarationFound && updateFound
+      })
     })
   }
   return validateProgram(code, [{

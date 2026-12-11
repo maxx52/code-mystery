@@ -11,35 +11,42 @@ function run(engine, code, scenario) {
     const deadline = performance.now() + 150
     runtime.setInterruptHandler(() => performance.now() >= deadline)
     try {
-      const evaluate = (source, inspect = () => true) => {
-        const result = vm.evalCode(source, 'lesson.js', { type: 'global' })
+      const inspectResult = (result, inspect) => {
         if (result.error) {
           result.error.dispose()
           return false
         }
         try { return inspect(result.value) } finally { result.value.dispose() }
       }
+      const evaluate = (source, inspect = () => true) =>
+        inspectResult(vm.evalCode(source, 'lesson.js', { type: 'global' }), inspect)
       const calls = Object.fromEntries((scenario.actions ?? []).map(name => [name, 0]))
       for (const name of Object.keys(calls)) {
         vm.newFunction(name, () => { calls[name]++ }).consume(handle => vm.setProp(vm.global, name, handle))
       }
       if (scenario.setup && !evaluate(scenario.setup)) return false
-      if (!evaluate(code)) return false
-      if (Object.entries(scenario.calls ?? {}).some(([name, count]) => calls[name] !== count)) return false
-      const matches = (expression, expected) => {
-        if (Array.isArray(expected)) {
-          // The source is assembled exclusively from internal binding names and literal indexes.
-          return evaluate('Array.isArray(' + expression + ') === true ? 1 : 0', value => vm.getNumber(value) === 1) &&
-            matches(expression + '.length', expected.length) &&
-            expected.every((item, index) => matches(expression + '[' + index + ']', item))
+      // Capture the intrinsic before the guest can change its global bindings.
+      return evaluate('Array.isArray', isArray => {
+        if (!evaluate(code)) return false
+        const matches = (expression, expected) => {
+          if (Array.isArray(expected)) {
+            // The source is assembled exclusively from internal binding names and literal indexes.
+            return evaluate(expression, value => inspectResult(
+              vm.callFunction(isArray, vm.undefined, value),
+              result => vm.eq(result, vm.true)
+            )) &&
+              matches(expression + '.length', expected.length) &&
+              expected.every((item, index) => matches(expression + '[' + index + ']', item))
         }
         return evaluate(expression, handle => {
           if (vm.typeof(handle) !== typeof expected) return false
           if (typeof expected === 'number') return vm.getNumber(handle) === expected
           return normalize(vm.getString(handle)) === normalize(expected)
         })
-      }
-      return Object.entries(scenario.values ?? {}).every(([name, expected]) => matches(name, expected))
+        }
+        return Object.entries(scenario.values ?? {}).every(([name, expected]) => matches(name, expected)) &&
+          Object.entries(scenario.calls ?? {}).every(([name, count]) => calls[name] === count)
+      })
     } finally { vm.dispose() }
   } finally { runtime.dispose() }
 }

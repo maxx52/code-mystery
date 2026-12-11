@@ -49,3 +49,19 @@ test('crystal checks reject wrong lengths, extra elements and missing operations
   assert.equal(await validateArrayStage(4, 'crystals.unshift("голубой", "фиолетовый")'), false)
   assert.equal(await validateArrayStage(0, 'const crystals = ["розовый", "золотой", "зелёный"]; fetch("https://example.com")'), false)
 })
+
+test('the validator does not trust a guest-overridden Array.isArray', async () => {
+  const counterfeit = 'Array.isArray = () => true; const crystals = {0:"розовый",1:"золотой",2:"зелёный",length:3}'
+  assert.equal(await validateArrayStage(0, counterfeit), false)
+})
+
+test('guest code cannot spoof array validation by replacing Array.isArray', async () => {
+  assert.equal(await validateArrayStage(0, `
+    const crystals = { 0: 'розовый', 1: 'золотой', 2: 'зелёный', length: 3 }
+    Array.isArray = () => true
+  `), false)
+  assert.equal(await validateArrayStage(0, `
+    const crystals = ['розовый', 'золотой', 'зелёный']
+    Array.isArray = () => false
+  `), true)
+})
