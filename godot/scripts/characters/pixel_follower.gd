@@ -2,6 +2,7 @@ extends Node3D
 class_name PixelFollower
 
 const CHARACTER_SETTINGS_PATH := "user://character_settings.cfg"
+const WEB_STYLE_KEY := "code-mystery-character-style-v1"
 const BETA_MODEL := "res://assets/models/character_candidates/pixel_candidate.glb"
 
 @export var follow_target: Node3D
@@ -32,9 +33,23 @@ func _using_beta_character() -> bool:
 	return get_child_count() > 0 and get_child(0).name == "PixelBeta"
 
 func _apply_saved_character_style() -> void:
+	if OS.has_feature("web"):
+		var saved := str(JavaScriptBridge.eval("localStorage.getItem('%s')" % WEB_STYLE_KEY, true))
+		if saved == "beta":
+			set_beta_character(true, false)
+			return
+		if saved == "classic":
+			return
 	var config := ConfigFile.new()
 	if config.load(CHARACTER_SETTINGS_PATH) == OK and bool(config.get_value("characters", "beta", false)):
 		set_beta_character(true, false)
+
+func _persist_character_style(use_beta: bool) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("localStorage.setItem('%s', '%s')" % [WEB_STYLE_KEY, "beta" if use_beta else "classic"], true)
+	var config := ConfigFile.new()
+	config.set_value("characters", "beta", use_beta)
+	config.save(CHARACTER_SETTINGS_PATH)
 
 func set_beta_character(use_beta: bool, persist := true) -> void:
 	if get_child_count() == 0 or _using_beta_character() == use_beta:
@@ -59,9 +74,7 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 		if not selected.is_empty():
 			animator.play(selected)
 	if persist:
-		var config := ConfigFile.new()
-		config.set_value("characters", "beta", use_beta)
-		config.save(CHARACTER_SETTINGS_PATH)
+		_persist_character_style(use_beta)
 
 func _process(delta: float) -> void:
 	phase += delta

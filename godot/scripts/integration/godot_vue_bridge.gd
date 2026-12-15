@@ -11,6 +11,8 @@ signal character_style_requested(use_beta: bool)
 
 var _window: JavaScriptObject
 var _message_callback: JavaScriptObject
+var _progress_received := false
+var _ready_timer: Timer
 
 func _ready() -> void:
 	if not OS.has_feature("web"):
@@ -18,6 +20,19 @@ func _ready() -> void:
 	_window = JavaScriptBridge.get_interface("window")
 	_message_callback = JavaScriptBridge.create_callback(_on_window_message)
 	_window.addEventListener("message", _message_callback)
+	# Keep announcing readiness until Vue answers with progress. The first post can
+	# land before the embedding page has registered its message listener.
+	_ready_timer = Timer.new()
+	_ready_timer.name = "BridgeReadyRetry"
+	_ready_timer.wait_time = 0.5
+	_ready_timer.autostart = true
+	_ready_timer.timeout.connect(_post_ready)
+	add_child(_ready_timer)
+	_post_ready()
+
+func _post_ready() -> void:
+	if _progress_received:
+		return
 	post_message({"type":"godot_ready", "version":"4.7.2", "progress":_progress_payload()})
 
 func request_quest(quest_id: String) -> void:
@@ -76,6 +91,9 @@ func _on_window_message(args: Array) -> void:
 			graphics_profile_requested.emit(int(message.get("profile", 1)))
 		"progress_sync":
 			var progress: Dictionary = message.get("progress", {})
+			_progress_received = true
+			if _ready_timer != null:
+				_ready_timer.stop()
 			ProgressStore.apply_external(progress)
 			progress_received.emit(progress)
 		"quest_completed":
@@ -89,6 +107,9 @@ func _on_window_message(args: Array) -> void:
 				pixel_state_requested.emit(state)
 		"character_style":
 			character_style_requested.emit(bool(message.get("useBeta", false)))
+		"bridge_hello":
+			# Vue asks again after a reload or if the first ready post was missed.
+			post_message({"type":"godot_ready", "version":"4.7.2", "progress":_progress_payload()})
 
 func _progress_payload() -> Dictionary:
 	return {"done":ProgressStore.done, "mastered":ProgressStore.mastered, "xp":ProgressStore.xp, "arrayCount":ProgressStore.array_count, "alchemyCount":ProgressStore.alchemy_count}

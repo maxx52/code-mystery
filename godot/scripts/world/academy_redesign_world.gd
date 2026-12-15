@@ -100,6 +100,9 @@ func _ready() -> void:
 		if argument.begins_with("--capture-alchemy="):
 			_capture_alchemy_view(argument.trim_prefix("--capture-alchemy="))
 			break
+		if argument.begins_with("--capture-character-diagnostics="):
+			_capture_character_diagnostics(argument.trim_prefix("--capture-character-diagnostics="))
+			break
 		if argument.begins_with("--benchmark-seconds="):
 			_run_fps_benchmark(maxi(1, int(argument.trim_prefix("--benchmark-seconds="))))
 			break
@@ -300,6 +303,111 @@ func _capture_plaza_views(output_dir: String) -> void:
 	player.visible = actor_visibility
 	pixel.visible = pixel_visibility
 	get_tree().quit()
+
+func _capture_character_diagnostics(output_dir: String) -> void:
+	var absolute_dir := ProjectSettings.globalize_path(output_dir) if output_dir.begins_with("user://") or output_dir.begins_with("res://") else output_dir
+	DirAccess.make_dir_recursive_absolute(absolute_dir)
+	player.set_beta_character(true, false)
+	pixel.set_beta_character(true, false)
+	player.set_physics_process(false)
+	pixel.set_process(false)
+	var pivot := player.camera_pivot
+	var spring := player.spring_arm.spring_length
+	var original_position := player.global_position
+	var original_visual_yaw := player.visual_root.rotation.y
+	var start := Vector3(0.0, _terrain_height(0.0, 12.0) + 0.06, 12.0)
+	player.global_position = start
+	player.velocity = Vector3.ZERO
+	player.visual_root.rotation.y = PI
+	pixel.global_position = start + Vector3(1.05, 1.35, 0.95)
+	pixel.rotation = Vector3(0, 0, 0)
+	pixel.set_emotion_state("idle")
+	var shots := [
+		{"name": "01-kira-beta-front.png", "yaw": 0.0, "pitch": -0.06, "zoom": 4.3, "height": 1.35, "facing": 0.0},
+		{"name": "02-kira-beta-back.png", "yaw": 0.0, "pitch": -0.06, "zoom": 4.3, "height": 1.35, "facing": PI},
+		{"name": "03-kira-beta-side.png", "yaw": 0.0, "pitch": -0.06, "zoom": 4.3, "height": 1.35, "facing": PI * 0.5},
+		{"name": "04-kira-beta-face.png", "yaw": 0.0, "pitch": 0.02, "zoom": 1.5, "height": 1.62, "facing": 0.0}
+	]
+	for shot in shots:
+		player.visual_root.rotation.y = float(shot.facing)
+		pivot.global_position = player.global_position + Vector3(0, float(shot.height), 0)
+		pivot.rotation = Vector3(float(shot.pitch), float(shot.yaw), 0.0)
+		player.spring_arm.spring_length = float(shot.zoom)
+		await get_tree().create_timer(0.9).timeout
+		await RenderingServer.frame_post_draw
+		var path := absolute_dir.path_join(str(shot.name))
+		var result := get_viewport().get_texture().get_image().save_png(path)
+		print("CHARACTER_CAPTURE %s %s result=%s" % [shot.name, path, error_string(result)])
+	# Pixel close-ups: the camera rig follows Kira, so hide her and frame Pixel in her place.
+	pixel.global_position = player.global_position + Vector3(0.0, 1.32, 0.0)
+	pixel.rotation = Vector3(0, 0, 0)
+	pixel.set_emotion_state("idle")
+	player.visible = false
+	pivot.rotation = Vector3(0.02, 0.0, 0.0)
+	player.spring_arm.spring_length = 1.0
+	await get_tree().create_timer(1.0).timeout
+	await RenderingServer.frame_post_draw
+	var pixel_face_path := absolute_dir.path_join("05-pixel-beta-face.png")
+	var pixel_face_result := get_viewport().get_texture().get_image().save_png(pixel_face_path)
+	print("CHARACTER_CAPTURE 05-pixel-beta-face.png %s result=%s" % [pixel_face_path, error_string(pixel_face_result)])
+	pivot.rotation = Vector3(0.06, 0.0, 0.0)
+	player.spring_arm.spring_length = 2.15
+	await RenderingServer.frame_post_draw
+	var pixel_flight_path := absolute_dir.path_join("06-pixel-beta-flight.png")
+	var pixel_flight_result := get_viewport().get_texture().get_image().save_png(pixel_flight_path)
+	print("CHARACTER_CAPTURE 06-pixel-beta-flight.png %s result=%s" % [pixel_flight_path, error_string(pixel_flight_result)])
+	player.visible = true
+	# Kira mid-stride so locomotion can be reviewed from a still image.
+	player.visual_root.rotation.y = PI * 0.5
+	pivot.global_position = player.global_position + Vector3(0, 1.3, 0)
+	pivot.rotation = Vector3(-0.04, 0.0, 0.0)
+	player.spring_arm.spring_length = 4.3
+	if player.anim_player and player.anim_player.has_animation("Walk"):
+		player.anim_player.play("Walk", 0.2)
+	await get_tree().create_timer(0.55).timeout
+	await RenderingServer.frame_post_draw
+	var walk_path := absolute_dir.path_join("07-kira-beta-walking.png")
+	var walk_result := get_viewport().get_texture().get_image().save_png(walk_path)
+	print("CHARACTER_CAPTURE 07-kira-beta-walking.png %s result=%s" % [walk_path, error_string(walk_result)])
+	# Artifact interaction: stand at the portal artifact and show its proximity response.
+	var artifact: Node3D = lesson_artifacts.get("portal")
+	if artifact != null:
+		var artifact_position: Vector3 = artifact.global_position
+		player.global_position = artifact_position + Vector3(0.0, -0.75, 2.8)
+		player.visual_root.rotation.y = 0.0
+		pivot.global_position = player.global_position + Vector3(0, 1.5, 0)
+		pivot.rotation = Vector3(-0.1, 0.0, 0.0)
+		player.spring_arm.spring_length = 4.6
+		artifact.nearby = true
+		artifact.call("_process", 0.5)
+		pixel.global_position = player.global_position + Vector3(1.05, 1.35, 0.95)
+		pixel.rotation = Vector3(0, 0, 0)
+		await get_tree().create_timer(1.1).timeout
+		await RenderingServer.frame_post_draw
+		var artifact_path := absolute_dir.path_join("08-artifact-interaction.png")
+		var artifact_result := get_viewport().get_texture().get_image().save_png(artifact_path)
+		print("CHARACTER_CAPTURE 08-artifact-interaction.png %s result=%s" % [artifact_path, error_string(artifact_result)])
+		artifact.nearby = false
+	# Both characters in front of the academy.
+	player.global_position = Vector3(2.0, _terrain_height(2.0, 8.0) + 0.06, 8.0)
+	player.visual_root.rotation.y = 0.0
+	pixel.global_position = player.global_position + Vector3(1.45, 1.3, 0.9)
+	pixel.rotation = Vector3(0, 0, 0)
+	pixel.set_emotion_state("idle")
+	pivot.global_position = player.global_position + Vector3(0, 1.35, 0)
+	pivot.rotation = Vector3(-0.07, 0.0, 0.0)
+	player.spring_arm.spring_length = 7.2
+	await get_tree().create_timer(1.2).timeout
+	await RenderingServer.frame_post_draw
+	var pair_path := absolute_dir.path_join("09-characters-near-academy.png")
+	var pair_result := get_viewport().get_texture().get_image().save_png(pair_path)
+	print("CHARACTER_CAPTURE 09-characters-near-academy.png %s result=%s" % [pair_path, error_string(pair_result)])
+	player.global_position = original_position
+	player.visual_root.rotation.y = original_visual_yaw
+	player.spring_arm.spring_length = spring
+	player.set_physics_process(true)
+	pixel.set_process(true)
+	get_tree().quit(0)
 
 func _create_storybook_sky() -> ImageTexture:
 	var image := Image.create(512, 256, false, Image.FORMAT_RGBA8)

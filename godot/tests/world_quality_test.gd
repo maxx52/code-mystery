@@ -22,15 +22,20 @@ func run() -> void:
 			break
 	if not deck.material_override.albedo_texture or not world.has_node("Starbridge Stone Fascia"):
 		failures.append("bridge texture or stone sides missing")
-	for id in world.quest_sites:
+	var expected_artifacts := ["portal", "library", "robot", "forest", "loops", "while", "alchemy", "arrays"]
+	var checked_artifacts := 0
+	for id in expected_artifacts:
 		var artifact: Node3D = world.lesson_artifacts.get(id)
 		if artifact == null or artifact.model.find_children("*", "MeshInstance3D", true, false).is_empty():
 			failures.append("missing Blender model for %s" % id)
 			continue
+		checked_artifacts += 1
 		artifact.nearby = true
 		artifact.call("_process", 0.5)
 		if not artifact.sparks[0].visible:
 			failures.append("proximity response missing for %s" % id)
+	if world.lesson_artifacts.size() != expected_artifacts.size():
+		failures.append("expected eight lesson artifacts, found %d" % world.lesson_artifacts.size())
 	var fitted_doors := 0
 	var benches := 0
 	for child in world.get_children():
@@ -70,6 +75,6 @@ func run() -> void:
 	for failure in failures:
 		push_error(failure)
 	if failures.is_empty():
-		print("PASS: bridge top face and texture, bench footprints, aligned imported doors and seven interactive artifacts")
+		print("PASS: bridge top face and texture, bench footprints, aligned imported doors and %d interactive artifacts" % checked_artifacts)
 	get_tree().quit(int(not failures.is_empty()))
 

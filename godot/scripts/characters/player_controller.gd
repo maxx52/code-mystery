@@ -6,6 +6,7 @@ signal graphics_profile_requested(profile: int)
 
 const SETTINGS_PATH := "user://player_settings.cfg"
 const CHARACTER_SETTINGS_PATH := "user://character_settings.cfg"
+const WEB_STYLE_KEY := "code-mystery-character-style-v1"
 const BETA_MODEL := "res://assets/models/character_candidates/kira_candidate.glb"
 const MIN_ZOOM := 3.2
 const MAX_ZOOM := 10.5
@@ -44,13 +45,13 @@ func _ready() -> void:
 	spring_arm = $CameraPivot/SpringArm3D
 	visual_root = $VisualRoot
 	visual_root.rotation.y = PI
-	_apply_saved_character_style()
 	var hero_model := visual_root.get_child(0)
 	visual_root.remove_child(hero_model)
 	motion_pose = Node3D.new()
 	motion_pose.name = "MotionPose"
 	visual_root.add_child(motion_pose)
 	motion_pose.add_child(hero_model)
+	_apply_saved_character_style()
 	# Keep yaw/pitch independent from the character and smooth only the rig position.
 	camera_pivot.top_level = true
 	camera_pivot.global_position = global_position + Vector3(0, 1.52, 0)
@@ -80,19 +81,40 @@ func _connect_hud() -> void:
 	GodotVueBridge.report_character_style(_using_beta_character())
 
 func _using_beta_character() -> bool:
-	return visual_root != null and visual_root.get_child_count() > 0 and visual_root.get_child(0).name == "KiraBeta"
+	if motion_pose == null or motion_pose.get_child_count() == 0:
+		return false
+	return motion_pose.get_child(0).name == "KiraBeta"
+
+func _current_character_model() -> Node3D:
+	if motion_pose == null or motion_pose.get_child_count() == 0:
+		return null
+	return motion_pose.get_child(0) as Node3D
 
 func _apply_saved_character_style() -> void:
+	if OS.has_feature("web"):
+		var saved := str(JavaScriptBridge.eval("localStorage.getItem('%s')" % WEB_STYLE_KEY, true))
+		if saved == "beta":
+			set_beta_character(true, false)
+			return
+		if saved == "classic":
+			return
 	var config := ConfigFile.new()
 	if config.load(CHARACTER_SETTINGS_PATH) == OK and bool(config.get_value("characters", "beta", false)):
 		set_beta_character(true, false)
 
+func _persist_character_style(use_beta: bool) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("localStorage.setItem('%s', '%s')" % [WEB_STYLE_KEY, "beta" if use_beta else "classic"], true)
+	var config := ConfigFile.new()
+	config.set_value("characters", "beta", use_beta)
+	config.save(CHARACTER_SETTINGS_PATH)
+
 func set_beta_character(use_beta: bool, persist := true) -> void:
-	if visual_root == null or visual_root.get_child_count() == 0:
+	if motion_pose == null:
 		return
-	if _using_beta_character() == use_beta:
+	var old_model := _current_character_model()
+	if old_model != null and (old_model.name == "KiraBeta") == use_beta:
 		return
-	var old_model := visual_root.get_child(0)
 	var model_path := BETA_MODEL if use_beta else "res://assets/models/hero.glb"
 	var packed := load(model_path) as PackedScene
 	if packed == null:
@@ -100,9 +122,10 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 		return
 	var replacement := packed.instantiate()
 	replacement.name = "KiraBeta" if use_beta else "Hero"
-	visual_root.remove_child(old_model)
-	visual_root.add_child(replacement)
-	old_model.queue_free()
+	if old_model != null:
+		motion_pose.remove_child(old_model)
+		old_model.queue_free()
+	motion_pose.add_child(replacement)
 	anim_player = replacement.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	action_animation = ""
 	queued_action_animation = ""
@@ -112,9 +135,7 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 		_connect_animation_finished()
 		_set_locomotion_animation("Idle", 1.0)
 	if persist:
-		var config := ConfigFile.new()
-		config.set_value("characters", "beta", use_beta)
-		config.save(CHARACTER_SETTINGS_PATH)
+		_persist_character_style(use_beta)
 	GodotVueBridge.report_character_style(use_beta)
 
 func _process(delta: float) -> void:
