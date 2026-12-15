@@ -20,6 +20,7 @@ enum MotionState { IDLE, WALK, RUN, JUMP, FALL, LAND }
 @export_range(0.0007, 0.008, 0.0001) var mouse_sensitivity := 0.0024
 @export var camera_follow_smoothing := 13.0
 
+var contact_shadow: MeshInstance3D
 var world_hud: AcademyWorldHUD
 var camera_pivot: Node3D
 var spring_arm: SpringArm3D
@@ -109,6 +110,36 @@ func _persist_character_style(use_beta: bool) -> void:
 	config.set_value("characters", "beta", use_beta)
 	config.save(CHARACTER_SETTINGS_PATH)
 
+func _update_contact_shadow() -> void:
+	if not _using_beta_character():
+		if contact_shadow: contact_shadow.hide()
+		return
+	if not contact_shadow:
+		contact_shadow = MeshInstance3D.new()
+		contact_shadow.name = "SoftContact"
+		contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(1.05, 0.74)
+		var gradient := GradientTexture2D.new()
+		gradient.width = 64
+		gradient.height = 64
+		gradient.fill = GradientTexture2D.FILL_RADIAL
+		gradient.fill_from = Vector2(0.5, 0.5)
+		gradient.fill_to = Vector2(1, 0.5)
+		gradient.gradient = Gradient.new()
+		gradient.gradient.colors = PackedColorArray([Color(0.10,0.055,0.12,0.48), Color(0.10,0.055,0.12,0)])
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_texture = gradient
+		plane.material = material
+		contact_shadow.mesh = plane
+		add_child(contact_shadow)
+	contact_shadow.visible = is_on_floor()
+	if contact_shadow.visible:
+		contact_shadow.position = Vector3.UP * 0.027
+		contact_shadow.basis = Basis(Quaternion(Vector3.UP, get_floor_normal()))
+
 func set_beta_character(use_beta: bool, persist := true) -> void:
 	if motion_pose == null:
 		return
@@ -126,6 +157,7 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 		motion_pose.remove_child(old_model)
 		old_model.queue_free()
 	motion_pose.add_child(replacement)
+	_update_contact_shadow()
 	anim_player = replacement.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	action_animation = ""
 	queued_action_animation = ""
@@ -311,6 +343,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, walk_speed * 5.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, walk_speed * 5.0 * delta)
 	move_and_slide()
+	_update_contact_shadow()
 	_update_motion_state(grounded_before_move, running)
 
 func _configure_imported_animation_loops() -> void:
@@ -369,14 +402,14 @@ func _update_motion_state(grounded_before_move: bool, running: bool) -> void:
 			_set_pose_state(MotionState.JUMP, "Jump")
 		else:
 			_set_pose_state(MotionState.FALL, "Fall")
-		_set_locomotion_animation("Idle", 1.0)
+		_set_locomotion_animation(current_motion_state_name if _using_beta_character() else "Idle", 1.0)
 		return
 	if not grounded_before_move and current_motion_state != MotionState.LAND:
 		_set_pose_state(MotionState.LAND, "Land")
-		_set_locomotion_animation("Idle", 1.0)
+		_set_locomotion_animation(current_motion_state_name if _using_beta_character() else "Idle", 1.0)
 		return
 	if current_motion_state == MotionState.LAND and state_anim_player.is_playing():
-		_set_locomotion_animation("Idle", 1.0)
+		_set_locomotion_animation(current_motion_state_name if _using_beta_character() else "Idle", 1.0)
 		return
 	var moving := planar_speed > 0.18
 	if moving and running:
@@ -421,6 +454,7 @@ func play_character_action(animation_name: String, next_animation := "") -> void
 	action_animation = clip
 	queued_action_animation = next_animation
 	active_animation = clip
+	anim_player.speed_scale = 1.0
 	anim_player.play(clip, 0.14)
 
 func _connect_animation_finished() -> void:

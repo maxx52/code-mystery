@@ -68,11 +68,10 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 	old_model.queue_free()
 	animator = replacement.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animator != null:
-		var idle := _find_animation("Idle")
-		var fly := _find_animation("Fly")
-		var selected := fly if not fly.is_empty() else idle
-		if not selected.is_empty():
-			animator.play(selected)
+		for clip in animator.get_animation_list():
+			if clip.to_lower() in ["fly","hover","idle","talk"]:
+				animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		set_emotion_state(emotion_state)
 	if persist:
 		_persist_character_style(use_beta)
 
@@ -84,7 +83,16 @@ func _process(delta: float) -> void:
 	var facing_basis := facing_root.global_basis if facing_root else follow_target.global_basis
 	var target := follow_target.global_position + facing_basis * follow_offset
 	target.y += sin(phase * 2.4) * 0.15
-	global_position = global_position.lerp(target, minf(1.0, follow_speed * delta))
+	var next := global_position.lerp(target, minf(1.0, follow_speed * delta))
+	if _using_beta_character() and follow_target is CollisionObject3D:
+		# Keep a wing span clear of walls even during a tight turn.
+		var origin := follow_target.global_position + Vector3.UP * 1.35
+		var direction := origin.direction_to(next)
+		var ray := PhysicsRayQueryParameters3D.create(origin, next + direction * 0.32, 1, [follow_target.get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty():
+			next = origin + direction * maxf(0.0, origin.distance_to(hit.position) - 0.32)
+	global_position = next
 	_flight_velocity = (global_position - _last_position) / maxf(delta, 0.0001) if _has_position_sample else Vector3.ZERO
 	_last_position = global_position
 	_has_position_sample = true

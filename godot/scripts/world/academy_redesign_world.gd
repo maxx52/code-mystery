@@ -45,18 +45,27 @@ var _player_report_elapsed := 0.0
 var route_paths: Array = []
 var alchemy_parts: Dictionary = {}
 
+func _startup_mark(stage: String) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("performance.mark('academy-" + stage + "')", true)
+
 func _ready() -> void:
+	_startup_mark("ready-start")
 	rng.seed = 2_634_110
 	_build_environment()
 	_build_clouds()
+	_startup_mark("sky")
 	_build_academy()
+	_startup_mark("architecture")
 	_build_courtyard()
 	_build_lesson_architecture()
 	_build_nature()
+	_startup_mark("nature")
 	_build_lake_and_waterfall()
 	_build_lesson_sites()
 	_build_crystal_site()
 	_build_sky_magic()
+	_startup_mark("world")
 	player = PLAYER_SCENE.instantiate()
 	player.position = Vector3(0, _terrain_height(0, 14) + 0.06, 14)
 	add_child(player)
@@ -75,6 +84,7 @@ func _ready() -> void:
 	player.set_world_hud(hud)
 	hud.character_style_changed.connect(pixel.set_beta_character)
 	pixel.set_beta_character(_character_beta_enabled(), false)
+	_startup_mark("characters")
 	hud.cursor_release_requested.connect(player.release_mouse)
 	player.graphics_profile_requested.connect(_apply_graphics_profile)
 	player.interacted.connect(_interact)
@@ -87,6 +97,9 @@ func _ready() -> void:
 		_complete_quest(quest_id, false)
 	GodotVueBridge.sync_progress()
 	_apply_graphics_profile(1)
+	_startup_mark("bridge")
+	if OS.has_feature("web"):
+		RenderingServer.frame_post_draw.connect(_startup_mark.bind("draw"), CONNECT_ONE_SHOT)
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--capture-plaza-views="):
 			_capture_plaza_views(argument.trim_prefix("--capture-plaza-views="))

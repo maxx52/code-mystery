@@ -1,13 +1,15 @@
 ﻿param(
 	[string]$Url = 'http://127.0.0.1:5173/',
 	[int]$DebugPort = 9222,
+	[ValidateSet('character-integration-8.2','character-quality-8.3')][string]$ReportFolder = 'character-integration-8.2',
 	[int]$TimeoutSeconds = 240,
 	[int]$BenchmarkSeconds = 60,
 	[switch]$BridgeTraversalOnly,
+	[switch]$BenchmarkOnly,
 	[ValidateSet('Classic','Beta')][string]$CharacterStyle = 'Classic'
 )
 $ErrorActionPreference = 'Stop'
-$ArtifactDirectory = Join-Path $PSScriptRoot '..\..\docs\graphics\character-integration-8.2'
+$ArtifactDirectory = Join-Path $PSScriptRoot "..\..\docs\graphics\$ReportFolder"
 New-Item -ItemType Directory -Force -Path $ArtifactDirectory | Out-Null
 
 $EdgeCandidates = @(
@@ -371,6 +373,9 @@ try {
 	if ($coldStart.readyCount -lt 1) { throw "The cold start did not record godot_ready: $(ConvertTo-Json $coldStart -Compress)" }
 	if ($coldStart.vueBoot -ne 1) { throw "The iframe bridge listener was installed $($coldStart.vueBoot) times instead of once." }
 	Write-Host "Cold start: $(ConvertTo-Json $coldStart -Compress)"
+	$startup83 = Evaluate-Js "(()=>{const w=document.querySelector('iframe.godot-frame').contentWindow;return w.performance.getEntries().filter(e=>e.name.startsWith('academy-')||/index[.](wasm|pck)$/.test(e.name)).map(e=>[e.name.split('/').pop(),e.startTime,e.responseEnd||e.startTime])})()"
+	$startup83 | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $ArtifactDirectory 'startup.json') -Encoding UTF8
+	if (-not $BenchmarkOnly) {
 	# Regression: a full page reload must re-establish the bridge without a stale listener or missed ready event.
 	$null = Invoke-Cdp 'Page.navigate' @{ url = $Url }
 	if (-not (Wait-ForJs 'window.__godotBridgeBoot>=2' 60)) {
@@ -409,6 +414,7 @@ try {
 	}
 	if (-not $secondLaunchReady) { throw "The bridge did not recover on a second iframe launch: $(ConvertTo-Json $secondProtocol -Compress)" }
 	Write-Host 'Second iframe launch recovered without a page reload.'
+	}
 	# Character style through the same bridge path the HUD button uses.
 	$styleBefore = Get-GodotPlayerState
 	$null = Evaluate-Js "(()=>{const f=document.querySelector('iframe.godot-frame');f.contentWindow.postMessage({source:'code-mystery-vue',payload:{type:'character_style',useBeta:true}},location.origin);return true})()"
@@ -598,7 +604,16 @@ try {
 			$nextDirectionChange = 1.5
 			$nextCameraMove = 0.35
 			$cameraStep = 0
+			$nextVisibilityCheck = 0
+			$hiddenSamples = 0
 			while ($clock.Elapsed.TotalSeconds -lt [double]$BenchmarkSeconds) {
+				if ($clock.Elapsed.TotalSeconds -ge $nextVisibilityCheck) {
+					if (Evaluate-Js "document.hidden") {
+						$hiddenSamples++
+						$null = $browserShell.AppActivate([int]$benchmarkBrowser.ProcessId)
+					}
+					$nextVisibilityCheck += 2
+				}
 				if ($clock.Elapsed.TotalSeconds -ge $nextDirectionChange) {
 					Send-Key $currentMoveKey[0] $currentMoveKey[1] $currentMoveKey[2] $false
 					$currentMoveKey = if ($currentMoveKey[0] -eq 'w') { @('s','KeyS',83) } else { @('w','KeyW',87) }
@@ -636,7 +651,9 @@ try {
 			$measurement | Add-Member -NotePropertyName loadMsToReady -NotePropertyValue $coldStart.readyAtMs
 			$measurement | Add-Member -NotePropertyName loadSecondsToReady -NotePropertyValue $coldStart.switchToReadySeconds
 			$measurement | Add-Member -NotePropertyName exportPckBytes -NotePropertyValue $exportPck.Length
+			$measurement | Add-Member -NotePropertyName hiddenSamples -NotePropertyValue $hiddenSamples
 			$benchmarkResults.Add($measurement)
+			$benchmarkResults | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $ArtifactDirectory 'performance.json') -Encoding UTF8
 			$browserFps["$styleName-$profileName"] = $measurement.averageFps
 			Write-Host "$BenchmarkSeconds-second $styleName ${profileName}: $(ConvertTo-Json $measurement -Compress)"
 		}
@@ -645,6 +662,7 @@ try {
 	New-Item -ItemType Directory -Force -Path (Split-Path $performanceReport) | Out-Null
 	$benchmarkResults | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $performanceReport -Encoding UTF8
 	Write-Host "Six 60-second Edge metrics saved: $([IO.Path]::GetFullPath($performanceReport))"
+	if ($BenchmarkOnly) { return }
 	$performanceMessages = Evaluate-Js "(window.__godotTestMessages||[]).filter(m=>m.payload?.type==='performance_state').slice(-6).map(m=>m.payload)"
 	Write-Host "Godot performance bridge messages: $(ConvertTo-Json $performanceMessages -Compress -Depth 4)"
 	$script:MediumPerformancePassed = $null -ne $browserFps['Classic-Medium'] -and [double]$browserFps['Classic-Medium'] -ge 30.0 -and $null -ne $browserFps['Beta-Medium'] -and [double]$browserFps['Beta-Medium'] -ge 30.0
