@@ -1,0 +1,156 @@
+{
+  "rows": [
+    {
+      "alpha": 0,
+      "double": 0,
+      "fps": 41.4910213429814,
+      "mode": "classic",
+      "ms": 24.1016,
+      "surfaces": 94,
+      "world_draws": 807
+    },
+    {
+      "alpha": 0,
+      "double": 11,
+      "fps": 5.04241372047156,
+      "mode": "kira",
+      "ms": 198.317721518987,
+      "surfaces": 64,
+      "world_draws": 777
+    },
+    {
+      "alpha": 0,
+      "double": 9,
+      "fps": 23.5645536010621,
+      "mode": "pixel",
+      "ms": 42.4366197183099,
+      "surfaces": 50,
+      "world_draws": 763
+    },
+    {
+      "alpha": 0,
+      "double": 20,
+      "fps": 28.3884597610088,
+      "mode": "both",
+      "ms": 35.2255813953488,
+      "surfaces": 20,
+      "world_draws": 733
+    },
+    {
+      "alpha": 0,
+      "double": 20,
+      "fps": 35.9126126425697,
+      "mode": "emotion",
+      "ms": 27.8453703703704,
+      "surfaces": 20,
+      "world_draws": 733
+    },
+    {
+      "alpha": 0,
+      "double": 20,
+      "fps": 19.5759427535944,
+      "mode": "half",
+      "ms": 51.0831081081081,
+      "surfaces": 20,
+      "world_draws": 733
+    },
+    {
+      "alpha": 0,
+      "double": 20,
+      "fps": 14.8762379647103,
+      "mode": "frozen",
+      "ms": 67.2212962962963,
+      "surfaces": 20,
+      "world_draws": 664.796296296296
+    },
+    {
+      "alpha": 0,
+      "double": 20,
+      "fps": 56.1144868346781,
+      "mode": "rigid",
+      "ms": 17.8207100591716,
+      "surfaces": 20,
+      "world_draws": 495.201183431953
+    },
+    {
+      "alpha": 0,
+      "double": 20,
+      "fps": 36.6617784295427,
+      "mode": "single_material",
+      "ms": 27.2763636363636,
+      "surfaces": 20,
+      "world_draws": 377.609090909091
+    },
+    {
+      "alpha": 0,
+      "double": 0,
+      "fps": 35.2370188152384,
+      "mode": "culling",
+      "ms": 28.3792452830189,
+      "surfaces": 20,
+      "world_draws": 383
+    },
+    {
+      "alpha": 0,
+      "double": 20,
+      "fps": 23.5856891339734,
+      "mode": "no_cast",
+      "ms": 42.3985915492958,
+      "surfaces": 20,
+      "world_draws": 383
+    },
+    {
+      "alpha": 0,
+      "double": 20,
+      "fps": 27.808123944781,
+      "mode": "high",
+      "ms": 35.9607142857143,
+      "surfaces": 20,
+      "world_draws": 655
+    }
+  ],
+  "ms": 203968.19999998808,
+  "assets": [
+    [
+      "client",
+      85.39999997615814,
+      146.5,
+      182931
+    ],
+    [
+      "index.png",
+      85.89999997615814,
+      192.5,
+      21743
+    ],
+    [
+      "index.js",
+      86,
+      288.80000001192093,
+      1254970
+    ],
+    [
+      "env.mjs",
+      148.30000001192093,
+      173.30000001192093,
+      4578
+    ],
+    [
+      "index.wasm",
+      313.0999999642372,
+      1898.800000011921,
+      39515054
+    ],
+    [
+      "index.pck",
+      313.5,
+      2111.899999976158,
+      73564132
+    ]
+  ],
+  "status": "",
+  "resolution": [
+    1600,
+    900
+  ]
+}

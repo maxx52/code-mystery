@@ -14,7 +14,7 @@ import bmesh
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "assets" / "source" / "character-quality-8"
+SOURCE = ROOT / "assets" / "source" / "character-quality-8.3"
 GODOT = ROOT / "godot" / "assets" / "models" / "character_candidates"
 random.seed(80421)
 
@@ -31,6 +31,7 @@ def clear_scene():
 def paint_material(name, color, roughness=0.55, metallic=0.0, pattern="cloth"):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
+    mat.use_backface_culling = True
     mat.diffuse_color = (*color, 1)
     mat.roughness = roughness
     mat.metallic = metallic
@@ -118,7 +119,7 @@ def tube(name, points, material, sides=10, bone=None):
     for i, point in enumerate(path):
         tangent = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
         ref = Vector((0, 0, 1)) if abs(tangent.z) < 0.92 else Vector((0, 1, 0))
-        u = tangent.cross(ref).normalized()
+        u = tangent.cross(ref).normalized() if i == 0 else (u - tangent * u.dot(tangent)).normalized()
         v = tangent.cross(u).normalized()
         radius = points[i][3]
         for side in range(sides):
@@ -134,6 +135,10 @@ def tube(name, points, material, sides=10, bone=None):
                         ((side + 1) / sides, row / (len(path) - 1)),
                         ((side + 1) / sides, (row + 1) / (len(path) - 1)),
                         (side / sides, (row + 1) / (len(path) - 1))))
+    for row, indices in [(0, reversed(range(sides))), (len(path)-1, range(sides))]:
+        ring = list(indices)
+        faces.append(tuple(row*sides+j for j in ring))
+        uvs.append(tuple((.5+.48*math.cos(math.tau*j/sides), .5+.48*math.sin(math.tau*j/sides)) for j in ring))
     return mesh_object(name, verts, faces, material, uvs)
 
 
@@ -171,6 +176,21 @@ def bind(objects, arm, bone_weights):
     for obj, weights in zip(objects, bone_weights):
         if obj.type != "MESH":
             continue
+        # Bake thickness before joining by material, then weight both sides.
+        bpy.context.view_layer.objects.active = obj
+        for mod in list(obj.modifiers):
+            if mod.type == "SOLIDIFY":
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+        # A rigid attachment has exactly the same motion as a 100% bone weight.
+        # Avoid skinning its vertices on Web, retaining blended elbows and knees.
+        if len(weights) == 1 and "sleeve " not in obj.name:
+            bpy.context.view_layer.update()
+            world = obj.matrix_world.copy()
+            obj.parent = arm
+            obj.parent_type = "BONE"
+            obj.parent_bone = next(iter(weights))
+            obj.matrix_world = world
+            continue
         modifier = obj.modifiers.new("Deformation Skeleton", "ARMATURE")
         modifier.object = arm
         modifier.use_vertex_groups = True
@@ -179,6 +199,18 @@ def bind(objects, arm, bone_weights):
                 continue
             group = obj.vertex_groups.get(bone_name) or obj.vertex_groups.new(name=bone_name)
             group.add(list(range(len(obj.data.vertices))), float(weight), "REPLACE")
+        # Blend across the bend instead of splitting sleeves or rotating whole legs.
+        for key, upper, lower, center in [("sleeve ", "UpperArm", "Forearm", 1.13),
+                                           ("legging ", "Thigh", "Shin", .48)]:
+            if key not in obj.name:
+                continue
+            suffix = obj.name[-1]
+            for part in (upper, lower):
+                name = f"{part}.{suffix}"
+                group = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+                for vertex in obj.data.vertices:
+                    t = min(1., max(0., .5+(vertex.co.z-center)/.19))
+                    group.add([vertex.index], t if part == upper else 1-t, "REPLACE")
         obj.parent = arm
         obj.matrix_parent_inverse = arm.matrix_world.inverted()
 
@@ -216,8 +248,8 @@ def merge_by_material(arm):
     groups={}
     for obj in arm.children_recursive:
         if obj.type == "MESH" and obj.data.materials:
-            groups.setdefault(obj.data.materials[0].name, []).append(obj)
-    for material_name, objects in groups.items():
+            groups.setdefault((obj.data.materials[0].name, obj.parent_bone), []).append(obj)
+    for (material_name, _bone), objects in groups.items():
         if len(objects) < 2:
             continue
         bpy.ops.object.select_all(action="DESELECT")
@@ -250,37 +282,38 @@ def build_heroine():
     add(loft("Kira • fitted tunic", [(0,0,.78,.18,.12,0),(0,0,.88,.25,.145,0),(0,0,1.02,.20,.13,0),(0,0,1.16,.22,.14,0),(0,0,1.31,.32,.16,0),(0,0,1.39,.26,.14,0)], mats["robe"], 40), ("Hips",.35), ("Spine",.4), ("Chest",.25))
     add(loft("Kira • pleated travelling skirt", [(0,0,.39,.45,.32,.11),(0,0,.43,.48,.34,.10),(0,0,.60,.37,.27,.08),(0,0,.78,.27,.20,.03),(0,0,.88,.25,.18,0)], mats["robe"], 48, .6), ("Hips",.7), ("Skirt.L",.15), ("Skirt.R",.15))
     add(loft("Kira • gold hem piping", [(0,0,.405,.479,.341,.11),(0,0,.425,.482,.343,.11)], mats["gold"], 48, .6), ("Hips",.7), ("Skirt.L",.15), ("Skirt.R",.15))
-    add(loft("Kira • collar", [(0,0,1.35,.17,.13,0),(0,0,1.44,.14,.12,0)], mats["gold"], 32), ("Chest",.7), ("Neck",.3))
+    add(loft("Kira • collar", [(0,0,1.35,.17,.13,0),(0,0,1.417,.135,.11,0)], mats["gold"], 32), ("Chest",.7), ("Neck",.3))
     add(loft("Kira • neck", [(0,0,1.39,.085,.075,0),(0,0,1.53,.08,.07,0)], mats["skin"], 24), ("Neck",1))
     add(loft("Kira • face", [(0,-.015,1.49,.07,.07,0),(0,-.01,1.53,.13,.115,0),(0,0,1.61,.17,.15,0),(0,.005,1.72,.17,.15,0),(0,.015,1.83,.12,.12,0),(0,.02,1.87,.03,.04,0)], mats["skin"], 36), ("Head",1))
     # Long swept hair crown, back fall, side locks and fine strands.
     add(loft("Kira • swept hair cap", [(0,.02,1.72,.18,.16,.03),(0,.025,1.78,.19,.16,.04),(0,.02,1.84,.17,.145,.05),(0,.02,1.89,.12,.11,.04),(0,.02,1.92,.025,.025,0)], mats["hair"], 36), ("Head",1))
-    add(loft("Kira • hair mantle", [(0,.105,1.12,.22,.12,.03),(0,.10,1.32,.19,.12,.04),(0,.075,1.52,.17,.13,.02),(0,.035,1.69,.13,.12,.02)], mats["hair"], 32), ("Head",.55), ("Chest",.25), ("Spine",.2))
+    add(loft("Kira • hair mantle", [(0,.173,1.17,.175,.064,.03),(0,.157,1.32,.175,.068,.04),(0,.075,1.52,.17,.13,.02),(0,.052,1.78,.154,.119,.02)], mats["hair"], 32), ("Head",.55), ("Chest",.25), ("Spine",.2))
     for side in (-1,1):
-        add(tube(f"Kira • curled lock {side}", [(side*.13,-.005,1.76,.075),(side*.19,-.015,1.64,.065),(side*.22,-.045,1.48,.052),(side*.18,-.07,1.39,.035),(side*.13,-.075,1.42,.012)], mats["hair"], 12), ("Head",1))
+        add(tube(f"Kira • curled lock {side}", [(side*.13,-.005,1.76,.075),(side*.19,-.015,1.64,.065),(side*.22,-.045,1.48,.052),(side*.18,-.07,1.445,.029),(side*.152,-.089,1.47,.004)], mats["hair"], 12), ("Head",1))
         # ears, layered eyes, iris, pupil, two soft catchlights and brows.
         add(sphere(f"Kira • ear {side}",(side*.17,-.005,1.63),(.045,.035,.075),mats["skin"]), ("Head",1))
-        add(sphere(f"Kira • eye white {side}",(side*.071,-.142,1.665),(.050,.027,.067),mats["white"]), ("Head",1))
-        add(sphere(f"Kira • iris {side}",(side*.071,-.166,1.666),(.027,.014,.042),mats["iris"]), ("Head",1))
-        add(sphere(f"Kira • pupil {side}",(side*.071,-.178,1.667),(.014,.010,.030),mats["pupil"]), ("Head",1))
-        add(sphere(f"Kira • eye sparkle {side}",(side*.062,-.188,1.69),(.009,.006,.012),mats["white"],12,8), ("Head",1))
-        add(tube(f"Kira • brow {side}",[(side*.025,-.155,1.744,.016),(side*.07,-.16,1.755,.019),(side*.12,-.145,1.743,.012)],mats["hair"],8), ("Head",1))
-        add(sphere(f"Kira • soft cheek {side}",(side*.105,-.145,1.59),(.028,.009,.014),mats["blush"],16,10), ("Head",1))
-    add(sphere("Kira • nose",(0,-.169,1.615),(.024,.022,.030),mats["skin"],16,12), ("Head",1))
-    add(tube("Kira • smile",[(-.033,-.152,1.565,.008),(0,-.163,1.55,.010),(.034,-.152,1.565,.008)],mats["leather"],8), ("Head",1))
-    # Articulated sleeves, cuffs and hands; independent elbow segments prevent robe shear.
+        add(sphere(f"Kira • eye white {side}",(side*.066,-.129,1.655),(.045,.022,.044),mats["white"]), ("Head",1))
+        add(sphere(f"Kira • iris {side}",(side*.064,-.147,1.655),(.026,.010,.034),mats["iris"]), ("Head",1))
+        add(sphere(f"Kira • pupil {side}",(side*.064,-.155,1.655),(.015,.006,.023),mats["pupil"]), ("Head",1))
+        add(sphere(f"Kira • eye sparkle {side}",(side*.056,-.160,1.671),(.007,.003,.008),mats["white"],12,8), ("Head",1))
+        add(tube(f"Kira • brow {side}",[(side*.03,-.144,1.705,.004),(side*.055,-.139,1.715,.008),(side*.081,-.129,1.718,.007),(side*.111,-.11,1.707,.002)],mats["hair"],8), ("Head",1))
+
+    add(sphere("Kira • nose",(0,-.149,1.61),(.019,.017,.021),mats["skin"],16,12), ("Head",1))
+    add(tube("Kira • smile",[(-.033,-.133,1.565,.004),(0,-.135,1.556,.005),(.034,-.133,1.565,.004)],mats["leather"],8), ("Head",1))
+    # Articulated sleeves, cuffs and hands; continuous rings share elbow weights.
     for side, suffix in [(-1,"L"),(1,"R")]:
-        add(tube(f"Kira • upper sleeve {suffix}",[(side*.23,0,1.33,.115),(side*.30,-.015,1.24,.105),(side*.34,-.03,1.13,.09)],mats["robe2"],20), (f"UpperArm.{suffix}",1))
-        add(tube(f"Kira • lower sleeve {suffix}",[(side*.34,-.03,1.13,.09),(side*.37,-.06,1.02,.085),(side*.38,-.085,.94,.068)],mats["robe"],20), (f"Forearm.{suffix}",1))
+        add(tube(f"Kira • sleeve {suffix}",[(side*.23,0,1.33,.115),(side*.30,-.015,1.24,.105),(side*.34,-.03,1.13,.09),(side*.37,-.06,1.02,.085),(side*.38,-.085,.94,.068)],mats["robe2"],20), (f"UpperArm.{suffix}",1))
+
         add(tube(f"Kira • cuff braid {suffix}",[(side*.378,-.082,.95,.072),(side*.385,-.087,.93,.073)],mats["gold"],20), (f"Hand.{suffix}",1))
-        add(sphere(f"Kira • hand {suffix}",(side*.39,-.10,.88),(.075,.052,.095),mats["skin"]), (f"Hand.{suffix}",1))
+        add(sphere(f"Kira • hand {suffix}",(side*.39,-.10,.88),(.054,.042,.068),mats["skin"]), (f"Hand.{suffix}",1))
+        add(tube(f"Thumb {suffix}",[(side*.358,-.12,.89,.023),(side*.333,-.142,.86,.018),(side*.329,-.148,.839,.009)],mats["skin"],10),(f"Hand.{suffix}",1))
         for finger in range(4):
-            fx=side*(.35+finger*.025)
-            add(tube(f"Kira • finger {suffix}{finger}",[(fx,-.12,.86,.021),(fx+side*.008,-.15,.815,.017),(fx+side*.009,-.15,.795,.008)],mats["skin"],8), (f"Hand.{suffix}",1))
+            fx=side*(.353+finger*.024)
+            add(tube(f"Kira • finger {suffix}{finger}",[(fx,-.113,.86,.015),(fx+side*.008,-.13,.815,.013),(fx+side*.009,-.131,.80+.006*abs(finger-1),.006)],mats["skin"],8), (f"Hand.{suffix}",1))
         # Trouser leg, boot shaft, toe and raised gold welt.
         x=side*.12
         add(loft(f"Kira • legging {suffix}",[(x,0,.18,.095,.105,0),(x,0,.34,.095,.10,0),(x,0,.52,.11,.11,0),(x,0,.78,.115,.12,0)],mats["leather"],20), (f"Shin.{suffix}",.35),(f"Thigh.{suffix}",.65))
-        add(loft(f"Kira • riding boot {suffix}",[(x,-.045,.06,.105,.17,0),(x,-.045,.12,.12,.18,0),(x,0,.28,.10,.11,0),(x,0,.35,.095,.11,0)],mats["leather"],24), (f"Foot.{suffix}",.25),(f"Shin.{suffix}",.75))
+        add(loft(f"Kira • riding boot {suffix}",[(x,-.046,.005,.111,.181,0),(x,-.045,.12,.12,.18,0),(x,0,.28,.10,.11,0),(x,0,.35,.095,.11,0)],mats["leather"],24), (f"Foot.{suffix}",.25),(f"Shin.{suffix}",.75))
         add(tube(f"Kira • boot welt {suffix}",[(x-.1,-.13,.11,.018),(x,-.20,.105,.018),(x+.1,-.13,.11,.018)],mats["gold"],8), (f"Foot.{suffix}",1))
         add(tube(f"Kira • boot seam {suffix}",[(x,-.11,.16,.008),(x,-.113,.24,.008),(x,-.103,.31,.008)],mats["gold"],6), (f"Shin.{suffix}",1))
     # Double-layer mantle and fine gilded edge, flowing behind the shoulders.
@@ -300,17 +333,27 @@ def build_heroine():
     cape.modifiers.new("Soft cloth thickness","SOLIDIFY").thickness=.018
     add(cape,("Cape",.75),("Chest",.25))
     for side in (-1,1):
-        add(tube(f"Kira • mantle gold piping {side}",[(side*.29,.16,1.36,.018),(side*.27,.26,1.14,.015),(side*.23,.37,.82,.014),(side*.19,.40,.61,.020)],mats["gold"],8),("Cape",1))
+        edge = [cape_v[row*(nx+1)+(nx if side>0 else 0)] for row in range(nz+1)]
+        add(tube(f"Mantle border {side}",[(*v,.011) for v in edge],mats["gold"],8),("Cape",.75),("Chest",.25))
+    add(tube("Scalloped braid",[(*v,.011) for v in cape_v[-nx-1:]],mats["gold"],8),("Cape",.75),("Chest",.25))
     # Sculpted sash, segmented belt, moon clasp, potion satchel and scroll loops.
     add(loft("Kira • waist sash",[(0,0,.83,.265,.19,.02),(0,0,.92,.26,.18,.02)],mats["gold"],40), ("Hips",1))
-    add(sphere("Kira • moon clasp",(0,-.198,.875),(.07,.025,.08),mats["gem"]),("Hips",1))
+    add(sphere("Kira • moon clasp",(0,-.214,.875),(.07,.025,.08),mats["gem"]),("Hips",1))
     add(sphere("Kira • clasp bezel",(0,-.202,.875),(.086,.015,.096),mats["gold"]),("Hips",1))
     add(loft("Kira • satchel body",[(.31,-.08,.72,.095,.07,0),(.31,-.08,.84,.105,.075,0),(.31,-.08,.92,.08,.06,0)],mats["leather"],20),("Hips",1))
     add(tube("Kira • satchel flap",[(.23,-.145,.84,.012),(.31,-.158,.86,.02),(.39,-.145,.84,.012)],mats["gold"],8),("Hips",1))
-    # Tiny embroidered star constellations on the robe front.
+    # Anchor the constellation on the same pleats and weights as the skirt.
     for i in range(7):
-        z=.53+i*.055; x=(.12 if i%2 else -.12)
-        add(sphere(f"Kira • robe star {i}",(x,-.27+(z-.62)*.05,z),(.016,.008,.016),mats["gold"],12,8),("Hips",1))
+        z=.48+i*.049
+        blend=(z-.43)/.17 if z<.60 else (z-.60)/.18
+        radii=(.48,.34,.10) if z<.60 else (.37,.27,.08)
+        end=(.37,.27,.08) if z<.60 else (.27,.20,.03)
+        rx,ry,flare=[a+(b-a)*blend for a,b in zip(radii,end)]
+        angle=-math.pi/2+(.26 if i%2 else -.26)
+        fold=1+flare*math.cos(8*angle+.6)
+        x=rx*fold*math.cos(angle)
+        y=ry*fold*math.sin(angle)
+        add(sphere(f"Kira • robe star {i}",(x,y,z),(.016,.008,.016),mats["gold"],12,8),("Hips",.7),("Skirt.L",.15),("Skirt.R",.15))
     bones=[
       ("Root",(0,0,0),(0,0,.16),None),("Hips",(0,0,.72),(0,0,1.02),"Root"),
       ("Spine",(0,0,.98),(0,0,1.25),"Hips"),("Chest",(0,0,1.24),(0,0,1.39),"Spine"),
@@ -347,14 +390,31 @@ def build_heroine():
 def wing(side, mats, add):
     root=Vector((side*.14,.06,.77))
     tips=[Vector((side*.42,.10,1.02)),Vector((side*.72,.16,.92)),Vector((side*.92,.20,.65)),Vector((side*.72,.13,.42)),Vector((side*.40,.05,.48))]
-    verts=[tuple(root)]+[tuple(p) for p in tips]
-    faces=[(0,i+1,(i+1)%len(tips)+1) for i in range(len(tips))]
-    obj=mesh_object(f"Pixel • fan wing membrane {side}",verts,faces,mats["wing"],[( (.5,.5),((i)/len(tips),1),((i+1)/len(tips),1) ) for i in range(len(tips))])
-    obj.modifiers.new("Fine membrane","SOLIDIFY").thickness=.012
-    add(obj,(f"WingRoot.{side}",.75),(f"WingTip.{side}",.25))
-    for i,p in enumerate(tips):
-        mid=root.lerp(p,.53)+Vector((0,.03,.04 if i%2==0 else -.04))
-        add(tube(f"Pixel • wing spar {side}.{i}",[(*root,.025),(*mid,.017),(*p,.009)],mats["rib"],8),(f"WingRoot.{side}",.4),(f"WingTip.{side}",.6))
+    verts, faces, uv = [tuple(root)], [], []
+    weights = ((f"WingRoot.{side}",.65),(f"WingTip.{side}",.35))
+    def point(u, t):
+        panel = min(int(u),3)
+        f = u-panel
+        edge = tips[panel].lerp(tips[panel+1],f)
+        sag = math.sin(math.pi*f)
+        v = root.lerp(edge,t*(1-.12*sag*t))
+        return v + Vector((0, (.075+.042*sag)*math.sin(math.pi*t), .045*math.sin(math.pi*t)))
+    n = 21
+    for row in range(1,7):
+        for j in range(n):
+            verts.append(tuple(point(j/5,row/6)))
+            if not j:
+                continue
+            k = len(verts)-1
+            face = (0,k-1,k) if row==1 else (k-n-1,k-1,k,k-n)
+            faces.append(face)
+            uv.append(tuple((abs(verts[v][0]),verts[v][2]-.15) for v in face))
+    obj=mesh_object(f"Pixel arched wing {side}",verts,faces,mats["wing"],uv)
+    obj.modifiers.new("Fine membrane","SOLIDIFY").thickness=.016
+    add(obj,*weights)
+    for i in range(5):
+        path = [(*point(i,j/6),.028-.003*j) for j in range(7)]
+        add(tube(f"Pixel spar {side}.{i}",path,mats["rib"],8),*weights)
 
 
 def build_pixel():
@@ -383,13 +443,16 @@ def build_pixel():
       add(sphere(f"Pixel • pupil {side}",(side*.15,-.753,1.02),(.030,.016,.047),mats["pupil"]),(eye_bone,1))
       add(sphere(f"Pixel • eye glint {side}",(side*.13,-.766,1.056),(.014,.008,.017),mats["white"],12,8),(eye_bone,1))
       add(tube(f"Pixel • swept horn {side}",[(side*.17,-.44,1.13,.065),(side*.20,-.41,1.25,.05),(side*.25,-.36,1.34,.028),(side*.29,-.32,1.37,.006)],mats["gold"],12),("Head",1))
-      add(sphere(f"Pixel • nostril {side}",(side*.09,-.842,.86),(.022,.012,.014),mats["teal"],12,8),("Head",1))
+      add(sphere(f"Pixel • nostril {side}",(side*.09,-.864,.86),(.022,.012,.014),mats["teal"],12,8),("Head",1))
       # Four expressive legs with articulated toes.
       for y,suffix in [(-.15,"front"),(.30,"back")]:
         x=side*.19
         add(tube(f"Pixel • {suffix} leg {side}",[(x,y,.61,.10),(x,y-.015,.49,.085),(x,y-.06,.42,.075)],mats["teal"],16),(f"Leg.{suffix}.{side}",1))
         add(sphere(f"Pixel • {suffix} paw {side}",(x,y-.10,.40),(.115,.13,.07),mats["mint"]),(f"Leg.{suffix}.{side}",1))
       wing(side,mats,add)
+    smile = [(x,-.69-.19*math.sqrt(1-(x/.25)**2-((z-.83)/.16)**2),z,r)
+             for x,z,r in [(-.14,.81,.003),(-.10,.782,.007),(0,.766,.008),(.1,.782,.007),(.14,.81,.003)]]
+    add(tube("Pixel smile",smile,mats["pupil"],8),("Head",1))
     # Five-joint tapered tail with dorsal teardrop spines.
     add(tube("Pixel • long expressive tail",[(0,.42,.73,.19),(0,.68,.71,.17),(0,.94,.67,.13),(0,1.18,.61,.085),(0,1.38,.54,.04),(0,1.48,.48,.006)],mats["teal"],20),("Tail1",.35),("Tail2",.35),("Tail3",.3))
     for i in range(6):
@@ -420,11 +483,26 @@ def build_pixel():
       ("Think",[(1,{}),(9,{"Head":(.08,0,.16),"Tail2":(.08,0,0)}),(24,{"Head":(.08,0,.16),"Tail2":(-.08,0,0)}),(32,{})]),
       ("Support",[(1,{}),(10,{"Head":(.12,0,0),"WingRoot.-1":(0,-.18,0),"WingRoot.1":(0,.18,0)}),(22,{"Head":(.12,0,0)}),(34,{})])]
     actions.append(("Blink",[(1,{"scale:Eye.-1":Vector((1,1,1)),"scale:Eye.1":Vector((1,1,1))}),
-      (8,{"scale:Eye.-1":Vector((1,1,.08)),"scale:Eye.1":Vector((1,1,.08))}),
-      (10,{"scale:Eye.-1":Vector((1,1,.08)),"scale:Eye.1":Vector((1,1,.08))}),
+      (8,{"scale:Eye.-1":Vector((1,.08,1)),"scale:Eye.1":Vector((1,.08,1))}),
+      (10,{"scale:Eye.-1":Vector((1,.08,1)),"scale:Eye.1":Vector((1,.08,1))}),
       (12,{"scale:Eye.-1":Vector((1,1,1)),"scale:Eye.1":Vector((1,1,1))}),
       (42,{"scale:Eye.-1":Vector((1,1,1)),"scale:Eye.1":Vector((1,1,1))})]))
-    for name,frames in actions: make_action(arm,name,frames)
+    # Eye bones run along local Y. Blink once per eight wing beats.
+    for name, frames in actions:
+        if name == "Fly":
+            cycle = frames
+            frames = [(f+8*i,dict(pose)) for i in range(8) for f,pose in cycle[:-1]]
+            frames.append((65,dict(cycle[0][1])))
+            for frame,pose in frames:
+                pose["WingTip.1"] = (0,.16*math.cos(math.pi*(frame-1)/4),0)
+                pose["WingTip.-1"] = (0,-pose["WingTip.1"][1],0)
+                pose["Tail2"] = (0,0,.12*math.sin(math.pi*(frame-1)/32))
+                if frame == 37:
+                    for side in (-1,1):
+                        pose[f"scale:Eye.{side}"] = Vector((1,.08,1))
+        if name == "Hover":
+            frames[-1] = (frames[-1][0],dict(frames[0][1]))
+        make_action(arm,name,frames)
     merge_by_material(arm)
     export_character(arm,"pixel_candidate.glb")
     save_source("pixel_candidate.blend")

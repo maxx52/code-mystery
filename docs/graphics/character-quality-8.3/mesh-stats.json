@@ -1,0 +1,76 @@
+{
+  "9874397 kira_candidate": {
+    "bytes": 1038400,
+    "materials": 11,
+    "surfaces": 11,
+    "vertices": 10819,
+    "skinVertices": 10819,
+    "clips": [
+      "Cast",
+      "Celebrate",
+      "Fall",
+      "Idle",
+      "Interact",
+      "Jump",
+      "Land",
+      "Run",
+      "Walk"
+    ]
+  },
+  "8.3 kira_candidate": {
+    "bytes": 895300,
+    "materials": 10,
+    "surfaces": 23,
+    "vertices": 11224,
+    "skinVertices": 3651,
+    "clips": [
+      "Cast",
+      "Celebrate",
+      "Fall",
+      "Idle",
+      "Interact",
+      "Jump",
+      "Land",
+      "Run",
+      "Walk"
+    ]
+  },
+  "9874397 pixel_candidate": {
+    "bytes": 793752,
+    "materials": 9,
+    "surfaces": 9,
+    "vertices": 7787,
+    "skinVertices": 7787,
+    "clips": [
+      "Blink",
+      "Fly",
+      "Hover",
+      "Idle",
+      "Joy",
+      "Land",
+      "Support",
+      "Surprise",
+      "Talk",
+      "Think"
+    ]
+  },
+  "8.3 pixel_candidate": {
+    "bytes": 767620,
+    "materials": 9,
+    "surfaces": 23,
+    "vertices": 9740,
+    "skinVertices": 2198,
+    "clips": [
+      "Blink",
+      "Fly",
+      "Hover",
+      "Idle",
+      "Joy",
+      "Land",
+      "Support",
+      "Surprise",
+      "Talk",
+      "Think"
+    ]
+  }
+}
