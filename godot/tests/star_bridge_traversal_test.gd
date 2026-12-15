@@ -1,5 +1,11 @@
 extends Node
 
+# A repeating idle timer rounds each 100 ms interval up to the next render
+# frame. Over 55 intervals that can carry the test far beyond the bank.
+func _advance_tenth() -> void:
+	for tick in roundi(Engine.physics_ticks_per_second / 10.0):
+		await get_tree().physics_frame
+
 func run(player: AcademyPlayer) -> void:
 	await get_tree().process_frame
 	var world := get_parent()
@@ -42,15 +48,15 @@ func run(player: AcademyPlayer) -> void:
 	# Walk on foot from the normal spawn area to the west bridge ramp.
 	Input.action_press("move_back")
 	for _frame in 20:
-		await get_tree().create_timer(0.1).timeout
+		await _advance_tenth()
 	Input.action_release("move_back")
 	Input.action_press("move_right")
 	for _frame in 44:
-		await get_tree().create_timer(0.1).timeout
+		await _advance_tenth()
 	Input.action_release("move_right")
 	Input.action_press("move_right")
 	for _frame in 10:
-		await get_tree().create_timer(0.1).timeout
+		await _advance_tenth()
 	Input.action_release("move_right")
 	var approach_position: Vector3 = player.global_position
 	print("BRIDGE_APPROACH position=%s grounded=%s" % [approach_position, player.is_on_floor()])
@@ -61,7 +67,7 @@ func run(player: AcademyPlayer) -> void:
 	var airborne_samples := 0
 	Input.action_press("move_right")
 	for _frame in 55:
-		await get_tree().create_timer(0.1).timeout
+		await _advance_tenth()
 		minimum_y = minf(minimum_y, player.global_position.y)
 		if not player.is_on_floor(): airborne_samples += 1
 	Input.action_release("move_right")
@@ -79,7 +85,7 @@ func run(player: AcademyPlayer) -> void:
 	var returned_minimum_y := player.global_position.y
 	Input.action_press("move_left")
 	for _frame in 70:
-		await get_tree().create_timer(0.1).timeout
+		await _advance_tenth()
 		returned_minimum_y = minf(returned_minimum_y, player.global_position.y)
 	Input.action_release("move_left")
 	var return_x: float = player.global_position.x
@@ -89,7 +95,7 @@ func run(player: AcademyPlayer) -> void:
 	Input.action_press("run")
 	Input.action_press("move_right")
 	for _frame in 50:
-		await get_tree().create_timer(0.1).timeout
+		await _advance_tenth()
 	Input.action_release("move_right")
 	Input.action_release("run")
 	var run_far_x: float = player.global_position.x
