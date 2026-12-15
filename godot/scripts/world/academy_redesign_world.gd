@@ -106,6 +106,11 @@ func _ready() -> void:
 		if argument.begins_with("--benchmark-seconds="):
 			_run_fps_benchmark(maxi(1, int(argument.trim_prefix("--benchmark-seconds="))))
 			break
+		if argument.begins_with("--profile83="):
+			var probe83: Node = load("res://tests/profile83.gd").new()
+			add_child(probe83)
+			probe83.run.call_deferred(self, argument.get_slice("=", 1))
+			break
 		if argument == "--test-movement":
 			var probe: Node = load("res://tests/movement_camera_test.gd").new()
 			add_child(probe)
@@ -307,8 +312,9 @@ func _capture_plaza_views(output_dir: String) -> void:
 func _capture_character_diagnostics(output_dir: String) -> void:
 	var absolute_dir := ProjectSettings.globalize_path(output_dir) if output_dir.begins_with("user://") or output_dir.begins_with("res://") else output_dir
 	DirAccess.make_dir_recursive_absolute(absolute_dir)
-	player.set_beta_character(true, false)
-	pixel.set_beta_character(true, false)
+	var beta := not output_dir.ends_with("classic")
+	player.set_beta_character(beta, false)
+	pixel.set_beta_character(beta, false)
 	player.set_physics_process(false)
 	pixel.set_process(false)
 	var pivot := player.camera_pivot
@@ -356,6 +362,13 @@ func _capture_character_diagnostics(output_dir: String) -> void:
 	var pixel_flight_path := absolute_dir.path_join("06-pixel-beta-flight.png")
 	var pixel_flight_result := get_viewport().get_texture().get_image().save_png(pixel_flight_path)
 	print("CHARACTER_CAPTURE 06-pixel-beta-flight.png %s result=%s" % [pixel_flight_path, error_string(pixel_flight_result)])
+	for pose in ["front","side","back","joy"]:
+		pixel.rotation.y = {"front":0.0,"side":PI/2,"back":PI,"joy":0.0}[pose]
+		if pose == "joy": pixel.set_emotion_state("success")
+		await get_tree().create_timer(0.45).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(absolute_dir.path_join("pixel-"+pose+".png"))
+	pixel.set_emotion_state("idle")
 	player.visible = true
 	# Kira mid-stride so locomotion can be reviewed from a still image.
 	player.visual_root.rotation.y = PI * 0.5
@@ -370,8 +383,9 @@ func _capture_character_diagnostics(output_dir: String) -> void:
 	var walk_result := get_viewport().get_texture().get_image().save_png(walk_path)
 	print("CHARACTER_CAPTURE 07-kira-beta-walking.png %s result=%s" % [walk_path, error_string(walk_result)])
 	# Artifact interaction: stand at the portal artifact and show its proximity response.
-	var artifact: Node3D = lesson_artifacts.get("portal")
-	if artifact != null:
+	for key in ["portal","alchemy"]:
+		var artifact: Node3D = lesson_artifacts.get(key)
+		if artifact == null: continue
 		var artifact_position: Vector3 = artifact.global_position
 		player.global_position = artifact_position + Vector3(0.0, -0.75, 2.8)
 		player.visual_root.rotation.y = 0.0
@@ -384,7 +398,7 @@ func _capture_character_diagnostics(output_dir: String) -> void:
 		pixel.rotation = Vector3(0, 0, 0)
 		await get_tree().create_timer(1.1).timeout
 		await RenderingServer.frame_post_draw
-		var artifact_path := absolute_dir.path_join("08-artifact-interaction.png")
+		var artifact_path := absolute_dir.path_join("08-"+key+".png")
 		var artifact_result := get_viewport().get_texture().get_image().save_png(artifact_path)
 		print("CHARACTER_CAPTURE 08-artifact-interaction.png %s result=%s" % [artifact_path, error_string(artifact_result)])
 		artifact.nearby = false

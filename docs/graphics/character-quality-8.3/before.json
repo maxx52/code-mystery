@@ -1,0 +1,128 @@
+[
+  {
+    "alpha": 0,
+    "double": 0,
+    "fps": 57.1227408288111,
+    "mode": "classic",
+    "ms": 17.5061627906977,
+    "surfaces": 94,
+    "world_draws": 807.0
+  },
+  {
+    "alpha": 0,
+    "double": 11,
+    "fps": 92.5892928809158,
+    "mode": "kira",
+    "ms": 10.8003848920863,
+    "surfaces": 64,
+    "world_draws": 777.0
+  },
+  {
+    "alpha": 0,
+    "double": 9,
+    "fps": 92.6637632020863,
+    "mode": "pixel",
+    "ms": 10.7917050359712,
+    "surfaces": 50,
+    "world_draws": 763.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 90.0801480638419,
+    "mode": "both",
+    "ms": 11.1012250922509,
+    "surfaces": 20,
+    "world_draws": 733.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 92.067473160005,
+    "mode": "emotion",
+    "ms": 10.8615992779783,
+    "surfaces": 20,
+    "world_draws": 733.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 86.6507806902068,
+    "mode": "half",
+    "ms": 11.5405769230769,
+    "surfaces": 20,
+    "world_draws": 733.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 90.85106482107,
+    "mode": "frozen",
+    "ms": 11.0070256410256,
+    "surfaces": 20,
+    "world_draws": 733.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 83.8314707998687,
+    "mode": "rigid",
+    "ms": 11.9286944444444,
+    "surfaces": 20,
+    "world_draws": 733.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 82.0832530224583,
+    "mode": "single_material",
+    "ms": 12.1827530364372,
+    "surfaces": 20,
+    "world_draws": 733.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 90.7585218262609,
+    "mode": "no_cast",
+    "ms": 11.0182490842491,
+    "surfaces": 20,
+    "world_draws": 733.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 77.8066504735732,
+    "mode": "high",
+    "ms": 12.8523717948718,
+    "surfaces": 20,
+    "world_draws": 1306.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 75.2392591796058,
+    "mode": "high_no_cast",
+    "ms": 13.2909336283186,
+    "surfaces": 20,
+    "world_draws": 1286.0
+  },
+  {
+    "alpha": 0,
+    "double": 20,
+    "fps": 74.3199557412999,
+    "mode": "both_again",
+    "ms": 13.45533632287,
+    "surfaces": 20,
+    "world_draws": 733.0
+  },
+  {
+    "alpha": 0,
+    "double": 0,
+    "fps": 53.5572492065377,
+    "mode": "classic_again",
+    "ms": 18.6716086956522,
+    "surfaces": 94,
+    "world_draws": 807.0
+  }
+]
