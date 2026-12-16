@@ -1,4 +1,5 @@
 <script setup>
+import { movie as towerMovie, towerId } from './tower.js'
 import {ref,computed,watch,onUnmounted} from 'vue'
 import {lessons} from './lessons.js'
 import {lessonGuide} from './lessonGuide.js'
@@ -9,13 +10,13 @@ import {audioSettings, channelVolume} from './audioSettings.js'
 const props=defineProps({id:String})
 const emit=defineEmits(['finish','pixel-state'])
 const index=ref(0),playing=ref(false),sound=ref(audioSettings.voice)
-const frames=computed(()=>props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:props.id==='functions'?runicMovie:lessons[props.id]||[])
+const frames=computed(()=>props.id===towerId?towerMovie:props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:props.id==='functions'?runicMovie:lessons[props.id]||[])
 const frame=computed(()=>frames.value[index.value])
 const arrayMovieActive=computed(()=>props.id==='arrays')
 const alchemyMovieActive=computed(()=>props.id==='alchemy')
 const runicMovieActive=computed(()=>props.id==='functions')
-const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.value||runicMovieActive.value)
-const sceneMs=computed(()=>arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemyMovieActive.value?alchemySceneMs:runicSceneMs)
+const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.value||runicMovieActive.value||props.id===towerId)
+const sceneMs=computed(()=>arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemyMovieActive.value?alchemySceneMs:props.id===towerId?[10300,10100,8600,11600,8800,9800,9800,10700]:runicSceneMs)
 let timer=null, audio=null
 function stopVoice(){
  if(audio){audio.pause();audio=null}
@@ -28,7 +29,7 @@ function narrate(){
  if(playing.value)emit('pixel-state','explain')
  if(!audioSettings.sound||!sound.value||!frame.value)return
  if(recordedMovie.value){
-  audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':alchemyMovieActive.value?'alchemy':'spells')+'/'+(index.value+1)+'.wav')
+  audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':alchemyMovieActive.value?'alchemy':props.id===towerId?'tower':'spells')+'/'+(index.value+1)+'.wav')
   audio.volume=channelVolume('voice')
   audio.onplay=()=>emit('pixel-state','speaking')
   audio.onended=()=>emit('pixel-state','idle')
@@ -65,6 +66,10 @@ onUnmounted(pause)
 <div class="movie-orbit"></div><div class="movie-orbit second"></div>
 <div v-if="arrayMovieActive" class="bridge-scene" aria-label="Пиксель у пяти погасших кристаллов"><span class="movie-symbol">🐉</span><b v-for="color in crystalColors" :key="color" class="movie-gem" :style="{color}">◆</b></div>
 <div v-else-if="alchemyMovieActive" class="alchemy-scene" aria-label="Алхимическая лаборатория: котёл, книги и светящиеся кристаллы"><span>🐉</span><b class="movie-kettle">🧪</b><i v-for="n in 5" :key="n" :style="{animationDelay:(n-1)*.5+'s'}">{{n%2?'✦':'◆'}}</i><span>📚</span></div>
+<div v-else-if="id===towerId" class="machine-film" :class="{running:index===2||index>=4}" :key="index">
+<span>{{index===0?'🧙‍♀️':'🐉'}}</span>
+<b>⚙</b><i>{{['✧','—','3','7 ?','level','3 → 7','7','✦'][index]}}</i><b>⚙</b>
+</div>
 <div v-else-if="runicMovieActive" :key="index" class="runic-scene" :class="'spell-shot-'+index" aria-label="Зал древних заклинаний: парящий гримуар и пять рун"><span class="approach">🧙‍♀️</span><span class="movie-grimoire">{{ index < 2 ? "📖" : "📕" }}</span><span class="caster">🐉</span><b v-for="(color,i) in runicColors" :key="color" class="movie-rune" :style="{color,animationDelay:(i*.4)+'s'}">✦</b><span>🕯️</span></div>
 <div v-else-if="id==='loops'||id==='while'" class="bridge-scene" aria-label="Волшебные плиты появляются одна за другой"><span>🐉</span><i v-for="n in 3" :key="n" :style="{animationDelay:(n-1)*1.2+'s'}">{{id==='while'?'✨':'✦'}}</i><span>{{id==='while'?'🌲':'🏰'}}</span></div><div v-else class="movie-symbol">{{frame[0]}}</div>
 <div class="movie-meter"><div :style="{width:frame[4]+'%'}"></div></div>
@@ -92,4 +97,11 @@ onUnmounted(pause)
 @keyframes approachBook{from{transform:translateX(-90px) scale(.5)}}
 @keyframes fadeRune{to{opacity:.22;filter:grayscale(1)}}
 @keyframes castStar{50%{transform:translateY(-13px) rotate(15deg);filter:drop-shadow(0 0 9px cyan)}}
+
+.machine-film{display:flex;align-items:center;gap:14px;z-index:3;font-size:38px;color:#908fac}
+.machine-film span{animation:approachBook 4s ease-out both}
+.machine-film i{padding:5px 16px;background:#1a213f;border-radius:20px;font:700 19px monospace}
+.machine-film.running{color:#ffda77}.machine-film.running b{animation:gearSpin 3s linear infinite}
+.machine-film.running i{animation:energy 2.4s ease-in-out infinite;color:#73ffea}
+@keyframes gearSpin{to{transform:rotate(360deg)}}@keyframes energy{50%{transform:translateX(12px);box-shadow:0 0 25px #67f4dc}}
 </style>

@@ -3,7 +3,7 @@ import {loadModel} from './models.js';
 import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight, Vector4, DefaultRenderingPipeline } from '@babylonjs/core';
 import { crystalColors } from "./arrayPractice.js";
 import { runicColors } from "./runicHall.js";
-export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect,getCrystalCount=()=>0,getRuneCount=()=>0}){
+export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect,getCrystalCount=()=>0,getTowerCount=()=>0,getRuneCount=()=>0}){
  const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
  scene.clearColor=new Color4(.65,.79,.92,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.009;scene.fogColor=new Color3(.65,.79,.92);
  const camera=new ArcRotateCamera('camera',-Math.PI/2,1.32,12,new Vector3(0,2.1,0),scene);
@@ -67,9 +67,10 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(!flight){model.root.setEnabled(false);console.warn('Pixel: no flight animation');return}
  flight.start(true);pixelModel=model;prototypeDragon.forEach(m=>m.setEnabled(false));
  }).catch(console.warn);
- const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0},{id:'arrays',x:-9,z:9},{id:'alchemy',x:-3,z:-9},{id:'functions',x:12,z:-9}];
+ const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0},{id:'arrays',x:-9,z:9},{id:'alchemy',x:-3,z:-9},{id:'functions',x:12,z:-9},{id:'function-parameters',x:-12,z:-9}];
  // The ancient hall stands in a cleared glade connected to the crossroad.
  for(let i=obstacles.length-1;i>=0;i--){if(Math.hypot(obstacles[i].x-12,obstacles[i].z+9)<3.6)obstacles.splice(i,1)}
+ box('mechanism path',7,.04,2.4,path,-9,.03,-9);
  box('runic hall path',7.5,.04,2.4,path,8,.03,-9);
  for(const s of sites){cyl('pedestal',.35,2.8,3.2,stone,s.x,.18,s.z);const ring=mesh('CreateTorus','rune',{diameter:2.7,thickness:.12,tessellation:48},magic,s.x,.4,s.z);s.ring=ring;
  if(s.id==='portal'){s.art=mesh('CreateTorus','portal',{diameter:3.1,thickness:.32,tessellation:48},magic,s.x,2,s.z);s.art.rotation.x=Math.PI/2}
@@ -89,6 +90,17 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  }
  else if(s.id==='library'){s.art=box('book',1.2,.22,.85,roof,s.x,1.5,s.z);box('pages',1.1,.15,.78,stone,s.x,1.65,s.z)}
  else if(s.id==='alchemy'){s.art=cyl('alchemy cauldron',.8,1.15,.72,wood,s.x,1.42,s.z);cyl('cauldron rim',.16,1.3,1.15,gold,s.x,1.86,s.z);ball('cauldron brew',.78,magic,s.x,1.9,s.z).scaling.y=.32;s.flame=mesh('CreatePolyhedron','alchemy flame',{type:0,size:.34},pink,s.x,1.05,s.z)}
+  else if(s.id==='function-parameters'){
+   cyl('Clockwork tower',4,2.1,3.2,stone,s.x,2,s.z-1.6);
+   cyl('Roof',2.4,.15,3.8,dark,s.x,5.2,s.z-1.6);
+   s.heart=mesh('CreatePolyhedron','Energy core',{type:1,size:.54},cyan,s.x,1.55,s.z);
+   s.cogs=Array.from({length:6},(_,i)=>{
+    const cog=mesh('CreateTorus','Clockwork',{diameter:.64,thickness:.12,tessellation:12},gold,s.x+(i%3-1)*.86,2.6+Math.floor(i/3)*.84,s.z-.05);
+    cog.rotation.x=Math.PI/2;
+    for(let j=0;j<8;j++){const a=j*Math.PI/4;box('Tooth',.16,.16,.16,gold,.34*Math.cos(a),0,.34*Math.sin(a),cog)}
+    return cog
+   });
+  }
   else if(s.id==='functions'){
    // Stone altar with a floating grimoire, columns, candles and five rune seals.
    box('runic altar',3.3,.55,2.1,stone,s.x,.3,s.z);box('runic altar top',3.6,.14,2.4,trim,s.x,.62,s.z);
@@ -137,6 +149,11 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(s.id==='loops'){s.tiles.forEach((tile,i)=>{tile.setEnabled(done);tile.position.y=.55+(done?.08*Math.sin(phase*2+i):0)})}
  if(s.id==='forest'){s.gates.forEach((g,i)=>g.rotation.y=(i?1:-1)*p*Math.PI/2)}
  if(s.id==='alchemy'){s.art.material=done?magic:wood;s.flame.setEnabled(done);s.flame.position.y=1.05+.12*Math.sin(phase*5);s.flame.rotation.y=phase*1.4;s.flame.scaling.setAll(.8+.2*Math.sin(phase*4))}
+ if(s.id==='function-parameters'){
+  const n=getTowerCount();
+  s.cogs.forEach((g,i)=>{if(i<n)g.rotation.y+=dt*(i%2?1:-1)});
+  s.heart.rotation.y+=dt*(n===6?2:.2);s.heart.material=n===6?cyan:dark;
+ }
  if(s.id==='functions'){
   const lit=getRuneCount();
   s.runes.forEach(({seal,off,on},i)=>{seal.material=i<lit?on:off;seal.rotation.y=phase*(i<lit?.9:.2);seal.position.y=1.08+(i%2)*.28+.08*Math.sin(phase*2+i)});

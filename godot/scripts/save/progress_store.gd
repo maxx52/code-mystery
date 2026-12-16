@@ -8,6 +8,7 @@ var xp := 0
 var array_count := 0
 var alchemy_count := 0
 var spell_count := 0
+var tower_count := 0
 
 func _ready() -> void:
 	load_local()
@@ -19,6 +20,7 @@ func apply_external(data: Dictionary) -> void:
 	array_count = 5 if done.has("arrays") else clampi(int(data.get("arrayCount", 0)), 0, 4)
 	alchemy_count = 5 if done.has("alchemy") else clampi(int(data.get("alchemyCount", 0)), 0, 4)
 	spell_count = 5 if done.has("functions") else clampi(int(data.get("spellCount", 0)), 0, 4)
+	tower_count = 6 if done.has("function-parameters") else clampi(int(data.get("towerCount", 0)), 0, 5)
 	save_local()
 
 func mark_complete(quest_id: String) -> void:
@@ -35,6 +37,7 @@ func load_local() -> void:
 	xp = int(config.get_value("progress", "xp", 0))
 	alchemy_count = 5 if done.has("alchemy") else clampi(int(config.get_value("progress", "alchemy_count", 0)), 0, 4)
 	spell_count = 5 if done.has("functions") else clampi(int(config.get_value("progress", "spell_count", 0)), 0, 4)
+	tower_count = 6 if done.has("function-parameters") else clampi(int(config.get_value("progress", "tower_count", 0)), 0, 5)
 	array_count = 5 if done.has("arrays") else clampi(int(config.get_value("progress", "array_count", 0)), 0, 4)
 
 func save_local() -> void:
@@ -45,6 +48,7 @@ func save_local() -> void:
 	config.set_value("progress", "array_count", array_count)
 	config.set_value("progress", "alchemy_count", alchemy_count)
 	config.set_value("progress", "spell_count", spell_count)
+	config.set_value("progress", "tower_count", tower_count)
 	config.save(SAVE_PATH)
 
 func _clean_ids(values: Variant) -> Array[String]:
@@ -52,6 +56,6 @@ func _clean_ids(values: Variant) -> Array[String]:
 	if values is Array:
 		for value in values:
 			var id := str(value)
-			if id in ["portal", "library", "robot", "forest", "loops", "while", "arrays", "alchemy", "functions"] and not result.has(id):
+			if id in ["portal", "library", "robot", "forest", "loops", "while", "arrays", "alchemy", "functions", "function-parameters"] and not result.has(id):
 				result.append(id)
 	return result

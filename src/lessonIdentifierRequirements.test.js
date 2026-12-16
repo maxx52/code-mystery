@@ -1,3 +1,4 @@
+import { stages as mechanisms } from './tower.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { quests } from './quests.js'
@@ -7,8 +8,10 @@ import { stages as arrayStages } from './arrayPractice.js'
 import { alchemyStages } from './alchemyPractice.js'
 import { runicStages } from './runicHall.js'
 
-test('all nine lesson prompts state the identifiers their validators require', () => {
-  assert.equal(quests.length, 9)
+test('all ten lesson prompts state the identifiers their validators require', () => {
+  assert.equal(quests.length, 10)
+  for(const name of ['collect','energy']) assert.ok(mechanisms[3][1].includes(name))
+  for(const name of ['heart','lens','coil']) assert.ok(mechanisms[5][2].includes(name))
   for (const quest of quests.slice(0, 3)) {
     assert.ok(quest.description.includes(quest.variable), `${quest.id} prompt names ${quest.variable}`)
     assert.ok(quest.hint.includes(quest.variable), `${quest.id} hint explains the required name`)

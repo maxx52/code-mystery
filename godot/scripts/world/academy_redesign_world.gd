@@ -23,9 +23,11 @@ const QUEST_POSITIONS := {
 	"while": Vector3(0, 0, 52),
 	"arrays": Vector3(-13, 0, 25),
 	"alchemy": Vector3(16, 0, -34),
-	"functions": Vector3(10, 0, 18)
+	"functions": Vector3(10, 0, 18),
+	"function-parameters": Vector3(0, 0, 30)
 }
 
+var mechanism_tower: Node3D
 var spell_hall: Node3D
 var crystal_garden: Node3D
 var player: AcademyPlayer
@@ -67,6 +69,7 @@ func _ready() -> void:
 	_build_lesson_sites()
 	_build_crystal_site()
 	_build_spell_hall()
+	_build_mechanism_tower()
 	_build_sky_magic()
 	_startup_mark("world")
 	player = PLAYER_SCENE.instantiate()
@@ -151,6 +154,11 @@ func _ready() -> void:
 			var bridge_probe: Node = load("res://tests/star_bridge_traversal_test.gd").new()
 			add_child(bridge_probe)
 			bridge_probe.run(player)
+			break
+		if argument.begins_with("--capture-tower=") or argument == "--test-tower":
+			var test: Node = load("res://tests/mechanism_tower_test.gd").new()
+			add_child(test)
+			test.run(self, "" if argument == "--test-tower" else argument.get_slice("=", 1))
 			break
 		if argument.begins_with("--capture-spells=") or argument == "--test-spells":
 			var check: Node = load("res://tests/spell_hall_test.gd").new()
@@ -239,7 +247,7 @@ func _apply_graphics_profile(profile: int) -> void:
 		if particles is CPUParticles3D:
 			particles.amount = [12, 32, 48][graphics_profile]
 	if wind_grass and wind_grass.multimesh:
-		wind_grass.multimesh.visible_instance_count = [1900, 2800, -1][graphics_profile]
+		wind_grass.multimesh.visible_instance_count = mini([1900, 2800, -1][graphics_profile], wind_grass.multimesh.instance_count)
 
 func _capture_six_views(output_dir: String) -> void:
 	var absolute_dir := ProjectSettings.globalize_path(output_dir) if output_dir.begins_with("user://") or output_dir.begins_with("res://") else output_dir
@@ -756,6 +764,7 @@ func _build_path_network() -> void:
 		[Vector3(0, 0, 9.0), Vector3(0, 0, 14), Vector3(-4, 0, 19), Vector3(-8, 0, 23), Vector3(-9.7, 0, 24.3)],
 		[Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)],
 		[Vector3(0,0,14), Vector3(3,0,17), Vector3(6,0,21.6), Vector3(9,0,21.8), Vector3(10,0,19.5)],
+		[Vector3(0,0,14), Vector3(1,0,18), Vector3(-1,0,23), Vector3(0,0,29)],
 		# The alchemy lab sits behind the workshop with a broad, level approach.
 		[Vector3(24, 0, -12), Vector3(22, 0, -20), Vector3(19, 0, -27), Vector3(16, 0, -34)]
 	]
@@ -2150,11 +2159,26 @@ func _build_spell_hall() -> void:
 	add_child(spell_hall)
 	spell_hall.configure(lesson_artifacts.functions)
 	spell_hall.sync(ProgressStore.spell_count, false)
+	_add_study_zone("functions", "Зал древних заклинаний", at)
+
+func _build_mechanism_tower() -> void:
+	var at: Vector3 = QUEST_POSITIONS["function-parameters"]
+	at.y = _terrain_height(at.x,at.z)
+	_build_paved_plaza(at+Vector3.UP*.065,4.2,"Clockwork Terrace")
+	_add_lesson_artifact("function-parameters", at+Vector3.UP*2.08, Color("64f0ff"), true)
+	mechanism_tower = preload("res://scripts/world/mechanism_tower.gd").new()
+	mechanism_tower.position = at
+	add_child(mechanism_tower)
+	mechanism_tower.configure(lesson_artifacts["function-parameters"])
+	mechanism_tower.sync(ProgressStore.tower_count)
+	_add_study_zone("function-parameters", "Башня магических механизмов", at)
+
+func _add_study_zone(id: String, title: String, at: Vector3) -> void:
 	var area := Area3D.new()
-	area.name = "Grimoire Interaction"
+	area.name = id + " Interaction"
 	area.position = at
-	area.set_meta("quest_id", "functions")
-	area.set_meta("title", "Зал древних заклинаний")
+	area.set_meta("quest_id", id)
+	area.set_meta("title", title)
 	var trigger := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
 	shape.radius = 2.85
@@ -2163,7 +2187,7 @@ func _build_spell_hall() -> void:
 	area.body_entered.connect(_on_site_entered.bind(area))
 	area.body_exited.connect(_on_site_exited.bind(area))
 	add_child(area)
-	quest_sites.functions = area
+	quest_sites[id] = area
 
 func _add_lesson_artifact(id: String, at: Vector3, color: Color, anchored := false) -> void:
 	var model := load(ARTIFACT_PATH + id + ".glb") as PackedScene
@@ -2276,6 +2300,7 @@ func _interact() -> void:
 		hud.open_quest(nearby_site)
 
 func _complete_quest(quest_id: String, animate := true) -> void:
+	if quest_id == "function-parameters": mechanism_tower.sync(6)
 	if quest_id == "functions": spell_hall.sync(5, animate)
 	if animate and is_instance_valid(player):
 		player.play_character_action("Cast", "Celebrate")
@@ -2285,6 +2310,7 @@ func _complete_quest(quest_id: String, animate := true) -> void:
 		lesson_artifacts[quest_id].complete(animate)
 
 func _apply_progress(progress: Dictionary) -> void:
+	mechanism_tower.sync(ProgressStore.tower_count)
 	spell_hall.sync(ProgressStore.spell_count, progress_initialized)
 	crystal_garden.set_active_count(ProgressStore.array_count, progress_initialized)
 	for quest_id in progress.get("done", []):

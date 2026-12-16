@@ -15,7 +15,8 @@ const QUESTS := [
 	["while", "Тайна светлячков", 150],
 	["arrays", "Тайна зачарованных кристаллов", 150],
 	["alchemy", "Тайна алхимической лаборатории", 150],
-	["functions", "Тайна древних заклинаний", 175]
+	["functions", "Тайна древних заклинаний", 175],
+	["function-parameters", "Башня магических механизмов", 200]
 ]
 
 var hint_label: Label
@@ -106,7 +107,7 @@ func _build_overlay() -> void:
 	_build_settings_panel(root)
 
 func _build_quest_panel(root: Control) -> void:
-	quest_panel = _make_panel(root, Vector2(1.0, 0.0), Vector2(-356, 102), Vector2(-24, 566))
+	quest_panel = _make_panel(root, Vector2(1.0, 0.0), Vector2(-395, 102), Vector2(-24, 650))
 	quest_panel.visible = false
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 7)
