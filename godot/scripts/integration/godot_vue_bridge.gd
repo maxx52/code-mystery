@@ -112,4 +112,4 @@ func _on_window_message(args: Array) -> void:
 			post_message({"type":"godot_ready", "version":"4.7.2", "progress":_progress_payload()})
 
 func _progress_payload() -> Dictionary:
-	return {"done":ProgressStore.done, "mastered":ProgressStore.mastered, "xp":ProgressStore.xp, "arrayCount":ProgressStore.array_count, "alchemyCount":ProgressStore.alchemy_count}
+	return {"done":ProgressStore.done, "mastered":ProgressStore.mastered, "xp":ProgressStore.xp, "arrayCount":ProgressStore.array_count, "alchemyCount":ProgressStore.alchemy_count, "spellCount":ProgressStore.spell_count}

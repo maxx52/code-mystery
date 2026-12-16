@@ -22,7 +22,7 @@ func run() -> void:
 			break
 	if not deck.material_override.albedo_texture or not world.has_node("Starbridge Stone Fascia"):
 		failures.append("bridge texture or stone sides missing")
-	var expected_artifacts := ["portal", "library", "robot", "forest", "loops", "while", "alchemy", "arrays"]
+	var expected_artifacts := ["portal", "library", "robot", "forest", "loops", "while", "alchemy", "arrays", "functions"]
 	var checked_artifacts := 0
 	for id in expected_artifacts:
 		var artifact: Node3D = world.lesson_artifacts.get(id)
@@ -35,7 +35,7 @@ func run() -> void:
 		if not artifact.sparks[0].visible:
 			failures.append("proximity response missing for %s" % id)
 	if world.lesson_artifacts.size() != expected_artifacts.size():
-		failures.append("expected eight lesson artifacts, found %d" % world.lesson_artifacts.size())
+		failures.append("expected nine lesson artifacts, found %d" % world.lesson_artifacts.size())
 	var fitted_doors := 0
 	var benches := 0
 	for child in world.get_children():

@@ -7,14 +7,18 @@ import LoopPractice from './LoopPractice.vue'
 import WhilePractice from './WhilePractice.vue'
 import ArrayPractice from './ArrayPractice.vue'
 import AlchemyPractice from './AlchemyPractice.vue'
+import RunicHallPractice from './RunicHallPractice.vue'
 import { stages as crystalStages } from './arrayPractice.js'
 import { alchemyStages } from './alchemyPractice.js'
+import { runicStages } from './runicHall.js'
 import { audioSettings, resetAudioSettings } from './audioSettings.js'
 import { unlockAudio, syncAudioVolumes, playEffect } from './audioEngine.js'
 import { createWorld } from './world3d.js'
-const bookOpen=ref(false),settingsOpen=ref(false),arrayCount=ref(0),alchemyCount=ref(0)
+const bookOpen=ref(false),settingsOpen=ref(false),arrayCount=ref(0),alchemyCount=ref(0),spellCount=ref(0),achievements=ref([])
 const ARRAY_PROGRESS_KEY='code-mystery-crystals-v1'
 const ALCHEMY_PROGRESS_KEY='code-mystery-alchemy-v1'
+const SPELL_PROGRESS_KEY='code-mystery-spells-v1'
+const ACHIEVEMENTS_KEY='code-mystery-achievements-v1'
 const canvas=ref(null),godotFrame=ref(null),godotMode=ref(false),done=ref([]),active=ref(null),code=ref(""),result=ref(""),nearby=ref(null),error=ref(""),dialog=ref("Добро пожаловать! Исследуй Академию и раскрой тайны магического кода.")
 const showLesson=ref(true), mastered=ref([]), practice=ref(false), passed=ref(false)
 const challenge=computed(()=>challenges[active.value])
@@ -57,25 +61,41 @@ function advanceAlchemy(){
   playEffect('success')
  }
 }
+function grantAchievement(id,title){
+ if(achievements.value.some(item=>item.id===id))return
+ achievements.value=[...achievements.value,{id,title,at:new Date().toISOString()}]
+}
+function advanceSpell(){
+ if(spellCount.value>=runicStages.length)return
+ spellCount.value++
+ if(spellCount.value===runicStages.length&&!done.value.includes('functions')){
+  setPixelState('celebrate');done.value=[...done.value,'functions']
+  grantAchievement('spell-master','Мастер заклинаний')
+  dialog.value='Пять рун горят, гримуар раскрыт! Получено достижение «Мастер заклинаний» и 175 XP.'
+  playEffect('success')
+ }
+}
 function setPixelState(state){const target=godotFrame.value?.contentWindow;if(godotMode.value&&target)target.postMessage({source:'code-mystery-vue',payload:{type:'pixel_state',state}},window.location.origin)}
 function close(){submission++;checking.value=false;active.value=null;setPixelState('idle')}
 function key(event){if(event.code==="Escape"&&active.value){event.preventDefault();close()}}
 function unlockOnce(){unlockAudio();window.removeEventListener('pointerdown',unlockOnce);window.removeEventListener('keydown',unlockOnce)}
 watch(audioSettings,()=>syncAudioVolumes(),{deep:true})
-function sendGodotProgress(){const target=godotFrame.value?.contentWindow||document.querySelector('iframe.godot-frame')?.contentWindow;const progress={done:Array.from(done.value),mastered:Array.from(mastered.value),xp:Number(xp.value),arrayCount:arrayCount.value,alchemyCount:alchemyCount.value};target?.postMessage({source:'code-mystery-vue',payload:{type:'progress_sync',progress}},window.location.origin)}
+function sendGodotProgress(){const target=godotFrame.value?.contentWindow||document.querySelector('iframe.godot-frame')?.contentWindow;const progress={done:Array.from(done.value),mastered:Array.from(mastered.value),xp:Number(xp.value),arrayCount:arrayCount.value,alchemyCount:alchemyCount.value,spellCount:spellCount.value};target?.postMessage({source:'code-mystery-vue',payload:{type:'progress_sync',progress}},window.location.origin)}
 function sendGodotHello(){const target=godotFrame.value?.contentWindow||document.querySelector('iframe.godot-frame')?.contentWindow;target?.postMessage({source:'code-mystery-vue',payload:{type:'bridge_hello'}},window.location.origin)}
 let godotHandshake=null
 function stopGodotHandshake(){if(godotHandshake){clearInterval(godotHandshake);godotHandshake=null}}
 function startGodotHandshake(){stopGodotHandshake();sendGodotHello();let tries=0;godotHandshake=setInterval(()=>{sendGodotHello();tries+=1;if(tries>=40)stopGodotHandshake()},500)}
 function focusGodotFrame(){nextTick(()=>{const frame=godotFrame.value;if(!frame)return;frame.focus();try{frame.contentWindow?.focus();frame.contentDocument?.querySelector('canvas')?.focus()}catch{}})}
 function notifyGodotModal(opened){const target=godotFrame.value?.contentWindow;if(target)target.postMessage({source:'code-mystery-vue',payload:{type:'ui_modal',opened}},window.location.origin);if(!opened)focusGodotFrame()}
-function startBabylon(){if(!canvas.value||godotMode.value)return;try{world=createWorld(canvas.value,{onNearby:id=>{nearby.value=id;if(id)dialog.value="Рядом: "+quests.find(q=>q.id===id)?.name+". Нажми E."},onInteract:openQuest,isPaused:()=>!!active.value,isDone:id=>done.value.includes(id),getCrystalCount:()=>arrayCount.value})}catch(e){error.value="Не удалось запустить 3D. Проверь поддержку WebGL и аппаратное ускорение браузера.";console.error(e)}}
+function startBabylon(){if(!canvas.value||godotMode.value)return;try{world=createWorld(canvas.value,{onNearby:id=>{nearby.value=id;if(id)dialog.value="Рядом: "+quests.find(q=>q.id===id)?.name+". Нажми E."},onInteract:openQuest,isPaused:()=>!!active.value,isDone:id=>done.value.includes(id),getCrystalCount:()=>arrayCount.value,getRuneCount:()=>spellCount.value})}catch(e){error.value="Не удалось запустить 3D. Проверь поддержку WebGL и аппаратное ускорение браузера.";console.error(e)}}
 function toggleGodot(){godotMode.value=!godotMode.value;bookOpen.value=false;settingsOpen.value=false;if(godotMode.value){world?.dispose();world=null;nextTick(()=>{sendGodotProgress();startGodotHandshake();focusGodotFrame()})}else{stopGodotHandshake();nextTick(startBabylon)}}
 function onGodotMessage(event){const message=event.data;if(event.origin!==window.location.origin||event.source!==godotFrame.value?.contentWindow||message?.source!=='code-mystery-godot')return;const payload=message.payload||{};if(payload.type==='godot_ready'){stopGodotHandshake();sendGodotProgress();requestAnimationFrame(sendGodotProgress)}if(payload.type==='quest_request'&&quests.some(q=>q.id===payload.questId))openQuest(payload.questId)}
 watch(done,v=>{try{localStorage.setItem("code-mystery-progress-v1",JSON.stringify(v))}catch{};sendGodotProgress()})
 watch(mastered,v=>{try{localStorage.setItem('code-mystery-mastery-v1',JSON.stringify(v))}catch{};sendGodotProgress()})
 watch(arrayCount,value=>{try{localStorage.setItem(ARRAY_PROGRESS_KEY,String(value))}catch{};sendGodotProgress()})
 watch(alchemyCount,value=>{try{localStorage.setItem(ALCHEMY_PROGRESS_KEY,String(value))}catch{};sendGodotProgress()})
+watch(spellCount,value=>{try{localStorage.setItem(SPELL_PROGRESS_KEY,String(value))}catch{};sendGodotProgress()})
+watch(achievements,value=>{try{localStorage.setItem(ACHIEVEMENTS_KEY,JSON.stringify(value))}catch{}})
 watch([active,bookOpen,settingsOpen],()=>{if(godotMode.value)notifyGodotModal(!!(active.value||bookOpen.value||settingsOpen.value))})
 onMounted(()=>{try{const m=JSON.parse(localStorage.getItem('code-mystery-mastery-v1')||'[]');if(Array.isArray(m))mastered.value=[...new Set(m.filter(id=>quests.some(q=>q.id===id)))]}catch{};try{const saved=JSON.parse(localStorage.getItem("code-mystery-progress-v1")||"[]");if(Array.isArray(saved))done.value=saved.filter(id=>quests.some(q=>q.id===id))}catch{}
 try{
@@ -88,6 +108,16 @@ try{
  if(done.value.includes('alchemy'))alchemyCount.value=alchemyStages.length
  else if(Number.isInteger(saved)&&saved>0&&saved<alchemyStages.length)alchemyCount.value=saved
 }catch{}
+try{
+ const saved=Number(localStorage.getItem(SPELL_PROGRESS_KEY))
+ if(done.value.includes('functions'))spellCount.value=runicStages.length
+ else if(Number.isInteger(saved)&&saved>0&&saved<runicStages.length)spellCount.value=saved
+}catch{}
+try{
+ const saved=JSON.parse(localStorage.getItem(ACHIEVEMENTS_KEY)||'[]')
+ if(Array.isArray(saved))achievements.value=saved.filter(item=>item&&typeof item.id==='string').map(item=>({id:item.id,title:String(item.title||item.id),at:String(item.at||'')}))
+}catch{}
+if(done.value.includes('functions')&&!achievements.value.some(item=>item.id==='spell-master'))grantAchievement('spell-master','Мастер заклинаний')
 nextTick(startBabylon);window.addEventListener("keydown",key);window.addEventListener('message',onGodotMessage);window.addEventListener('pointerdown',unlockOnce);window.addEventListener('keydown',unlockOnce)})
 onUnmounted(()=>{world?.dispose();stopGodotHandshake();window.removeEventListener("keydown",key);window.removeEventListener('message',onGodotMessage);window.removeEventListener('pointerdown',unlockOnce);window.removeEventListener('keydown',unlockOnce)})
 </script>
@@ -102,9 +132,9 @@ onUnmounted(()=>{world?.dispose();stopGodotHandshake();window.removeEventListene
 </section>
 <aside><section class="card profile"><div class="avatar">🧙‍♀️</div><div><h2>Искательница</h2><p>Ученица тайного кода</p><div class="bar"><span :style="{width:(xp%150)/150*100+'%'}"></span></div><small>Уровень {{level}} · {{xp}} опыта</small></div></section>
 <section class="card"><div class="heading"><h2>Книга приключений</h2><span class="tag">{{done.length}}/{{quests.length}}</span></div><button v-for="q in quests" :key="q.id" class="quest" @click="openQuest(q.id)"><span>{{mastered.includes(q.id)?'🏆':done.includes(q.id)?'✅':'🔮'}}</span><span><strong>{{q.name}}</strong><small>{{q.topic}} · +{{q.xp}} XP</small></span><b>›</b></button><p class="note">Задания можно открыть в книге. Некоторые артефакты можно найти на карте.</p></section>
-<section class="card"><h2>🐉 Пиксель</h2><p class="note">Я буду рядом! После каждого урока попробуй самостоятельное испытание.</p><p class="note">Закреплено тем: {{mastered.length}} / {{Object.keys(challenges).length}}</p></section><section class="card"><h2>📖 Как играть</h2><p class="note">Подойди к светящемуся предмету, нажми E, прочитай историю и напиши код. Ошибаться можно — подсказки помогут!</p></section></aside>
+<section class="card"><h2>🐉 Пиксель</h2><p class="note">Я буду рядом! После каждого урока попробуй самостоятельное испытание.</p><p class="note">Закреплено тем: {{mastered.length}} / {{Object.keys(challenges).length}}</p></section><section class="card"><h2>🏆 Достижения</h2><p v-if="!achievements.length" class="note">Пока пусто. Заверши древнее заклинание, чтобы получить первую награду.</p><ul v-else class="achievements"><li v-for="item in achievements" :key="item.id">🏅 {{ item.title }}</li></ul></section><section class="card"><h2>📖 Как играть</h2><p class="note">Подойди к светящемуся предмету, нажми E, прочитай историю и напиши код. Ошибаться можно — подсказки помогут!</p></section></aside>
 </main><footer>CODE MYSTERY · Твоя история начинается с одной строки кода ✦</footer>
-<div v-if="quest" class="overlay" @click.self="close"><section class="card modal" role="dialog" aria-modal="true" aria-labelledby="quest-title"><button class="close" @click="close" aria-label="Закрыть">✕</button><small class="purple">МИССИЯ · {{quest.topic}} · +{{quest.xp}} XP<span v-if="quest.duration"> · {{quest.duration}}</span></small><h2 id="quest-title">{{quest.name}}</h2><LessonMovie v-if="showLesson" :id="quest.id" @finish="showLesson=false" @pixel-state="setPixelState"/><LoopPractice v-else-if="quest.id==='loops'" @complete="completeLoops" @repeat="showLesson=true"/><ArrayPractice v-else-if="quest.id==='arrays'" :count="arrayCount" @advance="advanceCrystal" @repeat="showLesson=true" @close="close"/><AlchemyPractice v-else-if="quest.id==='alchemy'" :count="alchemyCount" @advance="advanceAlchemy" @repeat="showLesson=true" @close="close"/><WhilePractice v-else-if="quest.id==='while'" @complete="completeWhile" @repeat="showLesson=true"/><template v-else><button class="muted" @click="practice=false;passed=false;showLesson=true;code='';result=''">📖 Повторить объяснение</button><p>{{practice?challenge.description:quest.description}}</p><label for="spell">Твой магический код:</label><textarea :disabled="checking" id="spell" v-model="code" maxlength="2000" placeholder="Напиши свой код самостоятельно…" spellcheck="false"></textarea><details><summary>🐉 Пиксель, объясни задание</summary><p>{{practice?challenge.tip:quest.hint}}</p></details><div class="modal-actions"><button class="muted" @click="close">На карту</button><button :disabled="checking" @click="solve">▶ Применить заклинание</button></div><p v-if="result" class="result" role="status">{{result}}</p><button v-if="passed&&!practice" class="muted" @click="close">Посмотреть изменения в мире</button><button v-if="passed&&!practice" @click="startPractice">Самостоятельное испытание · +40 XP →</button><button v-if="passed&&practice" @click="close">Вернуться в Академию</button><small class="note">Код проверяется в отдельной среде с ограничением времени.</small></template></section></div>
+<div v-if="quest" class="overlay" @click.self="close"><section class="card modal" role="dialog" aria-modal="true" aria-labelledby="quest-title"><button class="close" @click="close" aria-label="Закрыть">✕</button><small class="purple">МИССИЯ · {{quest.topic}} · +{{quest.xp}} XP<span v-if="quest.duration"> · {{quest.duration}}</span></small><h2 id="quest-title">{{quest.name}}</h2><LessonMovie v-if="showLesson" :id="quest.id" @finish="showLesson=false" @pixel-state="setPixelState"/><LoopPractice v-else-if="quest.id==='loops'" @complete="completeLoops" @repeat="showLesson=true"/><ArrayPractice v-else-if="quest.id==='arrays'" :count="arrayCount" @advance="advanceCrystal" @repeat="showLesson=true" @close="close"/><AlchemyPractice v-else-if="quest.id==='alchemy'" :count="alchemyCount" @advance="advanceAlchemy" @repeat="showLesson=true" @close="close"/><RunicHallPractice v-else-if="quest.id==='functions'" :count="spellCount" @advance="advanceSpell" @repeat="showLesson=true" @close="close" @pixel-state="setPixelState"/><WhilePractice v-else-if="quest.id==='while'" @complete="completeWhile" @repeat="showLesson=true"/><template v-else><button class="muted" @click="practice=false;passed=false;showLesson=true;code='';result=''">📖 Повторить объяснение</button><p>{{practice?challenge.description:quest.description}}</p><label for="spell">Твой магический код:</label><textarea :disabled="checking" id="spell" v-model="code" maxlength="2000" placeholder="Напиши свой код самостоятельно…" spellcheck="false"></textarea><details><summary>🐉 Пиксель, объясни задание</summary><p>{{practice?challenge.tip:quest.hint}}</p></details><div class="modal-actions"><button class="muted" @click="close">На карту</button><button :disabled="checking" @click="solve">▶ Применить заклинание</button></div><p v-if="result" class="result" role="status">{{result}}</p><button v-if="passed&&!practice" class="muted" @click="close">Посмотреть изменения в мире</button><button v-if="passed&&!practice" @click="startPractice">Самостоятельное испытание · +40 XP →</button><button v-if="passed&&practice" @click="close">Вернуться в Академию</button><small class="note">Код проверяется в отдельной среде с ограничением времени.</small></template></section></div>
 <div v-if="godotMode&&bookOpen" class="overlay hud-panel" @click.self="bookOpen=false"><section class="card modal" role="dialog" aria-modal="true" aria-label="Книга приключений"><button class="close" @click="bookOpen=false">×</button><small class="purple">АКАДЕМИЯ · ТЕКУЩАЯ ГЛАВА</small><h2>Книга приключений</h2><p class="note">Выбери найденную учебную точку. Пиксель поможет понять тему, но ответ придётся написать самостоятельно.</p><button v-for="q in quests" :key="q.id" class="quest" @click="bookOpen=false;openQuest(q.id)"><span>{{done.includes(q.id)?'✓':'✧'}}</span><span><strong>{{q.name}}</strong><small>{{q.topic}} · +{{q.xp}} XP</small></span><b>›</b></button></section></div>
 <div v-if="settingsOpen" class="overlay hud-panel" @click.self="settingsOpen=false"><section class="card modal" role="dialog" aria-modal="true" aria-label="Настройки"><button class="close" @click="settingsOpen=false">×</button><small class="purple">АКАДЕМИЯ · УПРАВЛЕНИЕ</small><h2>Настройки</h2><p>WASD — движение · Shift — бег · Space — прыжок</p><p>Мышь — камера · Esc — освободить курсор · E — исследовать точку</p><div class="audio-settings"><h3>Звук и озвучка</h3><label class="check"><input type="checkbox" v-model="audioSettings.sound"> Общий звук</label><label class="check"><input type="checkbox" v-model="audioSettings.voice"> Голос Пикселя</label><label>Общая громкость <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.master" aria-label="Общая громкость"></label><label>Музыка <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.music" aria-label="Громкость музыки"></label><label>Эффекты <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.effects" aria-label="Громкость эффектов"></label><label>Голос <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.voiceVolume" aria-label="Громкость голоса"></label><p class="note">Настройки сохраняются автоматически. Звук включается после первого касания или нажатия клавиши — так требуют браузеры.</p><button class="muted" @click="resetAudioSettings();unlockAudio()">Вернуть звук по умолчанию</button></div><p class="note">Учебный прогресс сохраняется автоматически в текущем профиле.</p></section></div>
 </div>

@@ -23,4 +23,6 @@
 .audio-settings label.check{display:flex;gap:8px;justify-content:flex-start}
 .audio-settings input[type=range]{width:100%;accent-color:#b18cff}
 .audio-settings input[type=checkbox]{width:18px;height:18px;accent-color:#b18cff}
+.achievements{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px}
+.achievements li{padding:8px 10px;border:1px solid #6f5a3f;border-radius:10px;background:#2c2442;color:#ffe4a8;font-size:13px;font-weight:650}
 

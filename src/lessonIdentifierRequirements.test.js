@@ -5,9 +5,10 @@ import { stages as loopStages } from './loopPractice.js'
 import { stages as whileStages } from './whilePractice.js'
 import { stages as arrayStages } from './arrayPractice.js'
 import { alchemyStages } from './alchemyPractice.js'
+import { runicStages } from './runicHall.js'
 
-test('all eight lesson prompts state the identifiers their validators require', () => {
-  assert.equal(quests.length, 8)
+test('all nine lesson prompts state the identifiers their validators require', () => {
+  assert.equal(quests.length, 9)
   for (const quest of quests.slice(0, 3)) {
     assert.ok(quest.description.includes(quest.variable), `${quest.id} prompt names ${quest.variable}`)
     assert.ok(quest.hint.includes(quest.variable), `${quest.id} hint explains the required name`)
@@ -32,4 +33,9 @@ test('all eight lesson prompts state the identifiers their validators require', 
   assert.match(alchemyStages[3].task, /potion.*ready/)
   assert.match(alchemyStages[4].task, /\bcauldron\b/)
   assert.match(alchemyStages[4].hints.join(' '), /\bcauldron\b/)
+
+  for (const [index, name] of [[0, 'lightRune'], [1, 'wakeRune'], [2, 'castSpell'], [3, 'spark'], [4, 'restoreHall']]) {
+    assert.match(runicStages[index].task, new RegExp('\\b' + name + '\\b'), `function task ${index + 1} names ${name}`)
+  }
+  for (const name of ['openGrimoire', 'lightRunes', 'readSpell']) assert.match(runicStages[4].task, new RegExp('\\b' + name + '\\b'))
 })

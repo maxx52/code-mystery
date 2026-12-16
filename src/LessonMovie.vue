@@ -4,16 +4,18 @@ import {lessons} from './lessons.js'
 import {lessonGuide} from './lessonGuide.js'
 import {arrayMovie, crystalColors} from './arrayPractice.js'
 import {alchemyMovie, alchemySceneMs} from './alchemyPractice.js'
+import {runicMovie, runicSceneMs, runicColors} from './runicHall.js'
 import {audioSettings, channelVolume} from './audioSettings.js'
 const props=defineProps({id:String})
 const emit=defineEmits(['finish','pixel-state'])
 const index=ref(0),playing=ref(false),sound=ref(audioSettings.voice)
-const frames=computed(()=>props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:lessons[props.id]||[])
+const frames=computed(()=>props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:props.id==='functions'?runicMovie:lessons[props.id]||[])
 const frame=computed(()=>frames.value[index.value])
 const arrayMovieActive=computed(()=>props.id==='arrays')
 const alchemyMovieActive=computed(()=>props.id==='alchemy')
-const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.value)
-const sceneMs=computed(()=>arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemySceneMs)
+const runicMovieActive=computed(()=>props.id==='functions')
+const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.value||runicMovieActive.value)
+const sceneMs=computed(()=>arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemyMovieActive.value?alchemySceneMs:runicSceneMs)
 let timer=null, audio=null
 function stopVoice(){
  if(audio){audio.pause();audio=null}
@@ -26,7 +28,7 @@ function narrate(){
  if(playing.value)emit('pixel-state','explain')
  if(!audioSettings.sound||!sound.value||!frame.value)return
  if(recordedMovie.value){
-  audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':'alchemy')+'/'+(index.value+1)+'.wav')
+  audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':alchemyMovieActive.value?'alchemy':'spells')+'/'+(index.value+1)+'.wav')
   audio.volume=channelVolume('voice')
   audio.onplay=()=>emit('pixel-state','speaking')
   audio.onended=()=>emit('pixel-state','idle')
@@ -63,6 +65,7 @@ onUnmounted(pause)
 <div class="movie-orbit"></div><div class="movie-orbit second"></div>
 <div v-if="arrayMovieActive" class="bridge-scene" aria-label="Пиксель у пяти погасших кристаллов"><span class="movie-symbol">🐉</span><b v-for="color in crystalColors" :key="color" class="movie-gem" :style="{color}">◆</b></div>
 <div v-else-if="alchemyMovieActive" class="alchemy-scene" aria-label="Алхимическая лаборатория: котёл, книги и светящиеся кристаллы"><span>🐉</span><b class="movie-kettle">🧪</b><i v-for="n in 5" :key="n" :style="{animationDelay:(n-1)*.5+'s'}">{{n%2?'✦':'◆'}}</i><span>📚</span></div>
+<div v-else-if="runicMovieActive" :key="index" class="runic-scene" :class="'spell-shot-'+index" aria-label="Зал древних заклинаний: парящий гримуар и пять рун"><span class="approach">🧙‍♀️</span><span class="movie-grimoire">{{ index < 2 ? "📖" : "📕" }}</span><span class="caster">🐉</span><b v-for="(color,i) in runicColors" :key="color" class="movie-rune" :style="{color,animationDelay:(i*.4)+'s'}">✦</b><span>🕯️</span></div>
 <div v-else-if="id==='loops'||id==='while'" class="bridge-scene" aria-label="Волшебные плиты появляются одна за другой"><span>🐉</span><i v-for="n in 3" :key="n" :style="{animationDelay:(n-1)*1.2+'s'}">{{id==='while'?'✨':'✦'}}</i><span>{{id==='while'?'🌲':'🏰'}}</span></div><div v-else class="movie-symbol">{{frame[0]}}</div>
 <div class="movie-meter"><div :style="{width:frame[4]+'%'}"></div></div>
 <strong>{{frame[1]}}</strong>
@@ -79,5 +82,14 @@ onUnmounted(pause)
 <style scoped>
 .syntax-guide{margin:12px 0}.syntax-guide summary{cursor:pointer}.syntax-guide article{margin:14px 0}.movie-gem{font-size:clamp(20px,5vw,41px);filter:saturate(.6);opacity:.55}
 .bridge-scene{z-index:2;display:flex;gap:8px;align-items:end;font-size:30px}.bridge-scene i{display:grid;place-items:center;width:44px;height:38px;border:2px solid #e6ceff;border-radius:8px;background:#a370e2;box-shadow:0 0 18px #d39bff;animation:tile-appear 3.6s infinite backwards;font-style:normal}
-.alchemy-scene{z-index:2;display:flex;gap:10px;align-items:end;font-size:30px}.alchemy-scene i{font-style:normal;color:#8cf5cb;text-shadow:0 0 10px #6be4f5;animation:alchemy-bubble 2.8s infinite}.alchemy-scene .movie-kettle{font-size:52px;filter:drop-shadow(0 0 16px #7b4ad8);animation:float 3s ease-in-out infinite}@keyframes alchemy-bubble{0%{opacity:.2;transform:translateY(10px)}45%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}@keyframes tile-appear{0%,15%{opacity:.15;transform:translateY(12px)}30%,85%{opacity:1;transform:translateY(0)}100%{opacity:.2}}@media(prefers-reduced-motion:reduce){.bridge-scene i{animation:none}}.lesson-movie{margin:16px 0}.movie-top{display:flex;justify-content:space-between;font-size:12px;color:#d4b8ff;letter-spacing:1px}.movie-stage{height:220px;position:relative;overflow:hidden;border:1px solid #7357ae;border-radius:16px;margin:12px 0;background:radial-gradient(ellipse at 50% 45%,#6544a9,#211740 65%,#110f29);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}.movie-stage strong{z-index:2;color:#fff4d2;font-size:20px;text-shadow:0 2px 6px #000}.movie-symbol{font-size:76px;z-index:2;animation:float 3s ease-in-out infinite;filter:drop-shadow(0 0 16px #cf91ff)}.movie-stars i{position:absolute;color:#e3c9ff;animation:twinkle 2s infinite;opacity:.5}.movie-orbit{position:absolute;width:155px;height:155px;border:2px solid #cfa3ff88;border-radius:50%;box-shadow:0 0 30px #a95dff66;animation:pulse 3s infinite}.movie-orbit.second{width:195px;height:195px;border-style:dashed;animation:pulse 4s infinite reverse}.movie-meter{width:160px;height:8px;background:#1a102f;border-radius:8px;overflow:hidden;z-index:2}.movie-meter div{height:100%;background:linear-gradient(90deg,#6be4f5,#edb5ff);transition:width .6s}.movie-narration{min-height:70px;color:#e7dafa}.movie-code{white-space:pre-wrap;background:#100d1a;padding:15px;border-radius:10px;color:#a8ffdb;font:15px Consolas,monospace}.movie-nav{display:flex;gap:7px;flex-wrap:wrap}.movie-dots{display:flex;justify-content:center;gap:8px;margin:14px}.movie-dots button{padding:0;width:10px;height:10px;border-radius:50%;background:#64537c}.movie-dots .selected{background:#d7b3ff}.movie-finish{width:100%}@keyframes float{50%{transform:translateY(-9px)}}@keyframes pulse{50%{transform:scale(1.13);opacity:.5}}@keyframes twinkle{50%{opacity:1}}@media(prefers-reduced-motion:reduce){.movie-symbol,.movie-orbit,.movie-stars i{animation:none}}
+.alchemy-scene{z-index:2;display:flex;gap:10px;align-items:end;font-size:30px}.alchemy-scene i{font-style:normal;color:#8cf5cb;text-shadow:0 0 10px #6be4f5;animation:alchemy-bubble 2.8s infinite}.alchemy-scene .movie-kettle{font-size:52px;filter:drop-shadow(0 0 16px #7b4ad8);animation:float 3s ease-in-out infinite}@keyframes alchemy-bubble{0%{opacity:.2;transform:translateY(10px)}45%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}.runic-scene{z-index:2;display:flex;gap:9px;align-items:center;font-size:26px}.runic-scene .movie-grimoire{font-size:52px;filter:drop-shadow(0 0 18px #ffd76b);animation:float 3.4s ease-in-out infinite}.runic-scene .movie-rune{font-style:normal;text-shadow:0 0 14px currentColor;animation:rune-glow 3.2s infinite}@keyframes rune-glow{0%,100%{opacity:.35;transform:translateY(3px)}50%{opacity:1;transform:translateY(-5px)}}@keyframes tile-appear{0%,15%{opacity:.15;transform:translateY(12px)}30%,85%{opacity:1;transform:translateY(0)}100%{opacity:.2}}@media(prefers-reduced-motion:reduce){.bridge-scene i{animation:none}}.lesson-movie{margin:16px 0}.movie-top{display:flex;justify-content:space-between;font-size:12px;color:#d4b8ff;letter-spacing:1px}.movie-stage{height:220px;position:relative;overflow:hidden;border:1px solid #7357ae;border-radius:16px;margin:12px 0;background:radial-gradient(ellipse at 50% 45%,#6544a9,#211740 65%,#110f29);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}.movie-stage strong{z-index:2;color:#fff4d2;font-size:20px;text-shadow:0 2px 6px #000}.movie-symbol{font-size:76px;z-index:2;animation:float 3s ease-in-out infinite;filter:drop-shadow(0 0 16px #cf91ff)}.movie-stars i{position:absolute;color:#e3c9ff;animation:twinkle 2s infinite;opacity:.5}.movie-orbit{position:absolute;width:155px;height:155px;border:2px solid #cfa3ff88;border-radius:50%;box-shadow:0 0 30px #a95dff66;animation:pulse 3s infinite}.movie-orbit.second{width:195px;height:195px;border-style:dashed;animation:pulse 4s infinite reverse}.movie-meter{width:160px;height:8px;background:#1a102f;border-radius:8px;overflow:hidden;z-index:2}.movie-meter div{height:100%;background:linear-gradient(90deg,#6be4f5,#edb5ff);transition:width .6s}.movie-narration{min-height:70px;color:#e7dafa}.movie-code{white-space:pre-wrap;background:#100d1a;padding:15px;border-radius:10px;color:#a8ffdb;font:15px Consolas,monospace}.movie-nav{display:flex;gap:7px;flex-wrap:wrap}.movie-dots{display:flex;justify-content:center;gap:8px;margin:14px}.movie-dots button{padding:0;width:10px;height:10px;border-radius:50%;background:#64537c}.movie-dots .selected{background:#d7b3ff}.movie-finish{width:100%}@keyframes float{50%{transform:translateY(-9px)}}@keyframes pulse{50%{transform:scale(1.13);opacity:.5}}@keyframes twinkle{50%{opacity:1}}@media(prefers-reduced-motion:reduce){.movie-symbol,.movie-orbit,.movie-stars i{animation:none}}
+
+.runic-scene .approach,.runic-scene .caster{display:inline-block;font-size:32px}
+.spell-shot-0 .approach{animation:approachBook 6s ease-out both}
+.spell-shot-1 b.movie-rune{animation:fadeRune 1.8s forwards}
+.runic-scene:is(.spell-shot-2,.spell-shot-3,.spell-shot-4,.spell-shot-5) b.movie-rune{animation:none;opacity:.22}
+.spell-shot-2 .caster,.spell-shot-4 .caster{animation:castStar 1.7s ease-in-out infinite}
+@keyframes approachBook{from{transform:translateX(-90px) scale(.5)}}
+@keyframes fadeRune{to{opacity:.22;filter:grayscale(1)}}
+@keyframes castStar{50%{transform:translateY(-13px) rotate(15deg);filter:drop-shadow(0 0 9px cyan)}}
 </style>

@@ -21,13 +21,21 @@ function run(engine, code, scenario) {
       const evaluate = (source, inspect = () => true) =>
         inspectResult(vm.evalCode(source, 'lesson.js', { type: 'global' }), inspect)
       const calls = Object.fromEntries((scenario.actions ?? []).map(name => [name, 0]))
+      const trace = []
       for (const name of Object.keys(calls)) {
-        vm.newFunction(name, () => { calls[name]++ }).consume(handle => vm.setProp(vm.global, name, handle))
+        vm.newFunction(name, () => { calls[name]++; if (scenario.trace && trace.length <= scenario.trace.length) trace.push(name) }).consume(handle => vm.setProp(vm.global, name, handle))
       }
       if (scenario.setup && !evaluate(scenario.setup)) return false
       // Capture the intrinsic before the guest can change its global bindings.
       return evaluate('Array.isArray', isArray => {
         if (!evaluate(code)) return false
+        // Lesson checks can invoke a declared function and observe only that call,
+        // so actions executed by the student's own top-level code do not leak in.
+        if (scenario.invoke) {
+          for (const name of Object.keys(calls)) calls[name] = 0
+          trace.length = 0
+          if (!evaluate(scenario.invoke)) return false
+        }
         const matches = (expression, expected) => {
           if (Array.isArray(expected)) {
             // The source is assembled exclusively from internal binding names and literal indexes.
@@ -46,7 +54,8 @@ function run(engine, code, scenario) {
         })
         }
         return Object.entries(scenario.values ?? {}).every(([name, expected]) => matches(name, expected)) &&
-          Object.entries(scenario.calls ?? {}).every(([name, count]) => calls[name] === count)
+          Object.entries(scenario.calls ?? {}).every(([name, count]) => calls[name] === count) &&
+          (!scenario.trace || (trace.length === scenario.trace.length && scenario.trace.every((name, index) => trace[index] === name)))
       })
     } finally { vm.dispose() }
   } finally { runtime.dispose() }

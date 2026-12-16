@@ -22,9 +22,11 @@ const QUEST_POSITIONS := {
 	"loops": Vector3(32, 0, 22),
 	"while": Vector3(0, 0, 52),
 	"arrays": Vector3(-13, 0, 25),
-	"alchemy": Vector3(16, 0, -34)
+	"alchemy": Vector3(16, 0, -34),
+	"functions": Vector3(10, 0, 18)
 }
 
+var spell_hall: Node3D
 var crystal_garden: Node3D
 var player: AcademyPlayer
 var pixel: Node3D
@@ -64,6 +66,7 @@ func _ready() -> void:
 	_build_lake_and_waterfall()
 	_build_lesson_sites()
 	_build_crystal_site()
+	_build_spell_hall()
 	_build_sky_magic()
 	_startup_mark("world")
 	player = PLAYER_SCENE.instantiate()
@@ -148,6 +151,11 @@ func _ready() -> void:
 			var bridge_probe: Node = load("res://tests/star_bridge_traversal_test.gd").new()
 			add_child(bridge_probe)
 			bridge_probe.run(player)
+			break
+		if argument.begins_with("--capture-spells=") or argument == "--test-spells":
+			var check: Node = load("res://tests/spell_hall_test.gd").new()
+			add_child(check)
+			check.run(self, "" if argument == "--test-spells" else argument.get_slice("=", 1))
 			break
 		if argument == "--test-alchemy-lab":
 			var alchemy_probe: Node = load("res://tests/alchemy_lab_test.gd").new()
@@ -747,6 +755,7 @@ func _build_path_network() -> void:
 		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
 		[Vector3(0, 0, 9.0), Vector3(0, 0, 14), Vector3(-4, 0, 19), Vector3(-8, 0, 23), Vector3(-9.7, 0, 24.3)],
 		[Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)],
+		[Vector3(0,0,14), Vector3(3,0,17), Vector3(6,0,21.6), Vector3(9,0,21.8), Vector3(10,0,19.5)],
 		# The alchemy lab sits behind the workshop with a broad, level approach.
 		[Vector3(24, 0, -12), Vector3(22, 0, -20), Vector3(19, 0, -27), Vector3(16, 0, -34)]
 	]
@@ -2131,6 +2140,31 @@ func _build_crystal_site() -> void:
 	quest_sites["arrays"] = area
 	_add_lesson_artifact("arrays", at, Color("ce89f3"), true)
 
+func _build_spell_hall() -> void:
+	var at: Vector3 = QUEST_POSITIONS["functions"]
+	at.y = _terrain_height(at.x, at.z)
+	_build_paved_plaza(at + Vector3.UP * 0.06, 3.95, "Spell Hall Paving")
+	_add_lesson_artifact("functions", at + Vector3.UP * 1.65, Color("69edff"), true)
+	spell_hall = preload("res://scripts/world/spell_hall.gd").new()
+	spell_hall.position = at
+	add_child(spell_hall)
+	spell_hall.configure(lesson_artifacts.functions)
+	spell_hall.sync(ProgressStore.spell_count, false)
+	var area := Area3D.new()
+	area.name = "Grimoire Interaction"
+	area.position = at
+	area.set_meta("quest_id", "functions")
+	area.set_meta("title", "Зал древних заклинаний")
+	var trigger := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 2.85
+	trigger.shape = shape
+	area.add_child(trigger)
+	area.body_entered.connect(_on_site_entered.bind(area))
+	area.body_exited.connect(_on_site_exited.bind(area))
+	add_child(area)
+	quest_sites.functions = area
+
 func _add_lesson_artifact(id: String, at: Vector3, color: Color, anchored := false) -> void:
 	var model := load(ARTIFACT_PATH + id + ".glb") as PackedScene
 	if model == null:
@@ -2242,6 +2276,7 @@ func _interact() -> void:
 		hud.open_quest(nearby_site)
 
 func _complete_quest(quest_id: String, animate := true) -> void:
+	if quest_id == "functions": spell_hall.sync(5, animate)
 	if animate and is_instance_valid(player):
 		player.play_character_action("Cast", "Celebrate")
 		if is_instance_valid(pixel): pixel.set_emotion_state("celebrate")
@@ -2250,9 +2285,11 @@ func _complete_quest(quest_id: String, animate := true) -> void:
 		lesson_artifacts[quest_id].complete(animate)
 
 func _apply_progress(progress: Dictionary) -> void:
+	spell_hall.sync(ProgressStore.spell_count, progress_initialized)
 	crystal_garden.set_active_count(ProgressStore.array_count, progress_initialized)
 	for quest_id in progress.get("done", []):
-		_complete_quest(str(quest_id), progress_initialized)
+		if lesson_artifacts.has(quest_id) and not lesson_artifacts[quest_id].completed:
+			_complete_quest(str(quest_id), progress_initialized)
 	progress_initialized = true
 
 func _capture_initial_frame(output_path: String) -> void:
