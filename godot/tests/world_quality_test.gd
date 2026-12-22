@@ -22,7 +22,7 @@ func run() -> void:
 			break
 	if not deck.material_override.albedo_texture or not world.has_node("Starbridge Stone Fascia"):
 		failures.append("bridge texture or stone sides missing")
-	var expected_artifacts := ["portal", "library", "robot", "forest", "loops", "while", "alchemy", "arrays", "functions", "function-parameters"]
+	var expected_artifacts := ["portal", "library", "robot", "forest", "loops", "while", "alchemy", "arrays", "functions", "function-parameters", "creature-sanctuary"]
 	var checked_artifacts := 0
 	for id in expected_artifacts:
 		var artifact: Node3D = world.lesson_artifacts.get(id)

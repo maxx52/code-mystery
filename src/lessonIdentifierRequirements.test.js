@@ -1,3 +1,4 @@
+import {stages as pages} from './sanctuary.js'
 import { stages as mechanisms } from './tower.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,8 +9,9 @@ import { stages as arrayStages } from './arrayPractice.js'
 import { alchemyStages } from './alchemyPractice.js'
 import { runicStages } from './runicHall.js'
 
-test('all ten lesson prompts state the identifiers their validators require', () => {
-  assert.equal(quests.length, 10)
+test('all eleven lesson prompts state the identifiers their validators require', () => {
+  assert.equal(quests.length, 11)
+  for(const page of pages.slice(1,5)) assert.match(page[1],/const pets =/)
   for(const name of ['collect','energy']) assert.ok(mechanisms[3][1].includes(name))
   for(const name of ['heart','lens','coil']) assert.ok(mechanisms[5][2].includes(name))
   for (const quest of quests.slice(0, 3)) {

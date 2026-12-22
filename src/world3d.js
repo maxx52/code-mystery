@@ -1,3 +1,4 @@
+import {SceneLoader} from '@babylonjs/core'
 import {decorateCourtyard} from './courtyardArt.js';
 import {loadModel} from './models.js';
 import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight, Vector4, DefaultRenderingPipeline } from '@babylonjs/core';
@@ -67,7 +68,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(!flight){model.root.setEnabled(false);console.warn('Pixel: no flight animation');return}
  flight.start(true);pixelModel=model;prototypeDragon.forEach(m=>m.setEnabled(false));
  }).catch(console.warn);
- const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0},{id:'arrays',x:-9,z:9},{id:'alchemy',x:-3,z:-9},{id:'functions',x:12,z:-9},{id:'function-parameters',x:-12,z:-9}];
+ const sites=[{id:'portal',x:0,z:9},{id:'library',x:-8,z:0},{id:'robot',x:8,z:0},{id:'forest',x:0,z:-17},{id:'loops',x:15,z:8},{id:'while',x:-15,z:0},{id:'arrays',x:-9,z:9},{id:'alchemy',x:-3,z:-9},{id:'functions',x:12,z:-9},{id:'function-parameters',x:-12,z:-9},{id:'creature-sanctuary',x:8,z:8}];
  // The ancient hall stands in a cleared glade connected to the crossroad.
  for(let i=obstacles.length-1;i>=0;i--){if(Math.hypot(obstacles[i].x-12,obstacles[i].z+9)<3.6)obstacles.splice(i,1)}
  box('mechanism path',7,.04,2.4,path,-9,.03,-9);
@@ -88,6 +89,19 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
    return {gem,off,on};
   });
  }
+ else if(s.id==='creature-sanctuary'){
+   box('garden path',8,.04,2,path,4,.03,8)
+   s.art=new TransformNode('codex',scene)
+   s.art.position.set(s.x,1.65,s.z)
+   s.pets=[]
+   for(const [key,x,y,z] of [['garden',0,0,0],['foal',-2,.1,-.35],['drake',2,.1,-.35],['firebird',0,1.4,2.3],['book',0,0,0]]){
+    const anchor=key==='book'?s.art:new TransformNode(key,scene)
+    if(key!=='book')anchor.position.set(s.x+x,y,s.z+z)
+    if(y)s.pets.push(anchor)
+    SceneLoader.ImportMeshAsync('',import.meta.env.BASE_URL+'models/',(key==='book'?s.id:'sanctuary-'+key)+'.glb',scene).then(({meshes})=>{meshes[0].parent=anchor}).catch(console.warn)
+   }
+   block(s.x,s.z,.7)
+  }
  else if(s.id==='library'){s.art=box('book',1.2,.22,.85,roof,s.x,1.5,s.z);box('pages',1.1,.15,.78,stone,s.x,1.65,s.z)}
  else if(s.id==='alchemy'){s.art=cyl('alchemy cauldron',.8,1.15,.72,wood,s.x,1.42,s.z);cyl('cauldron rim',.16,1.3,1.15,gold,s.x,1.86,s.z);ball('cauldron brew',.78,magic,s.x,1.9,s.z).scaling.y=.32;s.flame=mesh('CreatePolyhedron','alchemy flame',{type:0,size:.34},pink,s.x,1.05,s.z)}
   else if(s.id==='function-parameters'){
@@ -200,7 +214,7 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  if(heroModel){const groups=heroModel.animations;const next=groups.find(a=>moving?/walk|run/i.test(a.name):/idle/i.test(a.name));if(next&&next!==activeAnimation){activeAnimation?.stop();next.start(true);activeAnimation=next}}
  const offset=new Vector3(1.65,0,-1.25);const target=avatar.position.add(offset);target.y=1.7+Math.sin(phase*3)*.22;dragon.position.copyFrom(Vector3.Lerp(dragon.position,target,Math.min(1,dt*3)));dragon.rotation.y=avatar.rotation.y;wings.forEach((w,i)=>w.rotation.z=Math.sin(phase*13)*.65*(i?1:-1));
  camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,2.1,0)),Math.min(1,dt*9)));
- const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.id==='forest')s.art.rotation.y+=dt*.5}courtyard.tick(phase,isDone('portal'));for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
+ const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.pets){s.art.position.y=1.65+.12*Math.sin(phase*2);s.pets.forEach((p,i)=>p.position.y=(i===2?1.4:.1)+Math.abs(Math.sin(phase*4+i))*(isDone(s.id)?.52:.06))}if(s.id==='forest')s.art.rotation.y+=dt*.5}courtyard.tick(phase,isDone('portal'));for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
  return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
 }
 

@@ -24,7 +24,8 @@ const QUEST_POSITIONS := {
 	"arrays": Vector3(-13, 0, 25),
 	"alchemy": Vector3(16, 0, -34),
 	"functions": Vector3(10, 0, 18),
-	"function-parameters": Vector3(0, 0, 30)
+	"function-parameters": Vector3(0, 0, 30),
+	"creature-sanctuary": Vector3(12, 0, 33)
 }
 
 var mechanism_tower: Node3D
@@ -70,6 +71,7 @@ func _ready() -> void:
 	_build_crystal_site()
 	_build_spell_hall()
 	_build_mechanism_tower()
+	_build_sanctuary()
 	_build_sky_magic()
 	_startup_mark("world")
 	player = PLAYER_SCENE.instantiate()
@@ -134,6 +136,11 @@ func _ready() -> void:
 			var probe: Node = load("res://tests/movement_camera_test.gd").new()
 			add_child(probe)
 			probe.run(player)
+			break
+		if argument == "--test-sanctuary" or argument.begins_with("--capture-sanctuary="):
+			var probe: Node = load("res://tests/sanctuary_test.gd").new()
+			add_child(probe)
+			probe.run(self, "" if argument == "--test-sanctuary" else argument.get_slice("=", 1))
 			break
 		if argument == "--test-world-quality":
 			var quality_probe: Node = load("res://tests/world_quality_test.gd").new()
@@ -755,6 +762,7 @@ func _build_path_network() -> void:
 	# One mesh per route: no cobble tile batches under a second ribbon.
 	# A slightly raised circular court cleanly receives the curved road ends.
 	var routes := [
+		[Vector3(1,0,18), Vector3(4,0,23), Vector3(12,0,27), Vector3(12,0,32)],
 		[Vector3(0, 0, 14), Vector3(0, 0, 10), Vector3(2, 0, 6), Vector3(0, 0, 1.5), Vector3(0, 0, -6), Vector3(0, 0, -9)],
 		[Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16)],
 		[Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16)],
@@ -2161,6 +2169,47 @@ func _build_spell_hall() -> void:
 	spell_hall.sync(ProgressStore.spell_count, false)
 	_add_study_zone("functions", "Зал древних заклинаний", at)
 
+var residents: Array[Node3D] = []
+var sanctuary_lights: Array[MeshInstance3D] = []
+
+func _build_sanctuary() -> void:
+	var id := "creature-sanctuary"
+	var at: Vector3 = QUEST_POSITIONS[id]
+	at.y = _terrain_height(at.x, at.z)
+	_build_paved_plaza(at+Vector3.UP*.055, 4.7, "Sanctuary", Color("9bdbab"))
+	var body := StaticBody3D.new()
+	body.position = at
+	add_child(body)
+	_add_box_collider(body, Vector3.UP*.55, Vector3(1.25,1.1,1.25))
+	for side in [-1,1]:
+		_add_box_collider(body, Vector3(side*4, .45, 0), Vector3(.14,.9,5.4))
+		_add_box_collider(body, Vector3(side*2.7,.75,1.8), Vector3(1.6,1.5,1.6))
+		_add_box_collider(body, Vector3(side*1.35,1.45,-3), Vector3(.25,2.9,.25))
+	var offsets := [Vector3.ZERO,Vector3(-2,.1,-.35),Vector3(2,.1,-.35),Vector3(0,1.4,2.3)]
+	var names := ["garden","foal","drake","firebird"]
+	for i in names.size():
+		var model := load(ARTIFACT_PATH+"sanctuary-"+names[i]+".glb") as PackedScene
+		var pet := model.instantiate() as Node3D
+		body.add_child(pet)
+		pet.position = offsets[i]
+		pet.rotation.y = PI
+		if i: residents.append(pet)
+	var gem := SphereMesh.new()
+	gem.radius = .075
+	gem.height = .15
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("7ffff5")
+	gem.material = glow
+	for i in 6:
+		var light := MeshInstance3D.new()
+		light.mesh = gem
+		light.position = Vector3(sin(i*TAU/6)*.57,.62,cos(i*TAU/6)*.57)
+		body.add_child(light)
+		sanctuary_lights.append(light)
+	_add_lesson_artifact(id,at+Vector3.UP*1.68,Color("53ffdf"))
+	_add_study_zone(id,"Хранилище волшебных существ",at)
+
 func _build_mechanism_tower() -> void:
 	var at: Vector3 = QUEST_POSITIONS["function-parameters"]
 	at.y = _terrain_height(at.x,at.z)
@@ -2262,6 +2311,11 @@ func _build_sky_magic() -> void:
 
 func _process(delta: float) -> void:
 	var time := Time.get_ticks_msec() * 0.001
+	for i in sanctuary_lights.size():
+		sanctuary_lights[i].visible = i < ProgressStore.sanctuary_count
+	for i in residents.size():
+		var happy := ProgressStore.done.has("creature-sanctuary")
+		residents[i].position.y = (1.4 if i==2 else .1) + abs(sin(time*4+i))*(.52 if happy else .06)
 	for item in animated_props:
 		var node: MeshInstance3D = item.node
 		if is_instance_valid(node):

@@ -10,7 +10,8 @@ export const quests=[
 {id:"arrays",name:"Тайна зачарованных кристаллов",topic:"Массивы JavaScript",description:"Верни свет пяти кристаллам в магическом саду.",duration:"30–40 минут",xp:150},
 {id:"alchemy",name:"Тайна алхимической лаборатории",topic:"Объекты JavaScript",description:"Собери свойства котла и верни лаборатории свет.",duration:"35–45 минут",xp:150},
 {id:"functions",name:"Тайна древних заклинаний",topic:"Функции JavaScript",description:"Объяви функции, разожги пять рун и раскрой древний гримуар.",duration:"35–45 минут",xp:175},
-{id:"function-parameters",name:"Башня магических механизмов",topic:"Параметры, аргументы и return",description:"Запусти шесть механизмов и сердце башни.",duration:"40–50 минут",xp:200}
+{id:"function-parameters",name:"Башня магических механизмов",topic:"Параметры, аргументы и return",description:"Запусти шесть механизмов и сердце башни.",duration:"40–50 минут",xp:200},
+{id:"creature-sanctuary",name:"Хранилище волшебных существ",topic:"Массивы объектов",description:"Верни шесть страниц волшебного бестиария.",duration:"40–50 минут",xp:225}
 ];
 export function validateQuest(quest, code) {
   if (!quest) return Promise.resolve(false)

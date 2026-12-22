@@ -16,7 +16,8 @@ const QUESTS := [
 	["arrays", "Тайна зачарованных кристаллов", 150],
 	["alchemy", "Тайна алхимической лаборатории", 150],
 	["functions", "Тайна древних заклинаний", 175],
-	["function-parameters", "Башня магических механизмов", 200]
+	["function-parameters", "Башня магических механизмов", 200],
+	["creature-sanctuary", "Хранилище волшебных существ", 225]
 ]
 
 var hint_label: Label
@@ -111,7 +112,13 @@ func _build_quest_panel(root: Control) -> void:
 	quest_panel.visible = false
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 7)
-	quest_panel.add_child(stack)
+	var scroll := ScrollContainer.new()
+	quest_panel.anchor_bottom = 1.0
+	quest_panel.offset_bottom = -68
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	quest_panel.add_child(scroll)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(stack)
 	var title := Label.new()
 	title.text = "Книга приключений"
 	title.add_theme_font_size_override("font_size", 21)

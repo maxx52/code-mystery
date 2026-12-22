@@ -1,4 +1,5 @@
 <script setup>
+import {movie as creatures,sanctuaryId} from './sanctuary.js'
 import { movie as towerMovie, towerId } from './tower.js'
 import {ref,computed,watch,onUnmounted} from 'vue'
 import {lessons} from './lessons.js'
@@ -10,13 +11,13 @@ import {audioSettings, channelVolume} from './audioSettings.js'
 const props=defineProps({id:String})
 const emit=defineEmits(['finish','pixel-state'])
 const index=ref(0),playing=ref(false),sound=ref(audioSettings.voice)
-const frames=computed(()=>props.id===towerId?towerMovie:props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:props.id==='functions'?runicMovie:lessons[props.id]||[])
+const frames=computed(()=>props.id===sanctuaryId?creatures:props.id===towerId?towerMovie:props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:props.id==='functions'?runicMovie:lessons[props.id]||[])
 const frame=computed(()=>frames.value[index.value])
 const arrayMovieActive=computed(()=>props.id==='arrays')
 const alchemyMovieActive=computed(()=>props.id==='alchemy')
 const runicMovieActive=computed(()=>props.id==='functions')
-const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.value||runicMovieActive.value||props.id===towerId)
-const sceneMs=computed(()=>arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemyMovieActive.value?alchemySceneMs:props.id===towerId?[10300,10100,8600,11600,8800,9800,9800,10700]:runicSceneMs)
+const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.value||runicMovieActive.value||props.id===towerId||props.id===sanctuaryId)
+const sceneMs=computed(()=>props.id===sanctuaryId?Array(7).fill(12000):arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemyMovieActive.value?alchemySceneMs:props.id===towerId?[10300,10100,8600,11600,8800,9800,9800,10700]:runicSceneMs)
 let timer=null, audio=null
 function stopVoice(){
  if(audio){audio.pause();audio=null}
@@ -29,7 +30,7 @@ function narrate(){
  if(playing.value)emit('pixel-state','explain')
  if(!audioSettings.sound||!sound.value||!frame.value)return
  if(recordedMovie.value){
-  audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':alchemyMovieActive.value?'alchemy':props.id===towerId?'tower':'spells')+'/'+(index.value+1)+'.wav')
+  audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':alchemyMovieActive.value?'alchemy':props.id===sanctuaryId?'sanctuary':props.id===towerId?'tower':'spells')+'/'+(index.value+1)+'.wav')
   audio.volume=channelVolume('voice')
   audio.onplay=()=>emit('pixel-state','speaking')
   audio.onended=()=>emit('pixel-state','idle')
@@ -66,6 +67,7 @@ onUnmounted(pause)
 <div class="movie-orbit"></div><div class="movie-orbit second"></div>
 <div v-if="arrayMovieActive" class="bridge-scene" aria-label="Пиксель у пяти погасших кристаллов"><span class="movie-symbol">🐉</span><b v-for="color in crystalColors" :key="color" class="movie-gem" :style="{color}">◆</b></div>
 <div v-else-if="alchemyMovieActive" class="alchemy-scene" aria-label="Алхимическая лаборатория: котёл, книги и светящиеся кристаллы"><span>🐉</span><b class="movie-kettle">🧪</b><i v-for="n in 5" :key="n" :style="{animationDelay:(n-1)*.5+'s'}">{{n%2?'✦':'◆'}}</i><span>📚</span></div>
+<div v-else-if="id===sanctuaryId" class="sanctuary-film" :key="index"><span>🧙‍♀️</span>{{['🌳 ⛩️ 🌳','🐲 🦄 🐦‍🔥','📖 💔','🐲 ⚡','📜 ✨','📜 📜 📜','📖 🌟'][index]}} 🐉</div>
 <div v-else-if="id===towerId" class="machine-film" :class="{running:index===2||index>=4}" :key="index">
 <span>{{index===0?'🧙‍♀️':'🐉'}}</span>
 <b>⚙</b><i>{{['✧','—','3','7 ?','level','3 → 7','7','✦'][index]}}</i><b>⚙</b>
@@ -104,4 +106,4 @@ onUnmounted(pause)
 .machine-film.running{color:#ffda77}.machine-film.running b{animation:gearSpin 3s linear infinite}
 .machine-film.running i{animation:energy 2.4s ease-in-out infinite;color:#73ffea}
 @keyframes gearSpin{to{transform:rotate(360deg)}}@keyframes energy{50%{transform:translateX(12px);box-shadow:0 0 25px #67f4dc}}
-</style>
+.sanctuary-film{z-index:2;font-size:clamp(23px,5vw,46px);animation:approachBook 2s, float 3s infinite}.sanctuary-film span{display:inline-block;animation:approachBook 4s}</style>
