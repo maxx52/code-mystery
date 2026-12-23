@@ -29,6 +29,22 @@ function run(engine, code, scenario) {
       // Capture the intrinsic before the guest can change its global bindings.
       return evaluate('Array.isArray', isArray => {
         if (!evaluate(code)) return false
+        if (scenario.observeFeed) {
+          // Only two numeric fields from the published exercise can leave this VM.
+          const energies = []
+          for (const expression of ['pets[0].energy', 'pets[1].energy']) {
+            let energy = null
+            evaluate(expression, handle => {
+              if (vm.typeof(handle) === 'number') {
+                const value = vm.getNumber(handle)
+                if (Number.isFinite(value)) energy = value
+              }
+              return true
+            })
+            energies.push(energy)
+          }
+          return energies
+        }
         // Lesson checks can invoke a declared function and observe only that call,
         // so actions executed by the student's own top-level code do not leak in.
         if (scenario.invoke) {
@@ -64,4 +80,11 @@ function run(engine, code, scenario) {
 export async function runScenarios(code, scenarios) {
   const engine = await getQuickJS()
   return scenarios.every(scenario => run(engine, code, scenario))
+}
+
+export async function observeFeed(code) {
+  return run(await getQuickJS(), code, {
+    setup: 'const pets = [{name:"Пух",energy:4},{name:"Мая",energy:7}]',
+    observeFeed: true
+  })
 }

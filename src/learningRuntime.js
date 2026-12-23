@@ -39,13 +39,13 @@ function checkInWorker(code, scenarios) {
       if (!request) return
       clearTimeout(request.timer)
       waiting.delete(data.id)
-      request.resolve(data.correct === true)
+      request.resolve(request.feed && Array.isArray(data.correct) ? data.correct : data.correct === true)
     })
   }
   return new Promise(resolve => {
     const id = ++nextRequest
     const timer = setTimeout(restartWorker, 5000)
-    waiting.set(id, { resolve, timer })
+    waiting.set(id, { resolve, timer, feed: scenarios === null })
     worker.postMessage({ id, code, scenarios })
   })
 }
@@ -235,3 +235,11 @@ export function validateCrystal(code, index, colors) {
   })
 }
 
+
+export async function publicPetEnergies(code) {
+  if (!code.trim() || code.length > 2000) return false
+  try {
+    if (typeof Worker !== 'undefined') return await checkInWorker(code, null)
+    if (typeof window === 'undefined') return await (await import('./learningSandbox.js')).observeFeed(code)
+  } catch { return false }
+}
