@@ -13,8 +13,9 @@ export const alchemySceneMs = [13100, 13320, 15350, 13490, 13200, 13180]
 
 export const alchemyStages = [
   {
+    id: 'potion',
     title: 'Создай объект',
-    task: 'Создай объект potion с двумя свойствами: name — строка «Луна», power — число 3. Начни с const.',
+    task: 'Создай объект potion с двумя свойствами: name — строка «Луна», power — число 3. Имя potion обязательно.',
     starter: '',
     hints: [
       'В этом задании объект должен называться potion. После знака равно нужны фигурные скобки: они собирают свойства в один объект.',
@@ -23,6 +24,7 @@ export const alchemyStages = [
     ]
   },
   {
+    id: 'read',
     title: 'Прочитай свойство',
     task: 'Объект potion уже создан. Прочитай свойство power и сохрани его значение в новой переменной с выбранным тобой именем. Решение должно работать при другом значении power.',
     starter: 'const potion = { name: "Луна", power: 4 };',
@@ -33,6 +35,7 @@ export const alchemyStages = [
     ]
   },
   {
+    id: 'boost',
     title: 'Измени число',
     task: 'В объекте potion увеличь свойство power на 2, используя текущее значение. Решение должно работать и при другом начальном числе.',
     starter: 'const potion = { name: "Луна", power: 4 };',
@@ -43,6 +46,7 @@ export const alchemyStages = [
     ]
   },
   {
+    id: 'ready',
     title: 'Добавь свойство',
     task: 'Добавь объекту potion новое свойство ready со значением true. Свойства name и power должны остаться на месте.',
     starter: 'const potion = { name: "Луна", power: 6 };',
@@ -53,12 +57,13 @@ export const alchemyStages = [
     ]
   },
   {
+    id: 'cauldron',
     title: 'Верни котёл к жизни',
     task: 'Создай объект cauldron с тремя свойствами: name — строка «Арка», power — число 7, ready — true.',
     starter: '',
     hints: [
       'Котёл — это объект. Начни с const cauldron = { … }.',
-      'Внутри три пары: name: "Арка", power: 7, ready: true. Не забудь запятые между ними.',
+      'Раздели три пары запятыми. Проверь текст, число и значение «да».',
       'Текст в кавычках, число без кавычек, true — логическое значение без кавычек. Закрой фигурную скобку.'
     ]
   }
