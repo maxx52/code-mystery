@@ -7,30 +7,27 @@ const emit = defineEmits(['advance', 'repeat', 'close'])
 const code = ref('')
 const message = ref('')
 const checking = ref(false)
-const hintIndex = ref(0)
+
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
-watch(() => props.count, () => { hintIndex.value = 0 })
+
 async function check() {
   if (checking.value) return
   checking.value = true
   const correct = await validateArrayStage(props.count, code.value)
   if (!mounted) return
+  session.value.checked(correct)
   checking.value = false
-  if (!correct) {
-    const hints = stages[props.count].hints
-    if (!code.value.trim()) {
-      message.value = 'Пиксель: Сначала напиши код в редакторе.'
-      return
-    }
-    message.value = 'Пиксель: ' + hints[Math.min(hintIndex.value, hints.length - 1)]
-    hintIndex.value = Math.min(hintIndex.value + 1, hints.length - 1)
-    return
-  }
+  if (!correct) return
   message.value = stages[props.count].color + ' кристалл зажёгся!'
-  code.value = ''
+
   emit('advance')
 }
+import DraftTools from './DraftTools.vue'
+import {useDraft} from './drafts.js'
+const session=useDraft(code,()=>'arrays',()=>props.count)
+import {watch as watchDraft} from 'vue'
+watchDraft(code,()=>{message.value=''},{flush:'sync'})
 </script>
 
 <template>
@@ -45,10 +42,11 @@ async function check() {
     <p v-if="message" class="result" role="status">{{ message }}</p>
     <template v-if="count < stages.length">
       <h3>Кристалл {{ count + 1 }} из {{ stages.length }}</h3>
+      <p v-if="session?.task.given">Уже есть · {{session.task.given}}</p>
       <p>{{ stages[count].task }}</p>
-      <label for="array-code">Твой JavaScript</label>
-      <textarea :disabled="checking" id="array-code" v-model="code" maxlength="2000" spellcheck="false"></textarea>
-      <details :key="count" open><summary>Подсказка Пикселя</summary><p>{{ stages[count].hints[hintIndex] }}</p><p class="note" v-if="hintIndex > 0">Нажми «Применить заклинание», чтобы получить следующую подсказку. Готовый ответ Пиксель не пишет.</p></details>
+      <p class="note" v-if="session">{{session.task.example}}</p><label for="array-code">Твой JavaScript</label>
+      <textarea :disabled="checking" id="array-code" v-model="code" maxlength="2000" spellcheck="false"></textarea><DraftTools :session="session" :busy="checking"/>
+
       <button :disabled="checking" @click="check">Применить заклинание</button>
       <details class="recap">
         <summary>Короткое повторение</summary>

@@ -7,7 +7,7 @@ const emit = defineEmits(['advance', 'repeat', 'close'])
 const code = ref('')
 const message = ref('')
 const checking = ref(false)
-const hintIndex = ref(0)
+
 const demoName = ref('Искра')
 const demoPower = ref(5)
 const demoReady = ref(false)
@@ -23,9 +23,8 @@ const liveObject = computed(() => JSON.stringify({
 }, null, 2))
 
 watch(() => props.count, () => {
-  hintIndex.value = 0
   message.value = ''
-  code.value = ''
+
 })
 
 async function check() {
@@ -33,21 +32,18 @@ async function check() {
   checking.value = true
   const correct = await validateAlchemyStage(props.count, code.value)
   if (!mounted) return
+  session.value.checked(correct)
   checking.value = false
-  if (!correct) {
-    if (!code.value.trim()) {
-      message.value = 'Пиксель: Сначала напиши код в редакторе.'
-      return
-    }
-    const hints = stage.value.hints
-    message.value = 'Пиксель: ' + hints[Math.min(hintIndex.value, hints.length - 1)]
-    hintIndex.value = Math.min(hintIndex.value + 1, hints.length - 1)
-    return
-  }
+  if (!correct) return
   message.value = stage.value.title + ': готово! Котёл нагрелся до ' + Math.min(100, (props.count + 1) * 20) + '%.'
-  code.value = ''
+
   emit('advance')
 }
+import DraftTools from './DraftTools.vue'
+import {useDraft} from './drafts.js'
+const session=useDraft(code,()=>'alchemy',()=>props.count)
+import {watch as watchDraft} from 'vue'
+watchDraft(code,()=>{message.value=''},{flush:'sync'})
 </script>
 
 <template>
@@ -95,13 +91,9 @@ async function check() {
         <p class="given-label">Дано (используй это в своём решении):</p>
         <pre class="given-code">{{ stage.starter }}</pre>
       </template>
-      <label for="alchemy-code">Твой JavaScript</label>
-      <textarea :disabled="checking" id="alchemy-code" v-model="code" maxlength="2000" spellcheck="false" placeholder="Напиши свой код самостоятельно…"></textarea>
-      <details :key="count" open>
-        <summary>Подсказка Пикселя</summary>
-        <p>{{ stage.hints[hintIndex] }}</p>
-        <p class="note" v-if="hintIndex > 0">Нажми «Проверить свойства», чтобы получить следующую подсказку. Готовый ответ Пиксель не пишет.</p>
-      </details>
+      <p class="note" v-if="session">{{session.task.example}}</p><label for="alchemy-code">Твой JavaScript</label>
+      <textarea :disabled="checking" id="alchemy-code" v-model="code" maxlength="2000" spellcheck="false" placeholder="Напиши свой код самостоятельно…"></textarea><DraftTools :session="session" :busy="checking"/>
+
       <button :disabled="checking" @click="check">Проверить свойства</button>
       <details class="recap">
         <summary>Короткое повторение</summary>

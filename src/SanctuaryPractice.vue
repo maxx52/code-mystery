@@ -4,7 +4,8 @@ import { stages, theory, quiz, checkSanctuary } from './sanctuary.js'
 const props = defineProps({count:Number})
 const emit = defineEmits(['advance','repeat','close','pixel-state'])
 const stage = computed(()=>stages[props.count])
-const code=ref(''), busy=ref(false), message=ref(''), hint=ref(0)
+const code=ref(''), busy=ref(false), message=ref('')
+
 const answers=ref([]), graded=ref(false)
 import {channelVolume} from './audioSettings.js'
 const pets=ref([{name:'Роса',energy:2},{name:'Свет',energy:8},{name:'Уголёк',energy:3}])
@@ -49,30 +50,30 @@ function next(auto){
  trace.value='i = '+step.value+' · '+energy+' < 4 → '+(energy<4?'да':'нет')+' · найдено '+total.value
  if(auto&&step.value<pets.value.length-1)timer=setTimeout(()=>next(true),1600)
 }
-function help(){
-  message.value=stage.value[3+hint.value]
-  speak(message.value); hint.value=Math.min(2,hint.value+1)
-  emit('pixel-state','hint')
-}
+
 async function check(){
   if(busy.value||!stage.value)return
   busy.value=true
   emit('pixel-state','thinking')
   const error=await checkSanctuary(props.count,code.value)
   if(!live)return
+  session.value.checked(!error)
   busy.value=false
   if(error){
-    message.value=error; speak(error)
+    if(props.count!==2)message.value=error
     emit('pixel-state','error')
     return
   }
   message.value='Отлично, Кира! Страница №'+(props.count+1)+' восстановлена!'; speak(props.count===5?'Кира, бестиарий восстановлен! Ты настоящий хранитель!':message.value)
-  hint.value=0
-  code.value=''
   emit('pixel-state','success')
   emit('advance')
 }
 onBeforeUnmount(()=>{window.speechSynthesis?.cancel();live=false;clearTimeout(timer);emit('pixel-state','idle')})
+import DraftTools from './DraftTools.vue'
+import {useDraft} from './drafts.js'
+const session=useDraft(code,()=>'creature-sanctuary',()=>props.count)
+import {watch as watchDraft} from 'vue'
+watchDraft(code,()=>{message.value=''},{flush:'sync'})
 </script>
 <template>
 <section class="tower">
@@ -113,11 +114,11 @@ for(let i=0; i&lt;park.length; i++){
   { name: "Мая", energy: 7 }
 ]</pre>
     </div>
-    <label for="sanctuary-code">Твой код на JavaScript</label>
-    <textarea id="sanctuary-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea>
+    <p class="note" v-if="session && count!==2">{{session.task.example}}</p><label for="sanctuary-code">Твой код на JavaScript</label>
+    <textarea id="sanctuary-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea><DraftTools :session="session" :busy="busy"/>
     <p v-if="message" role="status">🐉 {{message}}</p>
     <button class="verify" :disabled="busy" @click="check">Восстановить страницу</button>
-    <button class="muted help" @click="help">Подсказка {{hint+1}} из 3</button>
+
   </template>
   <template v-else>
     <h3>✦ 🐲 🦄 Бестиарий восстановлен!</h3>

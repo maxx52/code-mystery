@@ -4,7 +4,8 @@ import { stages, quiz, checkTower } from './tower.js'
 const props = defineProps({count:Number})
 const emit = defineEmits(['advance','repeat','close','pixel-state'])
 const stage = computed(()=>stages[props.count])
-const code=ref(''), busy=ref(false), message=ref(''), hint=ref(0)
+const code=ref(''), busy=ref(false), message=ref('')
+
 const tab=ref(0), energy=ref(4), factor=ref(3), output=ref(null), step=ref(-1)
 const answers=ref([]), graded=ref(false)
 const tabs=['Усилитель','Передача данных','Путь return','Вывод и результат']
@@ -35,17 +36,14 @@ function launch(){
   }
   timer=setTimeout(advance,tab.value===2?1300:750)
 }
-function help(){
-  message.value=stage.value[3+hint.value]
-  hint.value=Math.min(2,hint.value+1)
-  emit('pixel-state','hint')
-}
+
 async function check(){
   if(busy.value||!stage.value)return
   busy.value=true
   emit('pixel-state','thinking')
   const error=await checkTower(props.count,code.value)
   if(!live)return
+  session.value.checked(!error)
   busy.value=false
   if(error){
     message.value=error
@@ -53,12 +51,15 @@ async function check(){
     return
   }
   message.value='Механизм №'+(props.count+1)+' заработал!'
-  hint.value=0
-  code.value=''
   emit('pixel-state','success')
   emit('advance')
 }
 onBeforeUnmount(()=>{live=false;clearTimeout(timer);emit('pixel-state','idle')})
+import DraftTools from './DraftTools.vue'
+import {useDraft} from './drafts.js'
+const session=useDraft(code,()=>'function-parameters',()=>props.count)
+import {watch as watchDraft} from 'vue'
+watchDraft(code,()=>{message.value=''},{flush:'sync'})
 </script>
 <template>
 <section class="tower">
@@ -104,11 +105,11 @@ const saved = give()</pre>
     <h3>{{count+1}}. {{stage[0]}}</h3>
     <pre class="source">{{stage[1]}}</pre>
     <p>{{stage[2]}}</p>
-    <label for="tower-code">Твой код на JavaScript</label>
-    <textarea id="tower-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea>
+    <p class="note" v-if="session">{{session.task.example}}</p><label for="tower-code">Твой код на JavaScript</label>
+    <textarea id="tower-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea><DraftTools :session="session" :busy="busy"/>
     <p v-if="message" role="status">🐉 {{message}}</p>
     <button class="verify" :disabled="busy" @click="check">Проверить механизм</button>
-    <button class="muted help" @click="help">Подсказка {{hint+1}} из 3</button>
+
   </template>
   <template v-else>
     <h3>✦ Сердце башни запущено!</h3>

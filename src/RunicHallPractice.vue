@@ -7,7 +7,7 @@ const emit = defineEmits(['advance', 'repeat', 'close', 'pixel-state'])
 const code = ref('')
 const message = ref('')
 const checking = ref(false)
-const hintIndex = ref(0)
+
 let mounted = true
 
 // Demo 1 — declaration does nothing until the separate call button is pressed.
@@ -44,8 +44,6 @@ const quizChecked = ref(false)
 const quizScore = computed(() => quizAnswers.value.reduce((sum, answer, index) => sum + Number(answer === runicQuiz[index].answer), 0))
 
 watch(() => props.count, () => {
-  hintIndex.value = 0
-  code.value = ''
 })
 
 
@@ -110,34 +108,29 @@ async function check() {
   emit('pixel-state','thinking')
   const correct = await validateRunicStage(props.count, code.value).catch(() => false)
   if (!mounted) return
+  session.value.checked(correct)
   checking.value = false
   if (!correct) {
-    emit('pixel-state', 'error')
-    if (!code.value.trim()) {
-      message.value = 'Пиксель: Сначала напиши заклинание в редакторе.'
-      return
-    }
-    const hints = stage.value.hints
-    message.value = 'Пиксель: ' + hints[Math.min(hintIndex.value, hints.length - 1)]
-    hintIndex.value = Math.min(hintIndex.value + 1, hints.length - 1)
+    emit('pixel-state','error')
     return
   }
   message.value = stage.value.title + ': руна зажглась! Прогресс ' + Math.min(100, (props.count + 1) * 20) + '%.'
-  code.value = ''
+
   emit('pixel-state', 'success')
   emit('advance')
 }
 
-function showHint() {
-  message.value = 'Пиксель: ' + stage.value.hints[hintIndex.value]
-  hintIndex.value = Math.min(2, hintIndex.value + 1)
-  emit('pixel-state', 'hint')
-}
+
 
 function checkQuiz() {
   quizChecked.value = true
   emit('pixel-state', quizScore.value === runicQuiz.length ? 'celebrate' : 'hint')
 }
+import DraftTools from './DraftTools.vue'
+import {useDraft} from './drafts.js'
+const session=useDraft(code,()=>'functions',()=>props.count)
+import {watch as watchDraft} from 'vue'
+watchDraft(code,()=>{message.value=''},{flush:'sync'})
 </script>
 
 <template>
@@ -213,11 +206,11 @@ function checkQuiz() {
         <p class="given-label">Дано (используй это в своём решении):</p>
         <pre class="given-code">{{ stage.given }}</pre>
       </template>
-      <label for="runic-code">Твоё заклинание на JavaScript</label>
-      <textarea :disabled="checking" id="runic-code" v-model="code" maxlength="2000" spellcheck="false" placeholder="Напиши свой код самостоятельно…"></textarea>
+      <p class="note" v-if="session">{{session.task.example}}</p><label for="runic-code">Твоё заклинание на JavaScript</label>
+      <textarea :disabled="checking" id="runic-code" v-model="code" maxlength="2000" spellcheck="false" placeholder="Напиши свой код самостоятельно…"></textarea><DraftTools :session="session" :busy="checking"/>
 
       <button :disabled="checking" @click="check">Проверить заклинание</button>
-      <button class="muted" @click="showHint">Мне нужна подсказка</button>
+
     </template>
 
     <template v-else>

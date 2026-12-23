@@ -26,3 +26,6 @@
 .achievements{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px}
 .achievements li{padding:8px 10px;border:1px solid #6f5a3f;border-radius:10px;background:#2c2442;color:#ffe4a8;font-size:13px;font-weight:650}
 
+
+.open-solutions{position:fixed;right:14px;bottom:14px;z-index:4;font-size:14px;padding:8px 14px;background:#28213fed;border:1px solid #e8d39a88}
+.modal .note{overflow-wrap:anywhere}
