@@ -25,7 +25,8 @@ const QUEST_POSITIONS := {
 	"alchemy": Vector3(16, 0, -34),
 	"functions": Vector3(10, 0, 18),
 	"function-parameters": Vector3(0, 0, 30),
-	"creature-sanctuary": Vector3(12, 0, 33)
+	"creature-sanctuary": Vector3(12, 0, 33),
+	"magic-library": Vector3(-12, 0, 36)
 }
 
 var mechanism_tower: Node3D
@@ -49,6 +50,12 @@ var _performance_report_elapsed := 0.0
 var _player_report_elapsed := 0.0
 var route_paths: Array = []
 var alchemy_parts: Dictionary = {}
+var _material_cache: Dictionary = {}
+
+func _cached_material(key: String, make: Callable) -> Material:
+	if not _material_cache.has(key):
+		_material_cache[key] = make.call()
+	return _material_cache[key]
 
 func _startup_mark(stage: String) -> void:
 	if OS.has_feature("web"):
@@ -72,6 +79,7 @@ func _ready() -> void:
 	_build_spell_hall()
 	_build_mechanism_tower()
 	_build_sanctuary()
+	_build_magic_library()
 	_build_sky_magic()
 	_startup_mark("world")
 	player = PLAYER_SCENE.instantiate()
@@ -105,6 +113,7 @@ func _ready() -> void:
 		_complete_quest(quest_id, false)
 	GodotVueBridge.sync_progress()
 	_apply_graphics_profile(1)
+	MaterialHarmonizer.harmonize_tree(self)
 	_startup_mark("bridge")
 	if OS.has_feature("web"):
 		RenderingServer.frame_post_draw.connect(_startup_mark.bind("draw"), CONNECT_ONE_SHOT)
@@ -136,6 +145,11 @@ func _ready() -> void:
 			var probe: Node = load("res://tests/movement_camera_test.gd").new()
 			add_child(probe)
 			probe.run(player)
+			break
+		if argument == "--test-library12" or argument.begins_with("--capture-library12="):
+			var probe: Node = load("res://tests/library12_test.gd").new()
+			add_child(probe)
+			probe.run(self, "" if argument == "--test-library12" else argument.get_slice("=", 1))
 			break
 		if argument == "--test-sanctuary" or argument.begins_with("--capture-sanctuary="):
 			var probe: Node = load("res://tests/sanctuary_test.gd").new()
@@ -534,12 +548,14 @@ func _add_stained_glass(at: Vector3, scale_value: float) -> void:
 		if mesh_node.mesh == null: continue
 		for surface in mesh_node.mesh.get_surface_count():
 			var original: Material = mesh_node.get_active_material(surface)
-			var glass := original.duplicate() as StandardMaterial3D if original is StandardMaterial3D else StandardMaterial3D.new()
-			glass.albedo_color = Color("8fcfd5")
-			glass.roughness = 0.28
-			glass.emission_enabled = true
-			glass.emission = Color("65aabf")
-			glass.emission_energy_multiplier = 0.12
+			var glass := _cached_material("glass:%d:%d" % [original.get_instance_id(), surface], func() -> Material:
+				var material := original.duplicate() as StandardMaterial3D if original is StandardMaterial3D else StandardMaterial3D.new()
+				material.albedo_color = Color("8fcfd5")
+				material.roughness = 0.28
+				material.emission_enabled = true
+				material.emission = Color("65aabf")
+				material.emission_energy_multiplier = 0.12
+				return material)
 			mesh_node.set_surface_override_material(surface, glass)
 
 func _build_academy_collision() -> void:
@@ -622,29 +638,38 @@ func _facade_box(label: String, at: Vector3, size: Vector3, material: Material) 
 	return part
 
 func _seal_building(at: Vector3, footprint: Vector2, color: Color) -> void:
-	var stone := StandardMaterial3D.new()
-	stone.albedo_color = color
-	stone.albedo_texture = load(A + "T_Plaster_BaseColor.png")
-	stone.uv1_scale = Vector3(4.0, 2.0, 1.0)
+	var stone_key := color.to_html()
+	var stone := _cached_material("foundation:" + stone_key, func() -> Material:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(stone_key)
+		material.albedo_texture = load(A + "T_Plaster_BaseColor.png")
+		material.uv1_scale = Vector3(4.0, 2.0, 1.0)
+		return material)
 	var base := at.y - 0.65
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
 		base = minf(base, _terrain_height(at.x + footprint.x * corner.x * 0.5, at.z + footprint.y * corner.y * 0.5) - 0.14)
 	var top := at.y + 0.045
 	_facade_box("Continuous masonry foundation", Vector3(at.x, (top + base) * 0.5, at.z), Vector3(footprint.x + 0.03, top - base, footprint.y + 0.03), stone)
-	stone = stone.duplicate()
-	stone.albedo_color = color.darkened(0.42)
-	_facade_box("Opaque building interior backing", at + Vector3(0, 2.95, 0), Vector3(footprint.x - 0.52, 5.9, footprint.y - 0.74), stone)
+	var backing := _cached_material("foundation-backing:" + stone_key, func() -> Material:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(stone_key).darkened(0.42)
+		material.albedo_texture = load(A + "T_Plaster_BaseColor.png")
+		material.uv1_scale = Vector3(4.0, 2.0, 1.0)
+		return material)
+	_facade_box("Opaque building interior backing", at + Vector3(0, 2.95, 0), Vector3(footprint.x - 0.52, 5.9, footprint.y - 0.74), backing)
 
 func _colorize_roof(model: Node3D, color: Color) -> void:
 	for mesh_node in model.find_children("*", "MeshInstance3D", true, false):
 		if mesh_node.mesh == null: continue
 		for surface in mesh_node.mesh.get_surface_count():
 			var original: Material = mesh_node.get_active_material(surface)
-			var material := original.duplicate() as StandardMaterial3D if original is StandardMaterial3D else StandardMaterial3D.new()
-			material.albedo_texture = load("res://assets/textures/academy_roof_lavender.png")
-			material.albedo_color = Color("f1e7ff")
-			material.roughness = 0.72
-			material.metallic = 0.02
+			var material := _cached_material("roof:%d:%d" % [original.get_instance_id(), surface], func() -> Material:
+				var shared := original.duplicate() as StandardMaterial3D if original is StandardMaterial3D else StandardMaterial3D.new()
+				shared.albedo_texture = load("res://assets/textures/academy_roof_lavender.png")
+				shared.albedo_color = Color("f1e7ff")
+				shared.roughness = 0.72
+				shared.metallic = 0.02
+				return shared)
 			mesh_node.set_surface_override_material(surface, material)
 
 func _style_academy_wall(model: Node3D, tint: Color) -> void:
@@ -654,16 +679,18 @@ func _style_academy_wall(model: Node3D, tint: Color) -> void:
 			var original: Material = mesh_node.get_active_material(surface)
 			if not original is StandardMaterial3D: continue
 			var source := original as StandardMaterial3D
-			var material := source.duplicate() as StandardMaterial3D
-			if surface == 0 or source.resource_name.contains("WoodTrim"):
-				# Re-read the pack's prominent timber framing as pale carved stone trim.
-				material.albedo_texture = null
-				material.albedo_color = Color("e7deca")
-				material.roughness = 0.82
-			else:
-				material.albedo_texture = load("res://assets/textures/academy_plaster_light.png")
-				material.albedo_color = Color("fffaf0")
-				material.roughness = 0.88
+			var material := _cached_material("wall:%d:%d" % [source.get_instance_id(), surface], func() -> Material:
+				var shared := source.duplicate() as StandardMaterial3D
+				if surface == 0 or source.resource_name.contains("WoodTrim"):
+					# Re-read the pack's prominent timber framing as pale carved stone trim.
+					shared.albedo_texture = null
+					shared.albedo_color = Color("e7deca")
+					shared.roughness = 0.82
+				else:
+					shared.albedo_texture = load("res://assets/textures/academy_plaster_light.png")
+					shared.albedo_color = Color("fffaf0")
+					shared.roughness = 0.88
+				return shared)
 			mesh_node.set_surface_override_material(surface, material)
 
 func _add_academy_cornice(at: Vector3, width: float, color: Color) -> void:
@@ -672,18 +699,22 @@ func _add_academy_cornice(at: Vector3, width: float, color: Color) -> void:
 	mesh.size = Vector3(width, 0.14, 0.22)
 	trim.mesh = mesh
 	trim.position = at
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.metallic = 0.12
-	material.roughness = 0.48
+	var material := _cached_material("cornice:" + color.to_html(), func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = color
+		shared.metallic = 0.12
+		shared.roughness = 0.48
+		return shared)
 	trim.material_override = material
 	trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(trim)
 
 func _add_academy_column(at: Vector3) -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("e9e0cf")
-	material.roughness = 0.72
+	var material := _cached_material("academy-column", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = Color("e9e0cf")
+		shared.roughness = 0.72
+		return shared)
 	var shaft := MeshInstance3D.new()
 	var shaft_mesh := CylinderMesh.new()
 	shaft_mesh.top_radius = 0.18
@@ -708,20 +739,26 @@ func _style_gold_ornament(model: Node3D, tint: Color) -> void:
 		if mesh_node.mesh == null: continue
 		for surface in mesh_node.mesh.get_surface_count():
 			var original: Material = mesh_node.get_active_material(surface)
-			var material := original.duplicate() as StandardMaterial3D if original is StandardMaterial3D else StandardMaterial3D.new()
-			material.albedo_texture = null
-			material.albedo_color = tint if tint != Color.WHITE else Color("dfbd72")
-			material.metallic = 0.42
-			material.roughness = 0.36
+			var tint_key := tint.to_html()
+			var material := _cached_material("gold:%d:%d:%s" % [original.get_instance_id(), surface, tint_key], func() -> Material:
+				var shared := original.duplicate() as StandardMaterial3D if original is StandardMaterial3D else StandardMaterial3D.new()
+				shared.albedo_texture = null
+				shared.albedo_color = Color(tint_key) if tint_key != Color.WHITE.to_html() else Color("dfbd72")
+				shared.metallic = 0.42
+				shared.roughness = 0.36
+				return shared)
 			mesh_node.set_surface_override_material(surface, material)
 
 func _tint_model(model: Node3D, tint: Color) -> void:
+	var tint_key := tint.to_html()
 	for mesh_node in model.find_children("*", "MeshInstance3D", true, false):
 		for surface in mesh_node.mesh.get_surface_count():
 			var original: Material = mesh_node.get_active_material(surface)
 			if original is StandardMaterial3D:
-				var material := original.duplicate() as StandardMaterial3D
-				material.albedo_color = tint
+				var material := _cached_material("tint:%d:%d:%s" % [original.get_instance_id(), surface, tint_key], func() -> Material:
+					var shared := original.duplicate() as StandardMaterial3D
+					shared.albedo_color = Color(tint_key)
+					return shared)
 				mesh_node.set_surface_override_material(surface, material)
 
 func _build_courtyard() -> void:
@@ -804,11 +841,13 @@ func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy
 	var plaza := MeshInstance3D.new()
 	plaza.name = surface_name
 	plaza.mesh = surface.commit()
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
-	material.albedo_color = tint
-	material.roughness = 0.9
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var material := _cached_material("plaza:" + tint.to_html(), func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
+		shared.albedo_color = tint
+		shared.roughness = 0.9
+		shared.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return shared)
 	plaza.material_override = material
 	plaza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plaza, true)
@@ -873,11 +912,13 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 	var ribbon := MeshInstance3D.new()
 	ribbon.name = "Winding Cobble Path Ribbon"
 	ribbon.mesh = surface.commit()
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
-	material.albedo_color = Color("fff4de")
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.roughness = 0.92
+	var material := _cached_material("path-ribbon", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
+		shared.albedo_color = Color("fff4de")
+		shared.cull_mode = BaseMaterial3D.CULL_DISABLED
+		shared.roughness = 0.92
+		return shared)
 	ribbon.material_override = material
 	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ribbon)
@@ -1118,16 +1159,20 @@ func _build_courtyard_bench(origin: Vector3, yaw: float) -> void:
 	bench.position = origin
 	bench.rotation.y = yaw
 	add_child(bench, true)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("ac774c")
-	wood.albedo_texture = load(A + "T_WoodTrim_BaseColor.png")
-	wood.normal_enabled = true
-	wood.normal_texture = load(A + "T_WoodTrim_Normal.png")
-	wood.roughness = 0.72
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color("63503e")
-	metal.metallic = 0.68
-	metal.roughness = 0.42
+	var wood := _cached_material("bench-wood", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = Color("ac774c")
+		shared.albedo_texture = load(A + "T_WoodTrim_BaseColor.png")
+		shared.normal_enabled = true
+		shared.normal_texture = load(A + "T_WoodTrim_Normal.png")
+		shared.roughness = 0.72
+		return shared)
+	var metal := _cached_material("bench-metal", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = Color("63503e")
+		shared.metallic = 0.68
+		shared.roughness = 0.42
+		return shared)
 	for index in 3:
 		_bench_part(bench, "Seat slat", Vector3(0, 0.48, -0.18 + index * 0.18), Vector3(1.74, 0.075, 0.17), wood)
 		_bench_part(bench, "Back slat", Vector3(0, 0.64 + index * 0.17, -0.31), Vector3(1.74, 0.15, 0.085), wood)
@@ -1242,12 +1287,14 @@ func _build_textured_gable(center_x: float, front_z: float, width: float, base_y
 	var gable := MeshInstance3D.new()
 	gable.name = "Textured Plaster Gable"
 	gable.mesh = surface.commit()
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = load(A + "T_Plaster_BaseColor.png")
-	material.albedo_color = tint
-	material.uv1_scale = Vector3(2.6, 2.6, 1.0)
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.roughness = 0.9
+	var material := _cached_material("gable:" + tint.to_html(), func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_texture = load(A + "T_Plaster_BaseColor.png")
+		shared.albedo_color = tint
+		shared.uv1_scale = Vector3(2.6, 2.6, 1.0)
+		shared.cull_mode = BaseMaterial3D.CULL_DISABLED
+		shared.roughness = 0.9
+		return shared)
 	gable.material_override = material
 	gable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(gable)
@@ -1297,10 +1344,12 @@ func _build_star_bridge(center: Vector3) -> void:
 	var deck := MeshInstance3D.new()
 	deck.name = "Starbridge Continuous Sloped Deck"
 	deck.mesh = deck_mesh
-	var paving := StandardMaterial3D.new()
-	paving.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
-	paving.albedo_color = Color("f4e3c4")
-	paving.roughness = 0.88
+	var paving := _cached_material("bridge-deck", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
+		shared.albedo_color = Color("f4e3c4")
+		shared.roughness = 0.88
+		return shared)
 	deck.material_override = paving
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(deck)
@@ -1383,12 +1432,14 @@ func _build_star_bridge(center: Vector3) -> void:
 					add_child(light)
 
 func _build_bridge_stonework(center: Vector3, west: float, east: float, half_width: float) -> void:
-	var masonry := StandardMaterial3D.new()
-	masonry.albedo_color = Color("ac9b86")
-	masonry.albedo_texture = load(A + "T_UnevenBrick_BaseColor.png")
-	masonry.normal_enabled = true
-	masonry.normal_texture = load(A + "T_UnevenBrick_Normal.png")
-	masonry.roughness = 0.89
+	var masonry := _cached_material("bridge-stonework", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = Color("ac9b86")
+		shared.albedo_texture = load(A + "T_UnevenBrick_BaseColor.png")
+		shared.normal_enabled = true
+		shared.normal_texture = load(A + "T_UnevenBrick_Normal.png")
+		shared.roughness = 0.89
+		return shared)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for segment in 80:
@@ -1529,10 +1580,12 @@ func _build_lab_table(base: Vector3, yaw: float) -> void:
 	table.position = base
 	table.rotation.y = yaw
 	add_child(table)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("7b4c35")
-	wood.roughness = 0.82
-	wood.albedo_texture = load(A + "T_WoodTrim_BaseColor.png")
+	var wood := _cached_material("lab-table-wood", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = Color("7b4c35")
+		shared.roughness = 0.82
+		shared.albedo_texture = load(A + "T_WoodTrim_BaseColor.png")
+		return shared)
 	var top := MeshInstance3D.new()
 	top.name = "Alchemy Table Top"
 	var top_mesh := BoxMesh.new()
@@ -1560,9 +1613,11 @@ func _build_lab_shelf(base: Vector3) -> void:
 	shelf.name = "Alchemy Potion Shelf"
 	shelf.position = base
 	add_child(shelf)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("5e3b2a")
-	wood.roughness = 0.8
+	var wood := _cached_material("lab-shelf-wood", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = Color("5e3b2a")
+		shared.roughness = 0.8
+		return shared)
 	for height: float in [0.65, 1.25, 1.85]:
 		var plank := MeshInstance3D.new()
 		plank.name = "Potion Shelf Plank"
@@ -1605,13 +1660,16 @@ func _lab_bottle(at: Vector3, color: Color) -> MeshInstance3D:
 	flask.radial_segments = 10
 	bottle.mesh = flask
 	bottle.position = at
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.18
-	material.metallic = 0.1
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = 1.15
+	var color_key := color.to_html()
+	var material := _cached_material("bottle:" + color_key, func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = Color(color_key)
+		shared.roughness = 0.18
+		shared.metallic = 0.1
+		shared.emission_enabled = true
+		shared.emission = Color(color_key)
+		shared.emission_energy_multiplier = 1.15
+		return shared)
 	bottle.material_override = material
 	bottle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return bottle
@@ -1621,10 +1679,12 @@ func _build_lab_cauldron(base: Vector3) -> void:
 	cauldron.name = "Alchemy Cauldron"
 	cauldron.position = base
 	add_child(cauldron)
-	var iron := StandardMaterial3D.new()
-	iron.albedo_color = Color("2b2838")
-	iron.metallic = 0.72
-	iron.roughness = 0.34
+	var iron := _cached_material("cauldron-iron", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.albedo_color = Color("2b2838")
+		shared.metallic = 0.72
+		shared.roughness = 0.34
+		return shared)
 	var body := MeshInstance3D.new()
 	body.name = "Cauldron Body"
 	var body_mesh := CylinderMesh.new()
@@ -1750,9 +1810,11 @@ func _build_lab_books(base: Vector3) -> void:
 		book.mesh = cover
 		book.position = base + Vector3(-0.55 + index * 0.52, 0.05 + index * 0.02, -0.16)
 		book.rotation.y = -0.18 + index * 0.15
-		var material := StandardMaterial3D.new()
-		material.albedo_color = covers[index]
-		material.roughness = 0.62
+		var material := _cached_material("book-cover:%d" % index, func() -> Material:
+			var shared := StandardMaterial3D.new()
+			shared.albedo_color = covers[index]
+			shared.roughness = 0.62
+			return shared)
 		book.material_override = material
 		add_child(book)
 		var pages := _facade_box("Alchemy Book Pages", book.position + Vector3(0, 0.055, 0), Vector3(0.45, 0.035, 0.32), _emissive_material(Color("f4e0b0"), 0.05))
@@ -1761,14 +1823,16 @@ func _build_lab_books(base: Vector3) -> void:
 	alchemy_parts["books"] = books
 
 func _emissive_material(color: Color, energy: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.42
-	material.metallic = 0.22
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = energy
-	return material
+	var color_key := color.to_html()
+	return _cached_material("emissive:%s:%s" % [color_key, str(energy)], func() -> Material:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(color_key)
+		material.roughness = 0.42
+		material.metallic = 0.22
+		material.emission_enabled = true
+		material.emission = Color(color_key)
+		material.emission_energy_multiplier = energy
+		return material) as StandardMaterial3D
 
 func _create_terrain_mesh(size: float, segments: int) -> ArrayMesh:
 	var surface := SurfaceTool.new()
@@ -2172,6 +2236,76 @@ func _build_spell_hall() -> void:
 var residents: Array[Node3D] = []
 var sanctuary_lights: Array[MeshInstance3D] = []
 
+var library_seals: Array[MeshInstance3D] = []
+var flying_books: Array[Node3D] = []
+var library_dim: Material
+var library_glow: Material
+var library_leaf: Node3D
+var library_origin: Vector3
+
+func _build_magic_library() -> void:
+	var id := "magic-library"
+	var at: Vector3 = QUEST_POSITIONS[id]
+	at.y = _terrain_height(at.x,at.z)
+	library_origin = at
+	_build_paved_plaza(at+Vector3.UP*.055, 5.2, "Archive", Color("9bcfdb"))
+	var hall := StaticBody3D.new()
+	hall.position = at
+	add_child(hall)
+	hall.add_child((load(ARTIFACT_PATH+"library-gallery.glb") as PackedScene).instantiate())
+	_add_box_collider(hall, Vector3.UP*.7,Vector3(1.48,1.4,1.48))
+	for side in [-1,1]:
+		_add_box_collider(hall, Vector3(side*3.55,1.45,.45),Vector3(.92,3.2,5.4))
+		_add_box_collider(hall, Vector3(side*2.14,.55,.4),Vector3(1.25,1.12,2))
+		for z in [-2.7,3.35]:
+			_add_box_collider(hall,Vector3(side*2.85,1.7,z),Vector3(.66,3.6,.66))
+	_add_lesson_artifact(id,at+Vector3.UP*1.83,Color("65ffe1"),true)
+	_add_study_zone(id,"Магическая книга знаний",at)
+	var artifact = lesson_artifacts[id]
+	library_leaf = artifact.model.find_child("LeftLeaf",true,false)
+	if library_leaf:
+		library_leaf.rotation.z = -2.96
+	artifact.model.rotation.x = -.35
+	var glow := StandardMaterial3D.new()
+	glow.emission_enabled = true
+	glow.emission = Color("46ffed")
+	glow.emission_energy_multiplier = 3
+	for i in 6:
+		var seal := MeshInstance3D.new()
+		var ring := TorusMesh.new()
+		ring.inner_radius = .105
+		ring.outer_radius = .16
+		ring.rings = 16
+		ring.ring_segments = 8
+		seal.mesh = ring
+		seal.rotation.x = PI/2
+		seal.position = Vector3((i-2.5)*.39,2.77+.22*cos(i-2.5),-.18)
+		hall.add_child(seal)
+		library_seals.append(seal)
+	for i in 4:
+		var volume := (load(ARTIFACT_PATH+id+".glb") as PackedScene).instantiate() as Node3D
+		volume.scale = Vector3.ONE*.42
+		add_child(volume)
+		flying_books.append(volume)
+	var dim := StandardMaterial3D.new()
+	dim.albedo_color = Color("795c91")
+	library_dim = dim
+	library_glow = glow
+	for seal in library_seals:
+		seal.material_override = glow
+
+func _update_library(time: float, delta: float) -> void:
+	var restored := ProgressStore.library_count == 6
+	if library_leaf:
+		library_leaf.rotation.z = move_toward(library_leaf.rotation.z, -.12 if restored else -2.96, delta*1.6)
+	for i in library_seals.size():
+		library_seals[i].scale = Vector3.ONE*(1.0 if i < ProgressStore.library_count else .8)
+		library_seals[i].material_override = library_glow if i < ProgressStore.library_count else library_dim
+	for i in flying_books.size():
+		var a := i*PI*.5+time*(.36 if restored else .08)
+		flying_books[i].position = library_origin+Vector3(1.94*cos(a), (3.45 if restored else 2.26)+sin(time*1.7+i)*(.48 if restored else .12), 1.65*sin(a))
+		flying_books[i].rotation = Vector3(.35,a,.22*sin(a))
+
 func _build_sanctuary() -> void:
 	var id := "creature-sanctuary"
 	var at: Vector3 = QUEST_POSITIONS[id]
@@ -2197,9 +2331,11 @@ func _build_sanctuary() -> void:
 	var gem := SphereMesh.new()
 	gem.radius = .075
 	gem.height = .15
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color("7ffff5")
+	var glow := _cached_material("sanctuary-glow", func() -> Material:
+		var shared := StandardMaterial3D.new()
+		shared.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shared.albedo_color = Color("7ffff5")
+		return shared)
 	gem.material = glow
 	for i in 6:
 		var light := MeshInstance3D.new()
@@ -2311,6 +2447,7 @@ func _build_sky_magic() -> void:
 
 func _process(delta: float) -> void:
 	var time := Time.get_ticks_msec() * 0.001
+	_update_library(time,delta)
 	for i in sanctuary_lights.size():
 		sanctuary_lights[i].visible = i < ProgressStore.sanctuary_count
 	for i in residents.size():

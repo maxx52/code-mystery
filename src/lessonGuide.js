@@ -1,3 +1,4 @@
+import {theory as libraryTheory} from './magicLibrary.js'
 import {theory as sanctuary} from './sanctuary.js'
 import { theory } from './tower.js'
 export const lessonGuide = {
@@ -43,6 +44,7 @@ export const lessonGuide = {
     ['Короткое повторение', 'Объект — это карточка с подписанными значениями. Проговори правила про себя, прежде чем писать код.', "const book = { title: 'Сказки', pages: 40, read: false };\nconst pages = book.pages;\nbook.read = true;", 'Фигурные скобки собирают объект, двоеточие соединяет свойство и значение, запятые разделяют свойства. Текст — в кавычках, числа и true/false — без. Чтение и изменение идут через точку. const держит имя, но не запрещает менять свойства.']
   ],
   'function-parameters': theory,
+  'magic-library': libraryTheory,
   'creature-sanctuary': sanctuary,
   functions: [
     ['Название как этикетка', 'Имя помогает найти рецепт в тетради. Выбирай глагол, который объясняет действие.', 'function foldTowel() { fold(); }', 'foldTowel означает «сложить полотенце». Регистр важен, как в пароле.'],

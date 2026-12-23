@@ -22,7 +22,7 @@ func run() -> void:
 			break
 	if not deck.material_override.albedo_texture or not world.has_node("Starbridge Stone Fascia"):
 		failures.append("bridge texture or stone sides missing")
-	var expected_artifacts := ["portal", "library", "robot", "forest", "loops", "while", "alchemy", "arrays", "functions", "function-parameters", "creature-sanctuary"]
+	var expected_artifacts := ["portal", "library", "robot", "forest", "loops", "while", "alchemy", "arrays", "functions", "function-parameters", "creature-sanctuary", "magic-library"]
 	var checked_artifacts := 0
 	for id in expected_artifacts:
 		var artifact: Node3D = world.lesson_artifacts.get(id)
@@ -42,18 +42,18 @@ func run() -> void:
 		if str(child.name).begins_with("Courtyard Bench"):
 			benches += 1
 			for mesh: MeshInstance3D in child.find_children("*", "MeshInstance3D", false, false):
-				var box := mesh.mesh as BoxMesh
+				var bounds: Vector3 = mesh.mesh.get_aabb().size
 				var matches_collider := child.get_children().any(func(part: Node) -> bool:
 					if not part is CollisionShape3D or not part.position.is_equal_approx(mesh.position):
 						return false
 					var shape := part.shape as BoxShape3D
-					return box != null and shape != null and shape.size.is_equal_approx(box.size)
+					return shape != null and shape.size.is_equal_approx(bounds)
 				)
 				if not matches_collider:
 					failures.append("bench mesh and collider differ")
-				if str(mesh.name).begins_with("Foot") and box != null:
+				if str(mesh.name).begins_with("Foot") and bounds.y > 0.0:
 					var contacts := world.find_children("Bench Rest Paving*", "MeshInstance3D", false, false)
-					var bottom: Vector3 = mesh.global_position - Vector3.UP * box.size.y / 2.0
+					var bottom: Vector3 = mesh.global_position - Vector3.UP * bounds.y / 2.0
 					if not contacts.any(func(pad: MeshInstance3D) -> bool:
 						var paving := pad.global_transform * pad.get_aabb()
 						var horizontal := Vector2(bottom.x, bottom.z).distance_to(Vector2(paving.get_center().x, paving.get_center().z))

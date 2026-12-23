@@ -17,7 +17,8 @@ const QUESTS := [
 	["alchemy", "Тайна алхимической лаборатории", 150],
 	["functions", "Тайна древних заклинаний", 175],
 	["function-parameters", "Башня магических механизмов", 200],
-	["creature-sanctuary", "Хранилище волшебных существ", 225]
+	["creature-sanctuary", "Хранилище волшебных существ", 225],
+	["magic-library", "Магическая книга знаний", 250]
 ]
 
 var hint_label: Label

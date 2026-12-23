@@ -157,6 +157,7 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 		motion_pose.remove_child(old_model)
 		old_model.queue_free()
 	motion_pose.add_child(replacement)
+	MaterialHarmonizer.harmonize_tree(replacement)
 	_update_contact_shadow()
 	anim_player = replacement.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	action_animation = ""

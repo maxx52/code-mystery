@@ -23,8 +23,8 @@ test('Kira computed the new energy but did not change the original pet',async()=
   assert.match((await diagnose(feed,'pets[1].energy += 8')).rows[1],/15/)
 })
 test('all lessons have guidance and distinct storage IDs',()=>{
-  assert.equal(quests.length,11)
-  assert.deepEqual(quests.map(q=>lessonTasks(q.id).length),[2,2,2,2,4,3,5,5,5,6,6])
+  assert.equal(quests.length,12)
+  assert.deepEqual(quests.map(q=>lessonTasks(q.id).length),[2,2,2,2,4,3,5,5,5,6,6,6])
   for(const t of Object.values(tasks))assert.ok(t.title&&t.id&&t.example&&t.instruction)
 })
 test('diagnoses use the submitted code', async()=>{
@@ -95,7 +95,7 @@ test('storage unavailable or malformed keeps editable session and backs up damag
   delete globalThis.localStorage
 })
 
-test('all 42 task keys keep exact independent drafts after reopening',()=>{
+test('all 48 task keys keep exact independent drafts after reopening',()=>{
   const data=new Map()
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
     getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)
@@ -108,7 +108,7 @@ test('all 42 task keys keep exact independent drafts after reopening',()=>{
       text.value='  // '+t.key+'  \n\n'
     }
   }
-  assert.equal(data.size,42)
+  assert.equal(data.size,48)
   for(const t of Object.values(tasks)){
     assert.equal(loadDraft(t).text,'  // '+t.key+'  \n\n')
   }

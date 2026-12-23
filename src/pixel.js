@@ -34,6 +34,7 @@ export async function diagnose(t,code){
   try { full(parse(code,{ecmaVersion:'latest'}),n=>nodes.push(n)) }
   catch(e){return say('syntax','Не удалось прочитать запись около строки '+(e.loc?.line||1)+', позиция '+((e.loc?.column||0)+1)+'. Проверь знаки рядом и перед этим местом.')}
   if(!code.trim())return say(guide(t),'Редактор пуст. '+t.instruction)
+  if(t.lesson==='magic-library'&&code.trim())return (await import('./libraryCheck.js')).libraryFeedback(t,code)
   const of=type=>nodes.filter(n=>n.type===type)
   const vars=of('VariableDeclarator')
   const calls=of('CallExpression')

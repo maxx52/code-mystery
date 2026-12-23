@@ -4,10 +4,10 @@ import { checkTower, stages, quiz, movie, towerId } from './tower.js'
 import { quests } from './quests.js'
 
 test('tower is always available as lesson ten',()=>{
-  assert.equal(quests.length,11)
+  assert.equal(quests.length,12)
   assert.equal(quests[9].id,towerId)
   assert.equal(quests[9].xp,200)
-  assert.equal(new Set(quests.map(q=>q.id)).size,11)
+  assert.equal(new Set(quests.map(q=>q.id)).size,12)
   assert.equal(quiz.length,5)
   assert.equal(movie.length,8)
   assert.ok(stages.every(stage=>stage.length===6))

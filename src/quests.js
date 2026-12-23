@@ -11,7 +11,8 @@ export const quests=[
 {id:"alchemy",name:"Тайна алхимической лаборатории",topic:"Объекты JavaScript",description:"Собери свойства котла и верни лаборатории свет.",duration:"35–45 минут",xp:150},
 {id:"functions",name:"Тайна древних заклинаний",topic:"Функции JavaScript",description:"Объяви функции, разожги пять рун и раскрой древний гримуар.",duration:"35–45 минут",xp:175},
 {id:"function-parameters",name:"Башня магических механизмов",topic:"Параметры, аргументы и return",description:"Запусти шесть механизмов и сердце башни.",duration:"40–50 минут",xp:200},
-{id:"creature-sanctuary",name:"Хранилище волшебных существ",topic:"Массивы объектов",description:"Верни шесть страниц волшебного бестиария.",duration:"40–50 минут",xp:225}
+{id:"creature-sanctuary",name:"Хранилище волшебных существ",topic:"Массивы объектов",description:"Верни шесть страниц волшебного бестиария.",duration:"40–50 минут",xp:225},
+{id:"magic-library",name:"Магическая книга знаний",topic:"Методы массивов · find, filter, map, reduce",description:"Зажги шесть печатей древней библиотеки Академии.",duration:"45–60 минут",xp:250}
 ];
 export function validateQuest(quest, code) {
   if (!quest) return Promise.resolve(false)

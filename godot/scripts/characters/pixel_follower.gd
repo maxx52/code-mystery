@@ -63,6 +63,7 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 	var replacement := packed.instantiate()
 	replacement.name = "PixelBeta" if use_beta else "PixelModel"
 	replacement.scale = Vector3.ONE * 0.3
+	MaterialHarmonizer.harmonize_tree(replacement)
 	remove_child(old_model)
 	add_child(replacement)
 	old_model.queue_free()

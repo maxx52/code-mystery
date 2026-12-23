@@ -52,6 +52,16 @@ function run(engine, code, scenario) {
           trace.length = 0
           if (!evaluate(scenario.invoke)) return false
         }
+        if (scenario.observeLibrary) {
+          let value='undefined', changed=false
+          const ok=evaluate('JSON.stringify(__out)?.slice(0,480) ?? "undefined"',h=>{
+            if(vm.typeof(h)!=='string')return false
+            value=vm.getString(h).slice(0,480)
+            return true
+          })
+          evaluate('__changed',h=>{changed=vm.eq(h,vm.true);return true})
+          return ok?{value,changed}:false
+        }
         const matches = (expression, expected) => {
           if (Array.isArray(expected)) {
             // The source is assembled exclusively from internal binding names and literal indexes.
@@ -87,4 +97,8 @@ export async function observeFeed(code) {
     setup: 'const pets = [{name:"Пух",energy:4},{name:"Мая",energy:7}]',
     observeFeed: true
   })
+}
+
+export async function observeLibrary(code,scenario){
+  return run(await getQuickJS(),code,scenario)
 }

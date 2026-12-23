@@ -1,4 +1,5 @@
 <script setup>
+import {libraryId,movie as libraryMovie} from './magicLibrary.js'
 import {movie as creatures,sanctuaryId} from './sanctuary.js'
 import { movie as towerMovie, towerId } from './tower.js'
 import {ref,computed,watch,onUnmounted} from 'vue'
@@ -11,13 +12,13 @@ import {audioSettings, channelVolume} from './audioSettings.js'
 const props=defineProps({id:String})
 const emit=defineEmits(['finish','pixel-state'])
 const index=ref(0),playing=ref(false),sound=ref(audioSettings.voice)
-const frames=computed(()=>props.id===sanctuaryId?creatures:props.id===towerId?towerMovie:props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:props.id==='functions'?runicMovie:lessons[props.id]||[])
+const frames=computed(()=>props.id===libraryId?libraryMovie:props.id===sanctuaryId?creatures:props.id===towerId?towerMovie:props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:props.id==='functions'?runicMovie:lessons[props.id]||[])
 const frame=computed(()=>frames.value[index.value])
 const arrayMovieActive=computed(()=>props.id==='arrays')
 const alchemyMovieActive=computed(()=>props.id==='alchemy')
 const runicMovieActive=computed(()=>props.id==='functions')
-const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.value||runicMovieActive.value||props.id===towerId||props.id===sanctuaryId)
-const sceneMs=computed(()=>props.id===sanctuaryId?Array(7).fill(12000):arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemyMovieActive.value?alchemySceneMs:props.id===towerId?[10300,10100,8600,11600,8800,9800,9800,10700]:runicSceneMs)
+const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.value||runicMovieActive.value||props.id===towerId||props.id===sanctuaryId||props.id===libraryId)
+const sceneMs=computed(()=>props.id===libraryId?[13000,12000,14000,12000,11500,11000,12500]:props.id===sanctuaryId?Array(7).fill(12000):arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemyMovieActive.value?alchemySceneMs:props.id===towerId?[10300,10100,8600,11600,8800,9800,9800,10700]:runicSceneMs)
 let timer=null, audio=null
 function stopVoice(){
  if(audio){audio.pause();audio=null}
@@ -30,7 +31,7 @@ function narrate(){
  if(playing.value)emit('pixel-state','explain')
  if(!audioSettings.sound||!sound.value||!frame.value)return
  if(recordedMovie.value){
-  audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':alchemyMovieActive.value?'alchemy':props.id===sanctuaryId?'sanctuary':props.id===towerId?'tower':'spells')+'/'+(index.value+1)+'.wav')
+  audio=new Audio('/audio/'+(arrayMovieActive.value?'crystals':alchemyMovieActive.value?'alchemy':props.id===libraryId?libraryId:props.id===sanctuaryId?'sanctuary':props.id===towerId?'tower':'spells')+'/'+(index.value+1)+'.wav')
   audio.volume=channelVolume('voice')
   audio.onplay=()=>emit('pixel-state','speaking')
   audio.onended=()=>emit('pixel-state','idle')
@@ -67,6 +68,16 @@ onUnmounted(pause)
 <div class="movie-orbit"></div><div class="movie-orbit second"></div>
 <div v-if="arrayMovieActive" class="bridge-scene" aria-label="Пиксель у пяти погасших кристаллов"><span class="movie-symbol">🐉</span><b v-for="color in crystalColors" :key="color" class="movie-gem" :style="{color}">◆</b></div>
 <div v-else-if="alchemyMovieActive" class="alchemy-scene" aria-label="Алхимическая лаборатория: котёл, книги и светящиеся кристаллы"><span>🐉</span><b class="movie-kettle">🧪</b><i v-for="n in 5" :key="n" :style="{animationDelay:(n-1)*.5+'s'}">{{n%2?'✦':'◆'}}</i><span>📚</span></div>
+<div v-else-if="id===libraryId" class="library-film" :class="['shot-'+index,{paused:!playing}]" :key="index">
+ <span class="reader">{{index<3?'🧙‍♀️':'🐉'}}</span>
+ <div v-if="index===0" class="gate">🕯️ 🚪 🕯️</div>
+ <div v-else-if="index<6" class="volumes">
+  <i v-for="(v,i) in ['📕','📘','📗','📘']" :key="i" :style="{'--n':i}">{{v}}<small v-if="index===5">{{[2,5,1,3][i]}}</small></i>
+  <span v-if="index===2||index===3" class="lens">🔎</span>
+  <strong v-if="index===5">🪙 11</strong>
+ </div>
+ <div v-else class="gate">📖 <i v-for="i in 6" :key="i" :style="{'--n':i}">✦</i></div>
+</div>
 <div v-else-if="id===sanctuaryId" class="sanctuary-film" :key="index"><span>🧙‍♀️</span>{{['🌳 ⛩️ 🌳','🐲 🦄 🐦‍🔥','📖 💔','🐲 ⚡','📜 ✨','📜 📜 📜','📖 🌟'][index]}} 🐉</div>
 <div v-else-if="id===towerId" class="machine-film" :class="{running:index===2||index>=4}" :key="index">
 <span>{{index===0?'🧙‍♀️':'🐉'}}</span>
@@ -106,4 +117,24 @@ onUnmounted(pause)
 .machine-film.running{color:#ffda77}.machine-film.running b{animation:gearSpin 3s linear infinite}
 .machine-film.running i{animation:energy 2.4s ease-in-out infinite;color:#73ffea}
 @keyframes gearSpin{to{transform:rotate(360deg)}}@keyframes energy{50%{transform:translateX(12px);box-shadow:0 0 25px #67f4dc}}
-.sanctuary-film{z-index:2;font-size:clamp(23px,5vw,46px);animation:approachBook 2s, float 3s infinite}.sanctuary-film span{display:inline-block;animation:approachBook 4s}</style>
+.sanctuary-film{z-index:2;font-size:clamp(23px,5vw,46px);animation:approachBook 2s, float 3s infinite}.sanctuary-film span{display:inline-block;animation:approachBook 4s}
+.library-film{display:flex;align-items:center;justify-content:center;gap:14px;z-index:2;font-size:clamp(23px,5vw,41px);position:relative;min-height:110px}
+.library-film .reader{animation:move-reader 4s both,float 3s 4s infinite}
+.library-film .volumes{display:flex;position:relative;border-bottom:5px solid #b58546;box-shadow:0 12px 12px -11px #ffbd51}
+.library-film i{display:inline-block;font-style:normal;animation:open-volume 1s calc(.5s + var(--n)*.55s) both}
+.library-film .lens{position:absolute;left:0;top:-.7em;animation:browse 8s 2s both}
+.shot-3 .lens{animation:locate 4s 1s both}
+.shot-3 i:nth-child(2),.shot-4 i:nth-child(even){animation:lift-volume 2s calc(2s + var(--n)*.7s) both}
+.shot-4 i:nth-child(odd){animation:fade-volume 2s 3s both}
+.shot-5 i small{display:block;color:#ffdd88;text-align:center;font-size:.45em}
+.shot-5 i{animation:fade-volume 1s calc(3s + var(--n)*1s) both}
+.shot-5 strong{position:absolute;inset:30% 0;text-align:center;font-size:.7em;animation:open-volume 1s 7s both}
+.shot-6 i{color:#ffdc82;text-shadow:0 0 15px gold;font-size:.7em;animation-delay:calc(1s + var(--n)*1s)}
+.library-film.paused *{animation:none}
+@keyframes move-reader{from{transform:translateX(-140px);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes open-volume{from{transform:translateY(-28px) scale(.5);opacity:0}to{transform:none;opacity:1}}
+@keyframes lift-volume{to{transform:translateY(-25px);filter:drop-shadow(0 0 10px aqua)}}
+@keyframes browse{50%{left:76%}100%{left:0}}
+@keyframes locate{to{left:25%}}
+@keyframes fade-volume{to{opacity:.17}}
+</style>

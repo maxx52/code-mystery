@@ -8,6 +8,8 @@ import { stages as sanctuary, checkSanctuary } from './sanctuary.js'
 import { challenges, validateChallenge } from './challenges.js'
 import { quests, validateQuest } from './quests.js'
 
+import {stages as library,given,libraryId} from './magicLibrary.js'
+import {validateLibrary} from './libraryCheck.js'
 export const tasks = {}
 function add(lesson, id, title, instruction, example, given='') {
   const key = lesson+'/'+id
@@ -67,12 +69,14 @@ sanctuary.forEach(([title,given,text],i)=>add('creature-sanctuary',sanctuary[i].
   'Имя счётчика свободное. Начни с нуля и отмечай только подходящих. 4 → да, 7 → нет.',
   'Имя функции свободное. Сохрани имена и порядок. Отметь каждое кормление и верни итог после цикла.'
 ][i],given))
+library.forEach((s,i)=>add(libraryId,s.id,s.title,s.instruction,s.example,i===5?given.slice(14):given))
 export const lessonTasks = lesson => Object.values(tasks).filter(t=>t.lesson===lesson)
 
 // Rehearsal reuses lesson checks but cannot advance a stage or award XP.
 export async function rehearse(t,code){
   const i=lessonTasks(t.lesson).indexOf(t)
   switch(t.lesson){
+    case libraryId:return validateLibrary(i,code)
     case 'loops':return validateLoop(loops[i],code)
     case 'while':return validateWhile(whileTasks[i],code)
     case 'arrays':return validateArrayStage(i,code)

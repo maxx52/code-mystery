@@ -39,13 +39,13 @@ function checkInWorker(code, scenarios) {
       if (!request) return
       clearTimeout(request.timer)
       waiting.delete(data.id)
-      request.resolve(request.feed && Array.isArray(data.correct) ? data.correct : data.correct === true)
+      request.resolve(request.library ? data.correct : request.feed && Array.isArray(data.correct) ? data.correct : data.correct === true)
     })
   }
   return new Promise(resolve => {
     const id = ++nextRequest
     const timer = setTimeout(restartWorker, 5000)
-    waiting.set(id, { resolve, timer, feed: scenarios === null })
+    waiting.set(id, { resolve, timer, library:scenarios?.observeLibrary, feed: scenarios === null })
     worker.postMessage({ id, code, scenarios })
   })
 }
@@ -242,4 +242,10 @@ export async function publicPetEnergies(code) {
     if (typeof Worker !== 'undefined') return await checkInWorker(code, null)
     if (typeof window === 'undefined') return await (await import('./learningSandbox.js')).observeFeed(code)
   } catch { return false }
+}
+
+export async function publicLibraryResult(code,scenario){
+ if(!scenario.observeLibrary||code.length>2000)return false
+ if(typeof Worker!=='undefined')return checkInWorker(code,scenario)
+ if(typeof window==='undefined')return (await import('./learningSandbox.js')).observeLibrary(code,scenario)
 }

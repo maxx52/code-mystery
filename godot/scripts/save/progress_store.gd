@@ -10,6 +10,7 @@ var alchemy_count := 0
 var spell_count := 0
 var tower_count := 0
 var sanctuary_count := 0
+var library_count := 0
 
 func _ready() -> void:
 	load_local()
@@ -23,6 +24,7 @@ func apply_external(data: Dictionary) -> void:
 	spell_count = 5 if done.has("functions") else clampi(int(data.get("spellCount", 0)), 0, 4)
 	tower_count = 6 if done.has("function-parameters") else clampi(int(data.get("towerCount", 0)), 0, 5)
 	sanctuary_count = 6 if done.has("creature-sanctuary") else clampi(int(data.get("sanctuaryCount", 0)), 0, 5)
+	library_count = 6 if done.has("magic-library") else clampi(int(data.get("libraryCount", 0)), 0, 5)
 	save_local()
 
 func mark_complete(quest_id: String) -> void:
@@ -41,6 +43,7 @@ func load_local() -> void:
 	spell_count = 5 if done.has("functions") else clampi(int(config.get_value("progress", "spell_count", 0)), 0, 4)
 	tower_count = 6 if done.has("function-parameters") else clampi(int(config.get_value("progress", "tower_count", 0)), 0, 5)
 	sanctuary_count = 6 if done.has("creature-sanctuary") else clampi(int(config.get_value("progress", "sanctuary_count", 0)), 0, 5)
+	library_count = 6 if done.has("magic-library") else clampi(int(config.get_value("progress", "library_count", 0)), 0, 5)
 	array_count = 5 if done.has("arrays") else clampi(int(config.get_value("progress", "array_count", 0)), 0, 4)
 
 func save_local() -> void:
@@ -53,6 +56,7 @@ func save_local() -> void:
 	config.set_value("progress", "spell_count", spell_count)
 	config.set_value("progress", "tower_count", tower_count)
 	config.set_value("progress", "sanctuary_count", sanctuary_count)
+	config.set_value("progress", "library_count", library_count)
 	config.save(SAVE_PATH)
 
 func _clean_ids(values: Variant) -> Array[String]:
@@ -60,6 +64,6 @@ func _clean_ids(values: Variant) -> Array[String]:
 	if values is Array:
 		for value in values:
 			var id := str(value)
-			if id in ["portal", "library", "robot", "forest", "loops", "while", "arrays", "alchemy", "functions", "function-parameters", "creature-sanctuary"] and not result.has(id):
+			if id in ["portal", "library", "robot", "forest", "loops", "while", "arrays", "alchemy", "functions", "function-parameters", "creature-sanctuary", "magic-library"] and not result.has(id):
 				result.append(id)
 	return result

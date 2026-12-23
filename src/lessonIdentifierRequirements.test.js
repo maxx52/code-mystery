@@ -10,7 +10,7 @@ import { alchemyStages } from './alchemyPractice.js'
 import { runicStages } from './runicHall.js'
 
 test('all eleven lesson prompts state the identifiers their validators require', () => {
-  assert.equal(quests.length, 11)
+  assert.equal(quests.length, 12)
   for(const page of pages.slice(1,5)) assert.match(page[1],/const pets =/)
   for(const name of ['collect','energy']) assert.ok(mechanisms[3][1].includes(name))
   for(const name of ['heart','lens','coil']) assert.ok(mechanisms[5][2].includes(name))
