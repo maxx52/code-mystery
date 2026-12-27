@@ -81,7 +81,22 @@ export async function diagnose(t,code){
       if(sum && vars.some(v=>v.init===sum))return say('save','Ты нашла Пуха, прочитала его энергию и вычислила сумму. Но результат не записан обратно в свойство energy Пуха. В карточке осталось 4. Проверь, куда записываешь сумму.',rows)
       return say('save','Код выполнился, но энергия Пуха осталась прежней. Проверь, записывается ли результат в свойство исходной карточки.',rows)
     }
-    if(rows.length)return say('save','Проверь изменение первой карточки на 3 при любом начальном запасе. Сохрани обе исходные карточки и остальные поля.',rows)
+    if(rows.length){
+      const energyCondition=of('BinaryExpression').find(n=>['<','<=','>','>='].includes(n.operator)&&
+        nodes.some(m=>m.type==='MemberExpression'&&!m.computed&&m.property.name==='energy'&&m.start>=n.start&&m.end<=n.end))
+      const op=energyCondition?.operator
+      const limit=energyCondition?.right?.type==='Literal'?Number(energyCondition.right.value):null
+      const bound=limit!==null&&Number.isFinite(limit)?' '+op+' '+limit:''
+      let otherCase=''
+      if(limit!==null&&Number.isFinite(limit)){
+        const start=['<','<='].includes(op)?limit+2:Math.max(0,limit-2)
+        otherCase=' Если у Пуха energy = '+start+', условие energy'+bound+' ложно: останется '+start+' вместо '+(start+3)+'.'
+      }
+      if(energyCondition&&loops.length)return say('condition','На примере обе строки совпали, но проверка идёт и с другим начальным запасом.'+otherCase+' А цикл по всем pets может задеть остальные карточки. Прибавь 3 к energy первой карточки при любом её запасе, не меняя других.',rows)
+      if(energyCondition)return say('condition','На примере обе строки совпали, но проверка идёт и с другим начальным запасом.'+otherCase+' Условие с energy'+bound+' привязано к одному числу. Прибавь 3 к energy первой карточки при любом её запасе.',rows)
+      if(loops.length)return say('save','На примере обе строки совпали, но цикл обходит всех жителей и может изменить чужие карточки. Накормить нужно только первую карточку, остальные оставь без изменений.',rows)
+      return say('save','Проверь изменение первой карточки на 3 при любом начальном запасе. Сохрани обе исходные карточки и остальные поля.',rows)
+    }
   }
   if(t.id==='boost'&&await test({'potion.power':4}))return say('save','Код выполнился. Сила осталась равна 4. Запиши новое число в то же поле.', ['Сила 4 → ожидается 6'])
   const required={portal:['energy','crystal'],library:['spell','word'],robot:['steps','distance']}[t.lesson]?.[+(t.id==='trial')] ||
