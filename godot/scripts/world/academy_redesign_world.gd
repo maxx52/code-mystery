@@ -263,6 +263,7 @@ func _set_evening(enabled: bool) -> void:
 	environment.fog_light_color = Color("58497e") if enabled else Color("bcafbb")
 	for lamp in get_tree().get_nodes_in_group("entrance_lights"):
 		lamp.light_energy = 1.35 if enabled else 0.24
+	get_tree().call_group("lodge_fronts", "set_evening", enabled)
 	for glass: StandardMaterial3D in academy_glass:
 		glass.emission = Color("ffac49") if enabled else Color("65aabf")
 		glass.emission_energy_multiplier = 0.75 if enabled else 0.12
@@ -837,8 +838,8 @@ func _build_path_network() -> void:
 	var routes := [
 		[Vector3(1,0,18), Vector3(4,0,23), Vector3(12,0,27), Vector3(12,0,32)],
 		[Vector3(0, 0, 14), Vector3(0, 0, 10), Vector3(2, 0, 6), Vector3(0, 0, 1.5), Vector3(0, 0, -6), Vector3(0, 0, -9)],
-		[Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16)],
-		[Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16)],
+		[Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16), Vector3(-30, 0, -19.65)],
+		[Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16), Vector3(30, 0, -19.65)],
 		[Vector3(-4, 0, 3), Vector3(-10, 0, 10), Vector3(-18, 0, 16), Vector3(-25, 0, 20), Vector3(-32, 0, 22)],
 		# The west approach now arrives at the buried start of the bridge ramp.
 		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
@@ -929,23 +930,15 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 		right.y = _terrain_height(right.x, right.z) + 0.06
 		left_edges.append(left)
 		right_edges.append(right)
-	var distance_along := 0.0
-	for index in range(centers.size() - 1):
-		var current := centers[index]
-		var next := centers[index + 1]
-		var a := left_edges[index]
-		var b := right_edges[index]
-		var c := left_edges[index + 1]
-		var d := right_edges[index + 1]
-		var segment_length := current.distance_to(next)
-		var u0 := distance_along * 0.34
-		var u1 := (distance_along + segment_length) * 0.34
-		# Keep the winding upward so the same triangles remain walkable when used
-		# as a one-sided ConcavePolygonShape3D collision mesh.
-		for vertex_data in [[a, Vector2(0, u0)], [b, Vector2(1.4, u0)], [c, Vector2(0, u1)], [b, Vector2(1.4, u0)], [d, Vector2(1.4, u1)], [c, Vector2(0, u1)]]:
-			surface.set_uv(vertex_data[1])
-			surface.add_vertex(vertex_data[0])
-		distance_along += segment_length
+	# Same world-space mapping on ribbons, junctions, end caps and plaza.
+	for i in range(centers.size() - 1):
+		var a := left_edges[i]
+		var b := right_edges[i]
+		var c := left_edges[i + 1]
+		var d := right_edges[i + 1]
+		for point: Vector3 in [a, b, c, b, d, c]:
+			surface.set_uv(Vector2(point.x, point.z) * 0.33)
+			surface.add_vertex(point)
 	_add_road_end_cap(surface, centers[0], centers[0] - centers[1], width)
 	_add_road_end_cap(surface, centers[-1], centers[-1] - centers[-2], width)
 	surface.generate_normals()
@@ -980,7 +973,7 @@ func _add_road_end_cap(surface: SurfaceTool, center: Vector3, outward: Vector3, 
 		point_a.y = _terrain_height(point_a.x, point_a.z) + 0.06
 		point_b.y = _terrain_height(point_b.x, point_b.z) + 0.06
 		for point in [Vector3(center.x, center_y, center.z), point_a, point_b]:
-			surface.set_uv(Vector2(point.x, point.z) * 0.34)
+			surface.set_uv(Vector2(point.x, point.z) * 0.33)
 			surface.add_vertex(point)
 
 func _add_walkable_surface_collision(mesh: Mesh, body_name: String) -> void:
@@ -1301,9 +1294,18 @@ func _build_lesson_architecture() -> void:
 	_build_firefly_glen(QUEST_POSITIONS["while"] as Vector3)
 	_build_alchemy_lab(QUEST_POSITIONS["alchemy"] as Vector3)
 
+func _dress_lodge(origin: Vector3, workshop: bool) -> void:
+	var facade := preload("res://scripts/world/lodge_front.gd").new()
+	facade.position = origin
+	facade.name = "Foundry" if workshop else "Reading Room"
+	facade.workshop = workshop
+	add_child(facade)
+	facade.add_to_group("lodge_fronts")
+
 func _build_library_lodge(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
 	var front_z := center.z + 4.0
+	_dress_lodge(Vector3(center.x, ground, front_z), false)
 	_seal_building(Vector3(center.x, ground, center.z), Vector2(14, 8), Color("b89f80"))
 	for segment in range(-3, 4):
 		var x := center.x + float(segment) * 2.0
@@ -1342,6 +1344,7 @@ func _build_library_lodge(center: Vector3) -> void:
 func _build_robot_workshop(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
 	var front_z := center.z + 4.0
+	_dress_lodge(Vector3(center.x, ground, front_z), true)
 	_seal_building(Vector3(center.x, ground, center.z), Vector2(14, 8), Color("b89f80"))
 	for segment in range(-3, 4):
 		var x := center.x + float(segment) * 2.0
@@ -2107,6 +2110,17 @@ func _build_nature() -> void:
 	_add_flower_bed(flowers, Vector2(-43.0, 29.0), 22, "Bush_Large_Flowers", 6.0)
 	_add_flower_bed(flowers, Vector2(-12.0, 53.0), 15, "Flower_3_Group", 7.0)
 	_add_flower_bed(flowers, Vector2(12.0, 53.0), 15, "Flower_1_Group", 7.0)
+	# Low layered beds outside the two lesson approaches.
+	for lodge: float in [-30, 30]:
+		for side: float in [-1, 1]:
+			for i in 12:
+				var x := lodge + side * (2.1 + i * 0.39)
+				var z := -19.15 + 0.28 * sin(i * 0.8)
+				if _near_courtyard_paving(Vector2(x, z), 0.85):
+					continue
+				var bush := i % 3 == 0
+				var kind := "Bush_Common_Flowers" if bush else ("Flower_1_Group" if lodge < 0 else "Flower_3_Group")
+				_store_transform(flowers, kind, Vector3(x, 0, z), i * 2.4, Vector3.ONE * (0.46 if bush else 0.32))
 	_scatter_asset_batches(N, flowers, false)
 	var ferns := {}
 	_add_flower_bed(ferns, Vector2(-40.0, 14.0), 13, "Fern_1", 5.0)

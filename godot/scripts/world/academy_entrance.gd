@@ -1,4 +1,4 @@
-extends MeshInstance3D
+extends "res://scripts/world/facade_relief.gd"
 ## Relief assembled in facade-local coordinates. One surface for all static trim.
 const INK := Color("292346")
 const BRONZE := Color("865031")
@@ -6,9 +6,6 @@ const GOLD := Color("edb450")
 const LIGHT := Color("fff3ae")
 const JEWEL := Color("37b7ca")
 var silk := ShaderMaterial.new()
-var relief := SurfaceTool.new()
-var cube := BoxMesh.new().get_mesh_arrays()
-
 func _ready() -> void:
 	silk.shader = preload("res://shaders/academy_banner.gdshader")
 	relief.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -47,21 +44,7 @@ func _ready() -> void:
 	_block(Vector3(0, 2.61, 0.54), Vector3(0.32,0.32,0.12), GOLD, PI / 4)
 	_block(Vector3(0, 2.61, 0.62), Vector3(0.21,0.21,0.08), JEWEL, PI / 4)
 	_astrolabe(Vector3(0, 4.49, 0.39))
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.64
-	relief.set_material(mat)
-	mesh = relief.commit()
-	relief = null
-	cube.clear()
-
-func _block(center: Vector3, size: Vector3, color: Color, angle := 0.0) -> void:
-	var turn := Basis(Vector3.BACK, angle)
-	relief.set_color(color)
-	for i: int in cube[Mesh.ARRAY_INDEX]:
-		relief.set_normal(turn * cube[Mesh.ARRAY_NORMAL][i])
-		relief.set_uv(cube[Mesh.ARRAY_TEX_UV][i])
-		relief.add_vertex(center + turn * (cube[Mesh.ARRAY_VERTEX][i] * size))
+	_finish()
 
 func _lamp(x: float) -> void:
 	_block(Vector3(x, 1.94, 0.39), Vector3(0.08,0.08,0.64), INK)
