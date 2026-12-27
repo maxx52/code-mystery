@@ -1970,6 +1970,9 @@ func _build_nature() -> void:
 	add_child(tree_collision_body)
 	# Each garden bed is a small, deliberate cluster next to its lesson landmark.
 	var flowers := {}
+	# Low flower drifts frame the arrival court without blocking benches or routes.
+	_add_courtyard_flowers(flowers, Vector2(-6.0, 9.0))
+	_add_courtyard_flowers(flowers, Vector2(6.0, 9.0))
 	_add_flower_bed(flowers, Vector2(-39.0, -8.0), 13, "Flower_1_Group", 4.0)
 	_add_flower_bed(flowers, Vector2(39.0, -8.0), 12, "Flower_3_Group", 4.0)
 	_add_flower_bed(flowers, Vector2(-43.0, 29.0), 22, "Bush_Large_Flowers", 6.0)
@@ -2008,6 +2011,24 @@ func _build_nature() -> void:
 		var x := -63.0 + float(index) * 11.0
 		_store_transform(distant_firs, "GiantPine_2", Vector3(x, 0.0, -59.0 - float(index % 3) * 4.0), 0, Vector3.ONE * 0.62)
 	_scatter_asset_batches(N, distant_firs, false)
+
+func _add_courtyard_flowers(groups: Dictionary, center: Vector2) -> void:
+	for index in range(32):
+		var angle := float(index) * 2.399963
+		var radius := 0.45 + sqrt(float(index) / 31.0) * 2.5
+		var point := center + Vector2(cos(angle) * radius, sin(angle) * radius * 0.65)
+		if _near_lesson_or_route(point, 5.0, 2.5):
+			continue
+		var near_bench := false
+		for rest: Vector2 in REST_AREAS:
+			if point.distance_to(rest) < 2.3:
+				near_bench = true
+				break
+		if near_bench:
+			continue
+		var asset := "Flower_1_Group" if index % 3 != 0 else "Flower_3_Group"
+		var size := 0.22 + float(index % 5) * 0.018
+		_store_transform(groups, asset, Vector3(point.x, 0.0, point.y), angle, Vector3.ONE * size)
 
 func _add_grove(groups: Dictionary, center: Vector2, count: int, radius: float, theme: String) -> void:
 	for index in range(count):
