@@ -47,6 +47,7 @@ var evening_mode := false
 var environment: Environment
 var sun_light: DirectionalLight3D
 var grass_batches: Array[MultiMeshInstance3D] = []
+var courtyard_grass: MultiMeshInstance3D
 var wind_grass: MultiMeshInstance3D
 var graphics_profile := 1
 var _performance_report_elapsed := 0.0
@@ -293,6 +294,8 @@ func _apply_graphics_profile(profile: int) -> void:
 	for particles in get_tree().get_nodes_in_group("magic_particles"):
 		if particles is CPUParticles3D:
 			particles.amount = [12, 32, 48][graphics_profile]
+	if courtyard_grass:
+		courtyard_grass.visibility_range_end = [22.0, 34.0, 44.0][graphics_profile]
 	if wind_grass and wind_grass.multimesh:
 		wind_grass.multimesh.visible_instance_count = mini([1900, 2800, -1][graphics_profile], wind_grass.multimesh.instance_count)
 
@@ -1096,7 +1099,9 @@ func _add_portal_runes(center: Vector3, floor_y: float) -> void:
 
 func _build_central_gardens() -> void:
 	var ground := _terrain_height(0.0, 1.5)
-	_build_fountain(Vector3(-5.0, ground, 2.4))
+	var fountain := Vector3(-5.0, ground, 2.4)
+	_build_fountain(fountain)
+	var seats: Array[Vector3] = []
 	# Formal planting islands frame the portal and leave the lesson approach clear.
 	var plants := {}
 	for side: float in [-1.0, 1.0]:
@@ -1121,6 +1126,12 @@ func _build_central_gardens() -> void:
 		var at := Vector3(point.x, y, point.y)
 		_build_paved_plaza(at, 1.45, "Bench Rest Paving", Color("d5bd98"), true)
 		_build_courtyard_bench(at, PI if point.x > 0 else 0.0)
+		seats.append(at)
+	var shade := preload("res://scripts/world/courtyard_shade.gd").new()
+	shade.name = "Courtyard Contact Shade"
+	var level := Vector3.UP * (ground + 0.13)
+	shade.build(seats, fountain + Vector3.UP * 0.13, QUEST_POSITIONS["portal"] + level)
+	add_child(shade)
 
 func _build_fountain(origin: Vector3) -> void:
 	var stone := StandardMaterial3D.new()
@@ -1949,15 +1960,29 @@ func _terrain_height(x: float, z: float) -> float:
 	return rise * (0.25 + broad_rolls + ridge + hillside + northern_foothills + northern_ridge) - river_channel
 
 func _build_wind_grass() -> void:
-	var grass_mesh := _make_grass_tuft()
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = true
-	multimesh.use_colors = true
-	multimesh.mesh = grass_mesh
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
 	var phases: Array[Color] = []
+	# Keep short grasses in drifts beside the benches and under the cherry trees.
+	# Independent seed keeps the rest of the world stable.
+	var garden := RandomNumberGenerator.new()
+	garden.seed = 7134
+	for side: float in [-1, 1]:
+		for bed: Vector2 in [Vector2(4.0,12.4), Vector2(6.2,9.7), Vector2(10.9,3.8), Vector2(13.4,1.9), Vector2(9.4,14.4)]:
+			for i in 84:
+				var p := bed + Vector2.from_angle(garden.randf() * TAU) * Vector2(2.45,1.44) * sqrt(garden.randf())
+				p.x *= side
+				if _near_courtyard_paving(p, 0.43) or p.distance_to(Vector2(10,18)) < 3.2:
+					continue
+				var size := garden.randf_range(0.25, 0.58)
+				var basis := Basis(Vector3.UP, garden.randf() * TAU).scaled(Vector3.ONE * size)
+				transforms.append(Transform3D(basis, Vector3(p.x, _terrain_height(p.x, p.y) - 0.015, p.y)))
+				colors.append(Color(garden.randf_range(0.24, 0.78), 1, 1))
+				phases.append(Color(garden.randf(), 0, 0, 1))
+	_add_grass_batch(transforms, colors, phases, true)
+	transforms.clear()
+	colors.clear()
+	phases.clear()
 	for index in range(3600):
 		var x := rng.randf_range(-62.0, 62.0)
 		var z := rng.randf_range(-64.0, 72.0)
@@ -1967,6 +1992,15 @@ func _build_wind_grass() -> void:
 		transforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value), Vector3(x, _terrain_height(x, z), z)))
 		colors.append(Color.from_hsv(rng.randf_range(0.25, 0.34), rng.randf_range(0.25, 0.48), rng.randf_range(0.66, 0.95)))
 		phases.append(Color(rng.randf(), 0, 0, 1))
+	_add_grass_batch(transforms, colors, phases, false)
+
+func _add_grass_batch(transforms: Array[Transform3D], colors: Array[Color], phases: Array[Color], detailed: bool) -> void:
+	var grass_mesh := _make_grass_tuft(detailed)
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_custom_data = true
+	multimesh.use_colors = true
+	multimesh.mesh = grass_mesh
 	multimesh.instance_count = transforms.size()
 	for index in transforms.size():
 		multimesh.set_instance_transform(index, transforms[index])
@@ -1975,7 +2009,11 @@ func _build_wind_grass() -> void:
 	var grass := MultiMeshInstance3D.new()
 	grass.name = "Wind Swept Meadow Grass"
 	grass.multimesh = multimesh
-	wind_grass = grass
+	if detailed:
+		grass.name = "Courtyard Grass"
+		courtyard_grass = grass
+	else:
+		wind_grass = grass
 	var grass_material := ShaderMaterial.new()
 	grass_material.shader = load("res://shaders/wind_grass.gdshader")
 	grass_material.set_shader_parameter("wind_strength", 0.14)
@@ -2014,18 +2052,25 @@ func _is_reserved_space(point: Vector2) -> bool:
 				return true
 	return false
 
-func _make_grass_tuft() -> ArrayMesh:
+func _make_grass_tuft(detailed: bool) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for blade_index in 3:
-		var angle := TAU * float(blade_index) / 3.0
-		var side := Vector3(cos(angle), 0, sin(angle)) * 0.058
-		var bend := Vector3(cos(angle + 0.7), 0, sin(angle + 0.7)) * 0.13
-		var bottom := Vector3.ZERO
-		var left := bottom - side
-		var right := bottom + side
-		var tip := Vector3(0, 0.62 + 0.08 * float(blade_index % 2), 0) + bend
-		surface.add_vertex(left); surface.add_vertex(right); surface.add_vertex(tip)
+	for blade_index in (7 if detailed else 3):
+		var angle := 2.39996 * blade_index
+		var axis := Vector3(cos(angle), 0, sin(angle))
+		var side := Vector3(-axis.z, 0, axis.x) * 0.036
+		var base := axis * (0.045 + 0.046 * (blade_index % 4))
+		var height := 0.32 + 0.064 * ((blade_index * 3) % 5)
+		var knee := base + Vector3.UP * height * 0.53 + axis * 0.052
+		var tip := base + Vector3.UP * height + axis * 0.19
+		if not detailed:
+			for vertex: Vector3 in [base - side, base + side, tip]:
+				surface.set_uv(Vector2(0, vertex.y / height))
+				surface.add_vertex(vertex)
+			continue
+		for point: Vector3 in [base - side, base + side, knee - side * 0.61, knee - side * 0.61, base + side, knee + side * 0.61, knee - side * 0.61, knee + side * 0.61, tip]:
+			surface.set_uv(Vector2(0, point.y / height))
+			surface.add_vertex(point)
 	surface.generate_normals()
 	return surface.commit()
 
