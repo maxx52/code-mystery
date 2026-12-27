@@ -42,6 +42,8 @@ var lesson_artifacts: Dictionary = {}
 var progress_initialized := false
 var animated_props: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
+var academy_glass: Array[StandardMaterial3D] = []
+var evening_mode := false
 var environment: Environment
 var sun_light: DirectionalLight3D
 var grass_batches: Array[MultiMeshInstance3D] = []
@@ -101,6 +103,7 @@ func _ready() -> void:
 	hud = HUD_SCENE.instantiate()
 	add_child(hud)
 	player.set_world_hud(hud)
+	hud.evening_changed.connect(_set_evening)
 	hud.character_style_changed.connect(pixel.set_beta_character)
 	pixel.set_beta_character(_character_beta_enabled(), false)
 	_startup_mark("characters")
@@ -120,6 +123,8 @@ func _ready() -> void:
 	_startup_mark("bridge")
 	if OS.has_feature("web"):
 		RenderingServer.frame_post_draw.connect(_startup_mark.bind("draw"), CONNECT_ONE_SHOT)
+	if "--evening" in OS.get_cmdline_user_args():
+		hud.find_child("Evening", true, false).button_pressed = true
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--capture-plaza-views="):
 			_capture_plaza_views(argument.trim_prefix("--capture-plaza-views="))
@@ -247,6 +252,24 @@ func _build_clouds() -> void:
 	# Avoid broad transparent quads which read as blurry rectangles from the ground.
 	pass
 
+func _set_evening(enabled: bool) -> void:
+	evening_mode = enabled
+	var sky := environment.sky.sky_material as ShaderMaterial
+	sky.set_shader_parameter("evening", enabled)
+	sun_light.light_color = Color("a6b0ff") if enabled else Color("ffd39d")
+	sun_light.light_energy = 0.46 if enabled else 0.92
+	environment.ambient_light_color = Color("9688ce") if enabled else Color("fff0d6")
+	environment.fog_light_color = Color("58497e") if enabled else Color("bcafbb")
+	for lamp in get_tree().get_nodes_in_group("entrance_lights"):
+		lamp.light_energy = 1.35 if enabled else 0.24
+	for glass: StandardMaterial3D in academy_glass:
+		glass.emission = Color("ffac49") if enabled else Color("65aabf")
+		glass.emission_energy_multiplier = 0.75 if enabled else 0.12
+	_update_ambient()
+
+func _update_ambient() -> void:
+	environment.ambient_light_energy = [0.3, 0.36, 0.4][graphics_profile] * (0.62 if evening_mode else 1.0)
+
 func _apply_graphics_profile(profile: int) -> void:
 	graphics_profile = clampi(profile, 0, 2)
 	var shadow_distance: float = [0.0, 0.0, 48.0][graphics_profile]
@@ -258,7 +281,7 @@ func _apply_graphics_profile(profile: int) -> void:
 		sun_light.directional_shadow_max_distance = shadow_distance
 		RenderingServer.directional_shadow_atlas_set_size(shadow_atlas, true)
 	if environment:
-		environment.ambient_light_energy = [0.3, 0.36, 0.4][graphics_profile]
+		_update_ambient()
 		environment.fog_density = [0.0007, 0.00055, 0.00038][graphics_profile]
 	for batch in grass_batches:
 		batch.visibility_range_end = cull_distance
@@ -533,15 +556,20 @@ func _build_academy() -> void:
 		_place_arch("Prop_Vine1", Vector3(side * 6.35, 0.05, -11.7), 0.0, Vector3(0.72, 1.18, 0.8))
 		_place_arch("Prop_Vine4", Vector3(side * 6.45, 2.7, -11.7), 0.0, Vector3(0.72, 0.9, 0.8))
 		var lantern := OmniLight3D.new()
+		lantern.add_to_group("entrance_lights")
 		lantern.name = "Academy Entrance Lantern"
-		lantern.position = Vector3(side * 5.25, 2.2, -9.65)
+		lantern.position = Vector3(side * 1.14, 1.68, -11.08)
 		lantern.light_color = Color("ffd58a")
 		lantern.light_energy = 0.24
-		lantern.omni_range = 4.0
+		lantern.omni_range = 1.75
 		add_child(lantern)
 	for side: float in [-1.0, 1.0]:
 		_build_tower(Vector3(side * 8.3, 0.0, -16.0), 2.0)
 	_build_tower(Vector3(0.0, 0.8, -21.8), 1.45, 0.60)
+	var entrance := preload("res://scripts/world/academy_entrance.gd").new()
+	entrance.name = "Academy Star Gate"
+	entrance.position.z = front_z
+	add_child(entrance)
 	_build_academy_collision()
 
 func _add_stained_glass(at: Vector3, scale_value: float) -> void:
@@ -558,6 +586,7 @@ func _add_stained_glass(at: Vector3, scale_value: float) -> void:
 				material.emission_enabled = true
 				material.emission = Color("65aabf")
 				material.emission_energy_multiplier = 0.12
+				academy_glass.append(material)
 				return material)
 			mesh_node.set_surface_override_material(surface, glass)
 

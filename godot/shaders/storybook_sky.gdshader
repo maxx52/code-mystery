@@ -1,4 +1,5 @@
 shader_type sky;
+uniform bool evening = false;
 
 uniform vec3 zenith_color : source_color = vec3(0.16, 0.32, 0.63);
 uniform vec3 upper_horizon_color : source_color = vec3(0.52, 0.76, 0.95);
@@ -18,4 +19,15 @@ void sky() {
 	vec2 cloud_uv = vec2(atan(direction.z, direction.x) / TAU + 0.5, 0.5 - asin(clamp(direction.y, -1.0, 1.0)) / PI);
 	vec4 cloud = texture(cloud_alpha_map, cloud_uv);
 	COLOR = mix(COLOR, cloud.rgb, cloud.a * 0.52);
+	if (evening) {
+		vec3 dusk = mix(vec3(0.61, 0.32, 0.48), vec3(0.065, 0.075, 0.24), smoothstep(0.0, 0.4, elevation));
+		vec3 cell = direction * 105.0;
+		vec3 id = floor(cell);
+		float h = fract(sin(dot(id, vec3(13.71, 41.53, 5.19))) * 1389.57);
+		float star = smoothstep(0.92, 1.0, h) * (1.0 - smoothstep(0.01, 0.21, length(fract(cell) - 0.5)));
+		float moon = distance(direction, normalize(vec3(-0.185, 0.223, -0.95)));
+		COLOR = dusk + star * smoothstep(0.02, 0.2, elevation) + vec3(0.4,0.46,0.7) * exp(-moon * 13.0);
+		COLOR = mix(COLOR, vec3(1.0,0.94,0.8), 1.0 - smoothstep(0.036,0.039,moon));
+		COLOR = mix(COLOR, cloud.rgb * vec3(0.63,0.44,0.72), cloud.a * 0.34);
+	}
 }
