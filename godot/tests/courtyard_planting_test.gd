@@ -23,17 +23,19 @@ func run() -> void:
 					tri.append(Vector2(vertex.x, vertex.z))
 				paving.append(tri)
 	var checked := 0
+	var trunks := {}
 	var failures: Array[String] = []
 	for node in world.get_children():
 		if not node is MultiMeshInstance3D:
 			continue
-		if not (str(node.name).begins_with("Batch_Bush_Common_Flowers_") or str(node.name).begins_with("Batch_Flower_1_Group_") or str(node.name).begins_with("Batch_Flower_3_Group_")):
-			continue
+		var tree := str(node.name).begins_with("Batch_CommonTree_1_") or str(node.name).begins_with("Batch_CherryBlossom_3_")
 		for placement: Transform3D in node.get_meta("planting_positions", []):
 			var pos: Vector3 = placement.origin
 			if absf(pos.x) > 18.0 or pos.z < -10.0 or pos.z > 21.0:
 				continue
 			checked += 1
+			if tree:
+				trunks[pos] = true
 			var point := Vector2(pos.x, pos.z)
 			for tri: Array in paving:
 				if Geometry2D.is_point_in_polygon(point, PackedVector2Array(tri)):
@@ -42,13 +44,15 @@ func run() -> void:
 				var too_close := false
 				for edge in range(3):
 					var closest := Geometry2D.get_closest_point_to_segment(point, tri[edge], tri[(edge + 1) % 3])
-					if point.distance_to(closest) < 0.25:
+					if point.distance_to(closest) < (0.95 if tree else 0.25):
 						too_close = true
 						break
 				if too_close:
 					failures.append("plant too close to paving: %s" % point)
 					break
-	if checked == 0:
+	if trunks.size() < 6 or paving.is_empty():
+		failures.append("missing courtyard trees or paving")
+	if checked == trunks.size():
 		failures.append("no courtyard planting was tested")
 	for failure in failures:
 		push_error(failure)
