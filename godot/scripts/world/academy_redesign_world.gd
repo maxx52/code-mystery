@@ -49,6 +49,8 @@ var graphics_profile := 1
 var _performance_report_elapsed := 0.0
 var _player_report_elapsed := 0.0
 var route_paths: Array = []
+var paving_routes: Array = []
+var paving_circles: Array = []
 var alchemy_parts: Dictionary = {}
 var _material_cache: Dictionary = {}
 
@@ -814,6 +816,8 @@ func _build_path_network() -> void:
 		[Vector3(24, 0, -12), Vector3(22, 0, -20), Vector3(19, 0, -27), Vector3(16, 0, -34)]
 	]
 	route_paths = []
+	paving_routes = []
+	paving_circles = []
 	_build_paved_plaza(Vector3(0, _terrain_height(0, 1.5) + 0.13, 1.5), 8.0)
 	for route in routes:
 		# The terrain collider below these decorative ribbons is the walkable surface.
@@ -823,6 +827,7 @@ func _build_path_network() -> void:
 	route_paths.append([Vector3(19.8, 0, QUEST_POSITIONS["loops"].z), Vector3(44.2, 0, QUEST_POSITIONS["loops"].z)])
 
 func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy Court Continuous Paving", tint := Color("fff4de"), flat := false) -> void:
+	paving_circles.append({"center": Vector2(center.x, center.z), "radius": radius})
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sections := 96
@@ -874,6 +879,7 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 			centers.append(point)
 	# Reserve the actual sampled curve, not only its straight control segments.
 	route_paths.append(centers)
+	paving_routes.append({"centers": centers, "half_width": width * 0.5})
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var left_edges: Array[Vector3] = []
@@ -1067,7 +1073,8 @@ func _build_central_gardens() -> void:
 			var angle := TAU * float(index) / 8.0
 			var x := side * (8.5 + cos(angle) * 1.2)
 			var z := 2.0 + sin(angle) * 1.25
-			_store_transform(plants, "Bush_Common_Flowers", Vector3(x, 0.0, z), angle, Vector3.ONE * 0.34)
+			if not _near_courtyard_paving(Vector2(x, z), 0.8):
+				_store_transform(plants, "Bush_Common_Flowers", Vector3(x, 0.0, z), angle, Vector3.ONE * 0.34)
 		for index in range(3):
 			var z := -2.0 + float(index) * 3.8
 			_store_transform(plants, "CommonTree_1", Vector3(side * 14.0, 0.0, z), side * 0.08, Vector3.ONE * 0.46)
@@ -1097,13 +1104,8 @@ func _build_fountain(origin: Vector3) -> void:
 	water_mesh.height = 0.035
 	water.mesh = water_mesh
 	water.position = origin + Vector3(0, 0.43, 0)
-	var water_mat := StandardMaterial3D.new()
-	water_mat.albedo_color = Color("73d6d1")
-	water_mat.metallic = 0.18
-	water_mat.roughness = 0.22
-	water_mat.emission_enabled = true
-	water_mat.emission = Color("35aaa8")
-	water_mat.emission_energy_multiplier = 0.12
+	var water_mat := ShaderMaterial.new()
+	water_mat.shader = load("res://shaders/fountain_water.gdshader")
 	water.material_override = water_mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
@@ -1121,6 +1123,30 @@ func _build_fountain(origin: Vector3) -> void:
 	upper_bowl.position = origin + Vector3(0, 1.25, 0)
 	upper_bowl.material_override = stone
 	add_child(upper_bowl)
+	# A fine warm metal rim ties the fountain to the academy's gold details.
+	var trim := MeshInstance3D.new()
+	trim.name = "Fountain Golden Rim"
+	var trim_mesh := TorusMesh.new()
+	trim_mesh.inner_radius = 1.91
+	trim_mesh.outer_radius = 1.96
+	trim.mesh = trim_mesh
+	trim.position = origin + Vector3(0, 0.56, 0)
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color("b99656")
+	trim_mat.metallic = 0.55
+	trim_mat.roughness = 0.5
+	trim.material_override = trim_mat
+	trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(trim)
+	var streams := MeshInstance3D.new()
+	streams.name = "Fountain Arcing Water"
+	streams.mesh = _make_fountain_streams()
+	streams.position = origin
+	var stream_material := ShaderMaterial.new()
+	stream_material.shader = load("res://shaders/fountain_stream.gdshader")
+	streams.material_override = stream_material
+	streams.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(streams)
 	var gem := MeshInstance3D.new()
 	var gem_mesh := SphereMesh.new()
 	gem_mesh.radius = 0.32
@@ -1135,6 +1161,27 @@ func _build_fountain(origin: Vector3) -> void:
 	gem_mat.roughness = 0.22
 	gem.material_override = gem_mat
 	add_child(gem)
+
+func _make_fountain_streams() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segments := 18
+	for arm in range(4):
+		var angle := TAU * float(arm) / 4.0 + PI * 0.25
+		var outward := Vector3(cos(angle), 0.0, sin(angle))
+		var sideways := Vector3(-sin(angle), 0.0, cos(angle))
+		for i in range(segments):
+			var a := float(i) / float(segments)
+			var b := float(i + 1) / float(segments)
+			var p := outward * lerpf(0.31, 1.24, a) + Vector3.UP * (lerpf(1.45, 0.45, a) + sin(PI * a) * 0.38)
+			var q := outward * lerpf(0.31, 1.24, b) + Vector3.UP * (lerpf(1.45, 0.45, b) + sin(PI * b) * 0.38)
+			var width_a := lerpf(0.035, 0.07, a)
+			var width_b := lerpf(0.035, 0.07, b)
+			for data in [[p - sideways * width_a, Vector2(0, a)], [p + sideways * width_a, Vector2(1, a)], [q - sideways * width_b, Vector2(0, b)], [p + sideways * width_a, Vector2(1, a)], [q + sideways * width_b, Vector2(1, b)], [q - sideways * width_b, Vector2(0, b)]]:
+				surface.set_uv(data[1])
+				surface.add_vertex(data[0])
+	surface.generate_normals()
+	return surface.commit()
 
 func _make_fountain_basin(radius: float, height: float, segments: int) -> ArrayMesh:
 	var surface := SurfaceTool.new()
@@ -2017,7 +2064,7 @@ func _add_courtyard_flowers(groups: Dictionary, center: Vector2) -> void:
 		var angle := float(index) * 2.399963
 		var radius := 0.45 + sqrt(float(index) / 31.0) * 2.5
 		var point := center + Vector2(cos(angle) * radius, sin(angle) * radius * 0.65)
-		if _near_lesson_or_route(point, 5.0, 2.5):
+		if _near_courtyard_paving(point, 0.55) or _near_lesson_or_route(point, 5.0, 2.5):
 			continue
 		var near_bench := false
 		for rest: Vector2 in REST_AREAS:
@@ -2029,6 +2076,23 @@ func _add_courtyard_flowers(groups: Dictionary, center: Vector2) -> void:
 		var asset := "Flower_1_Group" if index % 3 != 0 else "Flower_3_Group"
 		var size := 0.22 + float(index % 5) * 0.018
 		_store_transform(groups, asset, Vector3(point.x, 0.0, point.y), angle, Vector3.ONE * size)
+
+func _near_courtyard_paving(point: Vector2, margin: float) -> bool:
+	# Circles and sampled ribbon centres are the same geometry used to build the
+	# paving. Include the plant's footprint so leaves stay off the cobbles too.
+	for circle: Dictionary in paving_circles:
+		if point.distance_to(circle.center) < float(circle.radius) + margin:
+			return true
+	for route: Dictionary in paving_routes:
+		var centers: Array = route.centers
+		for i in range(centers.size() - 1):
+			var a := Vector2(centers[i].x, centers[i].z)
+			var b := Vector2(centers[i + 1].x, centers[i + 1].z)
+			var edge := b - a
+			var t := clampf((point - a).dot(edge) / maxf(edge.length_squared(), 0.000001), 0.0, 1.0)
+			if point.distance_to(a + edge * t) < float(route.half_width) + margin:
+				return true
+	return false
 
 func _add_grove(groups: Dictionary, center: Vector2, count: int, radius: float, theme: String) -> void:
 	for index in range(count):
@@ -2117,6 +2181,8 @@ func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shad
 			var batch := MultiMeshInstance3D.new()
 			batch.name = "Batch_" + asset + "_" + source_mesh.name
 			batch.multimesh = multimesh
+			if asset in ["Bush_Common_Flowers", "Flower_1_Group", "Flower_3_Group"]:
+				batch.set_meta("planting_positions", placements)
 			batch.material_override = source_mesh.material_override
 			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			batch.visibility_range_end = 140.0
