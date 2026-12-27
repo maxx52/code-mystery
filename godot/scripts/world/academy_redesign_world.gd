@@ -8,6 +8,7 @@ const HUD_SCENE := preload("res://scenes/ui/world_hud.tscn")
 const A := "res://assets/models/redesign/architecture/"
 const N := "res://assets/models/redesign/nature/"
 
+const GARDEN_TREES := [Vector2(12.8, 2.2), Vector2(16.5, 0.3), Vector2(15.0, 6.8)]
 const REST_AREAS := [Vector2(-6.5, 12.6), Vector2(6.7, 13.0)]
 const LESSON_ARTIFACT := preload("res://scripts/world/lesson_artifact.gd")
 const ARTIFACT_PATH := "res://assets/models/lesson_artifacts/"
@@ -771,6 +772,7 @@ func _build_courtyard() -> void:
 	var grass_material := ShaderMaterial.new()
 	grass_material.shader = load("res://shaders/meadow_ground.gdshader")
 	grass_material.set_shader_parameter("grass_albedo", load("res://assets/textures/Grass001_1K-JPG_Color.jpg"))
+	grass_material.set_shader_parameter("grove", PackedVector2Array(GARDEN_TREES))
 	ground.material_override = grass_material
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
@@ -826,7 +828,7 @@ func _build_path_network() -> void:
 	# Keep planting and props clear of the full bridge deck as well as its paths.
 	route_paths.append([Vector3(19.8, 0, QUEST_POSITIONS["loops"].z), Vector3(44.2, 0, QUEST_POSITIONS["loops"].z)])
 
-func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy Court Continuous Paving", tint := Color("fff4de"), flat := false) -> void:
+func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy Court Continuous Paving", tint := Color("e0d5ca"), flat := false) -> void:
 	paving_circles.append({"center": Vector2(center.x, center.z), "radius": radius})
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -921,7 +923,7 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 	var material := _cached_material("path-ribbon", func() -> Material:
 		var shared := StandardMaterial3D.new()
 		shared.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
-		shared.albedo_color = Color("fff4de")
+		shared.albedo_color = Color("e0d5ca")
 		shared.cull_mode = BaseMaterial3D.CULL_DISABLED
 		shared.roughness = 0.92
 		return shared)
@@ -1024,10 +1026,10 @@ func _build_portal_plaza() -> void:
 	var veil := MeshInstance3D.new()
 	veil.name = "Portal Plaza Shimmer"
 	var veil_mesh := QuadMesh.new()
-	veil_mesh.size = Vector2(2.5, 2.5)
+	veil_mesh.size = Vector2(2.66, 2.66)
 	veil.mesh = veil_mesh
 	veil.position = ring.position + Vector3(0, 0, -0.035)
-	veil.rotation.x = PI * 0.5
+	# QuadMesh already faces +Z, unlike the horizontal TorusMesh.
 	var veil_material := ShaderMaterial.new()
 	veil_material.shader = load("res://shaders/portal_surface.gdshader")
 	veil_material.set_shader_parameter("portal_color", Color("6650c5"))
@@ -1071,13 +1073,19 @@ func _build_central_gardens() -> void:
 	for side: float in [-1.0, 1.0]:
 		for index in range(8):
 			var angle := TAU * float(index) / 8.0
-			var x := side * (8.5 + cos(angle) * 1.2)
-			var z := 2.0 + sin(angle) * 1.25
+			var x := side * (10.45 + cos(angle) * 1.12)
+			var z := 3.1 + sin(angle) * 0.89
 			if not _near_courtyard_paving(Vector2(x, z), 0.8):
 				_store_transform(plants, "Bush_Common_Flowers", Vector3(x, 0.0, z), angle, Vector3.ONE * 0.34)
-		for index in range(3):
-			var z := -2.0 + float(index) * 3.8
-			_store_transform(plants, "CommonTree_1", Vector3(side * 14.0, 0.0, z), side * 0.08, Vector3.ONE * 0.46)
+		# Stagger the trees between the paths, keeping the view of the doors open.
+		for offset: Vector2 in GARDEN_TREES:
+			var point := Vector2(side * offset.x, offset.y)
+			if _near_courtyard_paving(point, 1.0):
+				continue
+			var blossom := offset.x < 13.0
+			var asset := "CherryBlossom_3" if blossom else "CommonTree_1"
+			var size := 0.53 if blossom else 0.78
+			_store_transform(plants, asset, Vector3(point.x, 0, point.y), side * offset.y, Vector3.ONE * size)
 	_scatter_asset_batches(N, plants, false)
 	for point: Vector2 in REST_AREAS:
 		var y := _terrain_height(point.x, point.y) + 0.13
@@ -2181,7 +2189,7 @@ func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shad
 			var batch := MultiMeshInstance3D.new()
 			batch.name = "Batch_" + asset + "_" + source_mesh.name
 			batch.multimesh = multimesh
-			if asset in ["Bush_Common_Flowers", "Flower_1_Group", "Flower_3_Group"]:
+			if asset in ["CherryBlossom_3", "CommonTree_1", "Bush_Common_Flowers", "Flower_1_Group", "Flower_3_Group"]:
 				batch.set_meta("planting_positions", placements)
 			batch.material_override = source_mesh.material_override
 			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
