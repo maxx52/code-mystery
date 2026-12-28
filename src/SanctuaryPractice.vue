@@ -69,6 +69,7 @@ async function check(){
   emit('advance')
 }
 onBeforeUnmount(()=>{window.speechSynthesis?.cancel();live=false;clearTimeout(timer);emit('pixel-state','idle')})
+import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 import {useDraft} from './drafts.js'
 const session=useDraft(code,()=>'creature-sanctuary',()=>props.count)
@@ -114,7 +115,7 @@ for(let i=0; i&lt;park.length; i++){
   { name: "Мая", energy: 7 }
 ]</pre>
     </div>
-    <p class="note" v-if="session && count!==2">{{session.task.example}}</p><label for="sanctuary-code">Твой код на JavaScript</label>
+    <p class="note" v-if="session && count!==2">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="sanctuary-code">Твой код на JavaScript</label>
     <textarea id="sanctuary-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea><DraftTools :session="session" :busy="busy"/>
     <p v-if="message" role="status">🐉 {{message}}</p>
     <button class="verify" :disabled="busy" @click="check">Восстановить страницу</button>

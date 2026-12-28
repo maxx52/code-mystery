@@ -62,7 +62,7 @@ const rows=[
 ]
 export const stages=rows.map(([id,title,method,block,goal,steps,type,expected],i)=>{
  const start=i===5?'Это пример входа. Готовой переменной books здесь нет. Работай с параметром функции.':'Массив books уже в памяти. Не объявляй его заново. Сохрани результат в новой переменной с любым именем вне функций.'
- const rule='Используй '+method+'. title — название, points — число очков. Не меняй порядок, длину и элементы исходного списка, а также поля исходных объектов.'
+ const rule='Можно использовать '+method+' или другой способ. title — название, points — число очков. Не меняй порядок, длину и элементы исходного списка, а также поля исходных объектов.'
  const example=type+' → '+JSON.stringify(expected,null,2)
  return {id,title,method,block,goal,steps,type,expected,start,rule,example,instruction:[goal,start,rule,...steps].join(' ')}
 })

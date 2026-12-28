@@ -3,6 +3,7 @@ import {computed,ref,watch,onBeforeUnmount,nextTick} from 'vue'
 import {libraryId,stages,theory,given,quiz} from './magicLibrary.js'
 import {validateLibrary} from './libraryCheck.js'
 import {useDraft} from './drafts.js'
+import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 import {channelVolume} from './audioSettings.js'
 const props=defineProps({count:Number})
@@ -96,7 +97,7 @@ onBeforeUnmount(()=>{live=false;clearTimeout(timer)})
   <p>{{stage.start}}</p><pre>{{count===5?given.slice(14):given}}</pre>
   <p>{{stage.rule}}</p><ol><li v-for="line in stage.steps" :key="line">{{line}}</li></ol>
   <strong>Что должно получиться на примере</strong><pre>{{stage.example}}</pre>
-  <label for="library-code">Твой JavaScript</label>
+  <StudyHelp v-if="session" :task="session.task"/><label for="library-code">Твой JavaScript</label>
   <textarea id="library-code" v-model="code" :disabled="busy" maxlength="2000" spellcheck="false"></textarea>
   <DraftTools :session="session" :busy="busy"/>
   <button :disabled="busy" @click="check">{{busy?'Проверяю…':'Зажечь печать'}}</button>

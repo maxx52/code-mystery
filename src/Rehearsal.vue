@@ -2,6 +2,7 @@
 import {ref,watch} from 'vue'
 import {useDraft} from './drafts.js'
 import {lessonTasks,rehearse} from './tasks.js'
+import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 const props=defineProps({task:Object})
 const code=ref(''), busy=ref(false), passed=ref(false)
@@ -17,7 +18,7 @@ async function check(){
 </script>
 <template>
   <p>Работаешь со своим черновиком. После верной проверки обновится и успешное решение.</p>
-  <textarea aria-label="Повторение" maxlength="2000" v-model="code" :disabled="busy" spellcheck="false"></textarea>
+  <StudyHelp v-if="session" :task="session.task"/><textarea aria-label="Повторение" maxlength="2000" v-model="code" :disabled="busy" spellcheck="false"></textarea>
   <DraftTools :session="session" :busy="busy"/>
   <button :disabled="busy" @click="check">Проверить без XP</button>
   <p v-if="passed" role="status">Верно! Решение обновлено.</p>

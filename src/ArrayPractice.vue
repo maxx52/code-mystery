@@ -23,6 +23,7 @@ async function check() {
 
   emit('advance')
 }
+import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 import {useDraft} from './drafts.js'
 const session=useDraft(code,()=>'arrays',()=>props.count)
@@ -44,7 +45,7 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
       <h3>Кристалл {{ count + 1 }} из {{ stages.length }}</h3>
       <p v-if="session?.task.given">Уже есть · {{session.task.given}}</p>
       <p>{{ stages[count].task }}</p>
-      <p class="note" v-if="session">{{session.task.example}}</p><label for="array-code">Твой JavaScript</label>
+      <p class="note" v-if="session">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="array-code">Твой JavaScript</label>
       <textarea :disabled="checking" id="array-code" v-model="code" maxlength="2000" spellcheck="false"></textarea><DraftTools :session="session" :busy="checking"/>
 
       <button :disabled="checking" @click="check">Применить заклинание</button>

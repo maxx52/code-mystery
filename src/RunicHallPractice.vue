@@ -126,6 +126,7 @@ function checkQuiz() {
   quizChecked.value = true
   emit('pixel-state', quizScore.value === runicQuiz.length ? 'celebrate' : 'hint')
 }
+import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 import {useDraft} from './drafts.js'
 const session=useDraft(code,()=>'functions',()=>props.count)
@@ -206,7 +207,7 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
         <p class="given-label">Дано (используй это в своём решении):</p>
         <pre class="given-code">{{ stage.given }}</pre>
       </template>
-      <p class="note" v-if="session">{{session.task.example}}</p><label for="runic-code">Твоё заклинание на JavaScript</label>
+      <p class="note" v-if="session">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="runic-code">Твоё заклинание на JavaScript</label>
       <textarea :disabled="checking" id="runic-code" v-model="code" maxlength="2000" spellcheck="false" placeholder="Напиши свой код самостоятельно…"></textarea><DraftTools :session="session" :busy="checking"/>
 
       <button :disabled="checking" @click="check">Проверить заклинание</button>

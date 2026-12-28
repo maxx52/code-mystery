@@ -15,7 +15,7 @@ const invalid=[
  ['let a=books.filter(x=>x.points>8)','let x=books.filter(x=>x.points>=8).reverse()','let x=books.filter(()=>false)'],
  ['let a=books.map(x=>{x.title})','const x=books.map(x=>x)','if(false)books.map(x=>x);const a=books.slice().mapx()'],
  ['let a=books.map(x=>{x.points+=2;return x})','let a=books.map(x=>({points:x.points+2}))'],
- ['let a=books.reduce((x,y)=>x+y.points)','let a=books.reduce((x,y)=>x+y.points,1)','books.reduce((s,x)=>s+x.points,0);let r=0;for(const b of books)r+=b.points'],
+ ['let a=books.reduce((x,y)=>x+y.points)','let a=books.reduce((x,y)=>x+y.points,1)','let r=0;for(const b of books)r+=b.points+1'],
  ['function f(a){return a.filter(b=>b.points<=8).map(x=>x.title)}','function f(a){a.filter(x=>true);return a.map(x=>x.title)}','function f(a){return ["Ветер","Луна"]}']
 ]
 for(const [k,code] of valid.entries())test('library seal '+stages[k].id,async()=>{

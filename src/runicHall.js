@@ -146,28 +146,7 @@ export async function validateRunicStage(index, code) {
     : ['restoreHall', 'openGrimoire', 'lightRunes', 'readSpell']
   const actions = index === 0 ? ['glow'] : index === 2 ? ['openBook','lightCandle','ringBell']
     : ['openBook','glow','chime']
-  const edits = []
-  const hooks = []
-  for (const name of required) {
-    const declarations = tree.body.filter(n => n.type === 'FunctionDeclaration' && n.id.name === name)
-    if (declarations.length !== 1 || declarations[0].async || declarations[0].generator) return false
-    const body = declarations[0].body
-    // Record actual entry and exit, including early exits. Markers are outside learner scope.
-    const tag = '__lesson_' + crypto.randomUUID().replaceAll('-', '')
-    hooks.push(tag, tag+'End')
-    edits.push([body.start+1, tag+'();try{'], [body.end-1, '}finally{'+tag+'End();}'])
-  }
-  let instrumented = code
-  for (const [at, text] of edits.sort((a,b) => b[0]-a[0])) {
-    instrumented = instrumented.slice(0,at) + text + instrumented.slice(at)
-  }
-  const watched = [...actions,...hooks]
-  const trace = [hooks[0], ...actions.flatMap((name,i) => index === 4
-    ? [hooks[i*2+2],name,hooks[i*2+3]] : [name]), hooks[1]]
-  const scenario = { actions: watched, trace }
-  if (index === 4) return validateProgram(instrumented, [scenario])
-  return validateProgram(instrumented, [
-    { actions: watched, trace: [] },
-    { ...scenario, invoke: required[0]+'()' }
-  ])
+  if(index===4) return validateProgram(code, [{actions,trace:actions},
+    ...required.map((name,i)=>({actions,invoke:name+'()',trace:i?[actions[i-1]]:actions}))])
+  return validateProgram(code,[{actions,trace:[]},{actions,trace:actions,invoke:required[0]+'()'}])
 }

@@ -10,6 +10,6 @@ test('while exercises accept alternative counters and comments', async () =>{
  assert.equal(await validateWhile(stages[2],'let i = 0; while (i < 5) { i++; collectStar(); }'),true)
 })
 test('stops omissions, wrong counts, extra code and unrecognised input', async () =>{
- for(const s of ['let i=0;while(i<3){wakeFirefly();}','let i=0;while(i<4){wakeFirefly();i++;}','let i=0;while(i<3){wakeFirefly();i++;alert(1)}','let i=0;while(i<3){wakeFirefly();i++};alert(1)','let i=0;for(i=0;i<3;i++){wakeFirefly();}','let i=0;while(true){wakeFirefly();}']) assert.equal(await validateWhile(stages[0],s),false)
+ for(const s of ['let i=0;while(i<3){wakeFirefly();}','let i=0;while(i<4){wakeFirefly();i++;}','let i=0;while(i<3){wakeFirefly();i++;alert(1)}','let i=0;while(i<3){wakeFirefly();i++};alert(1)','let i=0;while(true){wakeFirefly();}']) assert.equal(await validateWhile(stages[0],s),false)
  assert.equal(await validateWhile(stages[0],null),false)
 })

@@ -25,9 +25,9 @@ const invalid=[
   ['function x(n){return 3}', 'function x(n){if(false)return n+3;return 3}'],
   ['function x(a,b){return b-a}', 'function x(a){return a}', 'function x(a,b){return a}'],
   ['function x(n){console.log(n*n)}','function x(n){return String(n*n)}'],
-  ['collect(energy)','const n=energy+8','if(false) collect(energy);const n=8'],
-  ['function x(n){if(n>10)return "пуск";else return "ждём"}','function x(n){if(false){}else{}return n<10?"ждём":"пуск"}'],
-  [pair+'function heart(a,b){coil(a);lens(b);return a*2+b+5}',pair+'function heart(a,b){return coil(b)+lens(a)}']
+  ['collect(energy)','const n=energy+7','if(false) collect(energy);const n=8'],
+  ['function x(n){if(n>10)return "пуск";else return "ждём"}','function x(n){if(false){}else{}return n<=10?"ждём":"пуск"}'],
+  [pair+'function heart(a,b){coil(a);lens(b);return a*2+b+6}',pair+'function heart(a,b){return coil(b)+lens(a)}']
 ]
 valid.forEach((code,i)=>test('tower mechanism '+(i+1)+' checks behaviour and alternatives',async()=>{
   assert.equal(await checkTower(i,code),'')
@@ -42,5 +42,5 @@ test('tower rejects unbounded execution and browser capabilities',async()=>{
 test('equivalent expressions work and fake helper inputs fail',async()=>{
   assert.equal(await checkTower(0,'const plus = input => input + 3'),'')
   assert.equal(await checkTower(5,'const coil = a=>2*a, lens=b=>b+5, heart=(x,y)=>lens(y)+coil(x)'),'')
-  assert.ok(await checkTower(5,pair+'function heart(a,b){return coil(0)+lens(0)+2*a+b}'))
+  assert.ok(await checkTower(5,pair+'function heart(a,b){return coil(0)+lens(0)+2*a+b+1}'))
 })

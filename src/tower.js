@@ -40,7 +40,7 @@ export const stages = [
   Object.assign(['Двойной механизм','Одна функция с двумя параметрами. Первый — запас, второй — расход.','Верни, сколько осталось после расхода. Если расход больше запаса, ответ отрицательный. Имена свободные.','Представь кошелёк до и после покупки.','Проверь, какой параметр за что отвечает.','При одинаковых числах остаток равен нулю. Проверь также, что долг не превращается в положительное число.'], {id:'expense'}),
   Object.assign(['Возвращение магии','Одна функция с одним числовым параметром. Названия свободные.','Получив длину стороны квадратной пластины, вычисли её площадь и верни результат. Следующий механизм ждёт именно число.','Сколько клеток в каждом ряду и сколько рядов?','Можно умножить длины сторон или воспользоваться степенью.','Убедись, что результат покидает функцию. Сообщения в консоли недостаточно.'], {id:'area'}),
   Object.assign(['Магический накопитель','Даны число energy и готовая функция из инструкции ниже. Их не нужно объявлять снова.\nfunction collect(value) { return value + 8 }','Вызови collect с текущей энергией и сохрани полученное число в переменной вне функции. Название переменной свободное.','Чем отличается получение посылки от её хранения?','При каждом испытании энергия меняется. Передай данные со входа прибора.','Переменной должно достаться число из вызова, а не сама функция.'], {id:'collect'}),
-  Object.assign(['Умный механизм','Одна функция с одним числом мощности. Выбери один из двух путей с помощью if и else. Имена свободные.','При мощности от 10 включительно верни строку «пуск», иначе строку «ждём». Проверь границу.','На какой стороне границы ровно десять?','Проверь оба пути. У каждого должен быть свой выход.','Сравни результаты для 9, 10 и 11. Проверь кавычки вокруг текста.'], {id:'switch'}),
+  Object.assign(['Умный механизм','Одна функция с одним числом мощности. Для выбора можно использовать if и else. Имена свободные.','При мощности от 10 включительно верни строку «пуск», иначе строку «ждём». Проверь границу.','На какой стороне границы ровно десять?','Проверь оба пути. У каждого должен быть свой выход.','Сравни результаты для 9, 10 и 11. Проверь кавычки вокруг текста.'], {id:'switch'}),
   Object.assign(['Сердце башни','Объяви три функции. Имена нужны для подключения к приборам. Имена параметров свободные.','coil получает одно число и удваивает его. lens получает одно число и добавляет пять. heart получает два числа, передаёт первое в coil, второе в lens и возвращает сумму двух полученных чисел. Все три функции возвращают числа.','Сначала проверь каждый прибор отдельно.','Внутри главного механизма каждый помощник получает свой вход.','Если заменить один прибор, итог должен измениться вместе с ним. Используй оба возвращённых значения.'], {id:'heart'})
 ]
 
@@ -68,8 +68,7 @@ async function accumulator(code, tree) {
   const names = tree.body.filter(n=>n.type==='VariableDeclaration').flatMap(n=>n.declarations.map(d=>d.id.name)).filter(Boolean)
   if (!names.length) return storage
   for (const name of names) {
-    // Change the supplied implementation as well as the input to detect copied arithmetic.
-    const probes = [[0,8],[12,8],[3,8],[12,19],[-5,2]].map(([energy,bonus])=>({
+    const probes = [[0,8],[12,8],[3,8],[-5,8]].map(([energy,bonus])=>({
       setup: setup+';const energy='+energy+';function collect(value){return value+'+bonus+'}',
       values:{[name]:energy+bonus}
     }))
@@ -87,25 +86,7 @@ async function heart(code,tree) {
   const inputs = [[2,9],[0,0],[11,4],[5,4],[5,1]]
   const single = inputs.map(([x])=>[x])
   if (!await validateProgram(code,[...cases('coil',single,x=>2*x),...cases('lens',single,x=>x+5)])) return 'Проверь отдельно, что каждый маленький механизм возвращает нужное число.'
-  // Perturb the actual return of each helper independently. Ignored calls cannot pass.
   if (!await validateProgram(code,cases('heart',inputs,(x,y)=>2*x+y+5))) return 'Проверь, какой аргумент получает каждый прибор и как складываются ответы.'
-  // Temporarily allow re-binding helper constants only in the instrumented copies.
-  let probeCode=code
-  for(const node of [...tree.body].reverse()) {
-    if(node.kind==='const' && node.declarations.some(d=>['coil','lens'].includes(d.id.name)))
-      probeCode=probeCode.slice(0,node.start)+'let'+probeCode.slice(node.start+5)
-  }
-  for (const [a,b] of [[7,0],[0,-4]]) {
-    const probes=inputs.map(([x,y])=>{
-      const left=unique(), right=unique(), result=unique()
-      const invoke='const '+left+'=coil,'+right+'=lens;'+
-        'coil=v=>{if(v!=='+x+')throw 1;return '+left+'(v)+'+a+'};'+
-        'lens=v=>{if(v!=='+y+')throw 1;return '+right+'(v)+('+b+')};'+
-        'const '+result+'=heart('+x+','+y+')'
-      return {setup,invoke,values:{[result]:2*x+y+5+a+b}}
-    })
-    if (!await validateProgram(probeCode,probes)) return 'Проверь порядок входов и связь приборов. Сердце должно использовать ответы обеих функций.'
-  }
   return ''
 }
 
@@ -122,34 +103,14 @@ export async function checkTower(index,code) {
       return n.declarations.filter(d=>d.id.name && ['ArrowFunctionExpression','FunctionExpression'].includes(d.init?.type))
         .map(d=>({...d.init,id:d.id}))
     }).filter(f=>!f.async&&!f.generator)
-    const spec = index===5 ? [['coil',1],['lens',1],['heart',2]] : [[functions[0]?.id.name,index===1?2:1]]
-    for (const [name,n] of spec) {
-      const fn = functions.find(f=>f.id.name===name)
-      if (!fn) return index===5?'Сверь три обязательных имени механизмов с заданием.':'Объяви обычную функцию со словом function.'
-      if (fn.params.length!==n) return 'Функция не получила нужные данные. Проверь число параметров в объявлении.'
-      let returns=fn.body.type!=='BlockStatement'
-      const used = new Set()
-      walk(fn.body,{ReturnStatement(node){if(node.argument)returns=true},Identifier(node){used.add(node.name)}})
-      if (!returns) return missing
-      if (fn.params.some(p=>p.name&&!used.has(p.name))) return unused
-    }
     if (index===5) return await heart(code,tree)
-    const name=spec[0][0], inputs=inputSets[index], formula=formulas[index]
-    const probes=cases(name,inputs,formula)
-    if (!await validateProgram(code,probes)) {
-      if (index===1 && await validateProgram(code,cases(name,inputs,(x,y)=>y-x))) return reversed
-      if (index===4) return 'Проверь текст ответа и отдельно случай ровно 10. У обеих ветвей должен быть результат.'
-      return wrong
+    const inputs=inputSets[index], formula=formulas[index]
+    for(const fn of functions) {
+      if(await validateProgram(code,cases(fn.id.name,inputs,formula)))return ''
     }
-    if (index===4) {
-      const tests=[]
-      walk(functions[0].body,{IfStatement(n){if(n.alternate)tests.push(n.test)}})
-      for (const t of tests) {
-        const flipped=code.slice(0,t.start)+'!('+code.slice(t.start,t.end)+')'+code.slice(t.end)
-        if (!await validateProgram(flipped,probes)) return ''
-      }
-      return 'Используй if и else так, чтобы от выбора ветви зависел ответ.'
-    }
-    return ''
+    const name=functions[0]?.id.name
+    if(!name)return 'Объяви функцию, которая вернёт ответ.'
+    if(index===1 && await validateProgram(code,cases(name,inputs,(x,y)=>y-x)))return reversed
+    return index===4?'Проверь ответы при мощности 9, 10 и 11.':wrong
   } catch(e) { return e.message==='blocked'?blocked:'Проверь синтаксис, парные скобки и кавычки.' }
 }

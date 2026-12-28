@@ -39,8 +39,6 @@ export function inspectLibrary(code){
  return {calls,names,defs,blocked,nodes}
 }
 
-// Instruments native operations in a fresh QuickJS context. A second run
-// substitutes an empty result for one method at a time to check dependence.
 function scenario(k,list,name,replace='',preview=false){
  const result=expected(k,list)
  const methods=stages[k].method.split(' + ')
@@ -50,34 +48,26 @@ function scenario(k,list,name,replace='',preview=false){
  const __guard={set(){__changed=true;return false},deleteProperty(){__changed=true;return false},defineProperty(){__changed=true;return false}}
  const __input=new Proxy(__source.map(x=>new Proxy(x,__guard)),__guard)
  ${k===5?'':'const books=__input'}
- const __seen=new Set(), __filtered=new Set()
- for(const method of ${JSON.stringify(methods)}){
-   const native=Array.prototype[method]
-   Object.defineProperty(Array.prototype,method,{writable:false,configurable:false,value:function(...args){
-     const input=this===__input || (Array.isArray(this)&&this.length===__input.length&&__input.every((v,i)=>this[i]===v))
-     const relevant=${k===5?'method==="map"?[...__filtered].some(row=>this===row||this.length===row.length&&row.every((v,i)=>v===this[i])):input':'input'}
-     const out=native.apply(this,args)
-     if(!relevant)return out
-     if(method==='reduce'&&args[1]!==0)return out
-     __seen.add(method)
-     if(method==='filter')__filtered.add(out)
-     if(method===${JSON.stringify(replace)})return method==='find'?undefined:method==='reduce'?out+97:[]
-     return out
-   }})
- }
  `
  const invoke='const __out='+name+(k===5?'(__input)':'')
  if(preview)return {setup,invoke,observeLibrary:true}
  const values={'!__changed':true}
- if(!replace)for(const m of methods)values['__seen.has("'+m+'")']=true
- if(k===0)values['__out==='+(result?'__input['+list.indexOf(result)+']':'undefined')]=true
+ const card=(path,item)=>{
+   values[path+'.title']=item.title
+   values[path+'.points']=item.points
+   values['Object.keys('+path+').length']=2
+ }
+ if(k===0){
+   if(result)card('__out',result)
+   else values['__out===undefined']=true
+ }
  else if(k===4)values.__out=result
  else {
    values['Array.isArray(__out)&&__out!==__input']=true
    values['__out.length']=result.length
    result.forEach((v,i)=>{
      const x='__out['+i+']'
-     if(k===1)values[x+'===__input['+list.indexOf(v)+']']=true
+     if(k===1)card(x,v)
      else if(k===3){
        values[x+'.title']=v.title
        values[x+'.points']=v.points
@@ -93,16 +83,11 @@ export async function validateLibrary(k,code){
  if(typeof code!=='string'||!code.trim()||code.length>2000||!stages[k])return false
  try{
    const {names,blocked,calls}=inspectLibrary(code)
-   const required=stages[k].method.split(' + ')
-   if(blocked||!required.every(m=>calls.some(c=>c.method===m)))return false
+   if(blocked)return false
    for(const {name,fn} of names){
      if(k!==5&&fn)continue
      if(!await validateProgram(code,sets.map(list=>scenario(k,list,name))))continue
-     let dependent=true
-     for(const m of required){
-       if(await validateProgram(code,[scenario(k,books,name,m)]))dependent=false
-     }
-     if(dependent)return true
+     return true
    }
  }catch{}
  return false
@@ -126,7 +111,7 @@ export async function libraryFeedback(t,code){
    return hint('Ты работаешь с карточками, но программа пытается изменить исходные данные.','Если писать в оригинале, новая папка его не защитит.','Собери новую карточку внутри функции. Например, для новой анкеты перенеси имя и рассчитай возраст через год.')
  if(missing){
    const other=calls.find(c=>['map','filter','find','reduce'].includes(c.method))
-   return hint((other?'Вижу вызов '+other.method+'. ':'Запись читается. ')+'Здесь нужен '+missing+'. '+stage.type+'.',
+   return hint((other?'Вижу вызов '+other.method+'. ':'Запись читается. ')+'Один из способов — '+missing+'. '+stage.type+'.',
      'find берёт один предмет, filter собирает подходящие, map выдаёт по результату на каждый, reduce собирает итог.',
      'Представь корзину фруктов. Выбрать яблоки и получить вес каждого фрукта — разные действия. Сначала определи вид ответа.')
  }

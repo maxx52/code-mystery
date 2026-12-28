@@ -81,6 +81,7 @@ export async function diagnose(t,code){
       if(sum && vars.some(v=>v.init===sum))return say('save','Ты нашла Пуха, прочитала его энергию и вычислила сумму. Но результат не записан обратно в свойство energy Пуха. В карточке осталось 4. Проверь, куда записываешь сумму.',rows)
       return say('save','Код выполнился, но энергия Пуха осталась прежней. Проверь, записывается ли результат в свойство исходной карточки.',rows)
     }
+    if(energies?.[0]===7 && energies[1]===7)return say('save','При 4 и 7 всё совпало. Теперь представь, что в очереди 9 и 0. Первому всё равно положена порция, а второй ждёт. Выбери по месту в очереди.', ['Первый 9 → 12','Второй 0 → 0'])
     if(rows.length)return say('save','Проверь изменение первой карточки на 3 при любом начальном запасе. Сохрани обе исходные карточки и остальные поля.',rows)
   }
   if(t.id==='boost'&&await test({'potion.power':4}))return say('save','Код выполнился. Сила осталась равна 4. Запиши новое число в то же поле.', ['Сила 4 → ожидается 6'])
@@ -109,7 +110,7 @@ export async function diagnose(t,code){
   }
   if(t.lesson==='while' && loops.length && !of('WhileStatement').length)
     return say('loop','Повторение есть. В этом уроке потренируй именно while — проверку перед каждым шагом.')
-  if(guide(t)==='loop'&&!loops.length)return say('loop','Код читается, но проверка ждёт цикл. '+t.example)
+  if(guide(t)==='loop'&&!loops.length)return say('loop','Сверь итог с примером. '+t.example)
   if(guide(t)==='return'&&fn.length&&!of('ReturnStatement').length&&!fn.some(n=>n.expression))
     return say('return','Функция есть, но у неё нет return. Без него результат не попадёт к тому, кто её вызвал.')
   if(t.lesson==='forest'&&!of('IfStatement').length&&!of('ConditionalExpression').length&&!of('LogicalExpression').length)

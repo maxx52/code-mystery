@@ -22,7 +22,7 @@ for(const q of quests.filter(q=>challenges[q.id])){
     const name=t.variable
     const value=t.value
     add(q.id,id,id==='mission'?'Миссия':'Испытание',t.description,forest
-      ? 'Флажок и команда уже есть. Не меняй флажок и имена. Проверь его через if. true (да) → одно действие, false (нет) → ни одного.'
+      ? 'Флажок и команда уже есть. Не меняй флажок и имена. Можно проверить его через if. true (да) → одно действие, false (нет) → ни одного.'
       : 'Начни с пустого листа. Объяви переменную с точным именем '+name+'. Сохрани '+(typeof value==='number'?'число без кавычек':'текст в кавычках')+'. Получится '+name+' → '+value)
   }
 }
@@ -30,7 +30,7 @@ for(const [lesson,list] of Object.entries({loops,while:whileTasks})){
   for(const t of list){
     add(lesson,t.action,t.title,t.description,t.action==='energy'
     ? 'Имя energy обязательно. Следи за запасом после каждого круга. 0 → 3 → 6 → 9 → 12.'
-    : 'Команда '+t.action+' уже есть. Вызывай её внутри цикла один раз за круг. '+(lesson==='while'?'Создай счётчик i для while. Меняй его на каждом круге. В конце i = '+t.count+'.':'Имя счётчика свободное.')+' Всего вызовов → '+t.count+'.')
+    : 'Команда '+t.action+' уже есть. Один вызов — одно действие. '+(lesson==='while'?'Если начинаешь с нуля и прибавляешь по одному, в конце счётчик покажет '+t.count+'.':'Имя счётчика свободное.')+' Всего вызовов → '+t.count+'.')
     tasks[lesson+'/'+t.action].count=t.count
   }
 }

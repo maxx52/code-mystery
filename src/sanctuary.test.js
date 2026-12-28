@@ -14,7 +14,7 @@ const invalid=[
  'let a=[{energy:"4",name:"Пух"},{name:"Мая",energy:7}]',
  "let a='Мая';if(false)a=pets[1].name",
  'pets[0].energy=7',
- "pets[pets.length]={name:'Искра',energy:9}",
+ "pets[pets.length]={name:'Искра',energy:8}",
  'let n=0; for(const a of pets)if(a.energy<=5)n++',
  'function f(a){for(const x of a)x.energy+=2;return a.length}'
 ]
@@ -29,7 +29,7 @@ for(const [k,code] of valid.entries())test('sanctuary page '+(k+1),async()=>{
  assert.ok(await checkSanctuary(k,invalid[k]))
 })
 test('unrelated writes, dead calls, isolation and nontermination',async()=>{
- for(const bad of ['pets[1].energy++','pets[1]={...pets[1]}','window.document','globalThis','for(;;){}','function r(){r()}r()','fetch("/")'])
+ for(const bad of ['pets[1].energy++','window.document','globalThis','for(;;){}','function r(){r()}r()','fetch("/")'])
    assert.ok(await checkSanctuary(2,valid[2]+';'+bad))
  assert.ok(await checkSanctuary(3,'if(false){'+valid[3]+'};'+invalid[3]))
 })

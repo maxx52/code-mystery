@@ -55,6 +55,7 @@ async function check(){
   emit('advance')
 }
 onBeforeUnmount(()=>{live=false;clearTimeout(timer);emit('pixel-state','idle')})
+import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 import {useDraft} from './drafts.js'
 const session=useDraft(code,()=>'function-parameters',()=>props.count)
@@ -105,7 +106,7 @@ const saved = give()</pre>
     <h3>{{count+1}}. {{stage[0]}}</h3>
     <pre class="source">{{stage[1]}}</pre>
     <p>{{stage[2]}}</p>
-    <p class="note" v-if="session">{{session.task.example}}</p><label for="tower-code">Твой код на JavaScript</label>
+    <p class="note" v-if="session">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="tower-code">Твой код на JavaScript</label>
     <textarea id="tower-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea><DraftTools :session="session" :busy="busy"/>
     <p v-if="message" role="status">🐉 {{message}}</p>
     <button class="verify" :disabled="busy" @click="check">Проверить механизм</button>

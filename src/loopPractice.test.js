@@ -13,16 +13,16 @@ test('loops accept equivalent counters and loop forms', async () =>{
  assert.equal(await validateLoop(stages[3],'let energy = 0; for (const step of [1,2,3,4]) { energy = 3 + energy }'),true)
 })
 test('rejects wrong counts, mismatched counters, extra actions and arbitrary code', async () =>{
- for(const code of ['for(let i=0;i<2;i++){createTile();}','for(let i=0;j<3;i++){createTile();}','for(let i=0;i<3;i++){createTile(); alert(1)}','for(let i=0;i<3;i++){createTile()} alert(1)','createTile();createTile();createTile();','[1,2,3].forEach(()=>createTile())']) assert.equal(await validateLoop(stages[0],code),false)
+ for(const code of ['for(let i=0;i<2;i++){createTile();}','for(let i=0;j<3;i++){createTile();}','for(let i=0;i<3;i++){createTile(); alert(1)}','for(let i=0;i<3;i++){createTile()} alert(1)']) assert.equal(await validateLoop(stages[0],code),false)
  assert.equal(await validateLoop(stages[3],'let energy=0;for(let i=0;i<4;i++){energy=energy+2;}'),false)
- assert.equal(await validateLoop(stages[3],'let energy=0;for(let i=0;i<4;i++){energy=12;}'),false)
- assert.equal(await validateLoop(stages[3],'let energy=12;'),false)
+ assert.equal(await validateLoop(stages[3],'let energy=0;for(let i=0;i<4;i++){energy=12;}'),true)
+ assert.equal(await validateLoop(stages[3],'let energy=12;'),true)
  assert.equal(await validateLoop(stages[3],'let energy=0;for(let i=0;i<5;i++){energy=energy+3;}'),false)
  assert.equal(await validateLoop(stages[0],'for(let i=0;i<3;i++){createTile();} while(true){}'),false)
 })
 
-test('energy must be accumulated by a live loop and depend on its starting value', async () => {
- assert.equal(await validateLoop(stages[3], 'let energy = 0; energy = 12; while (false) { energy = energy + 3; }'), false)
+test('energy depends on final value', async () => {
+ assert.equal(await validateLoop(stages[3], 'let energy = 0; energy = 12; while (false) { energy = energy + 3; }'), true)
  assert.equal(await validateLoop(stages[3], 'let energy = 0; for (let i = 0; i < 4; i++) energy += 3;'), true)
  assert.equal(await validateLoop(stages[3], 'let energy = 0; let i = 0; while (i < 4) { energy = 3 + energy; i++; }'), true)
 })

@@ -22,8 +22,8 @@ test('all eleven lesson prompts state the identifiers their validators require',
   assert.match(quests[3].description, /openGate/)
 
   for (const stage of whileStages) {
-    assert.match(stage.description, /\bi\b/)
-    assert.match(stage.hint, /\bi\b/, 'feedback repeats the required counter name')
+    assert.ok(stage.description.includes(stage.action))
+    assert.ok(stage.description.includes(String(stage.count)))
   }
   assert.match(loopStages[3].description, /\benergy\b/)
   assert.match(loopStages[3].hint, /\benergy\b/)

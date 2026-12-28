@@ -39,6 +39,7 @@ async function check() {
 
   emit('advance')
 }
+import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 import {useDraft} from './drafts.js'
 const session=useDraft(code,()=>'alchemy',()=>props.count)
@@ -91,7 +92,7 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
         <p class="given-label">Дано (используй это в своём решении):</p>
         <pre class="given-code">{{ stage.starter }}</pre>
       </template>
-      <p class="note" v-if="session">{{session.task.example}}</p><label for="alchemy-code">Твой JavaScript</label>
+      <p class="note" v-if="session">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="alchemy-code">Твой JavaScript</label>
       <textarea :disabled="checking" id="alchemy-code" v-model="code" maxlength="2000" spellcheck="false" placeholder="Напиши свой код самостоятельно…"></textarea><DraftTools :session="session" :busy="checking"/>
 
       <button :disabled="checking" @click="check">Проверить свойства</button>
