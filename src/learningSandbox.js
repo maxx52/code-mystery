@@ -92,9 +92,13 @@ export async function runScenarios(code, scenarios) {
   return scenarios.every(scenario => run(engine, code, scenario))
 }
 
-export async function observeFeed(code) {
+import {feedExamples} from './feedExamples.js'
+export async function observeFeed(code, example = 0) {
+  const records = feedExamples[example].map((energy,i) => ({
+    name: example ? 'Лис'+example+i : ['Пух','Мая'][i], energy
+  }))
   return run(await getQuickJS(), code, {
-    setup: 'const pets = [{name:"Пух",energy:4},{name:"Мая",energy:7}]',
+    setup: 'const pets = '+JSON.stringify(records),
     observeFeed: true
   })
 }

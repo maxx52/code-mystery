@@ -1,3 +1,4 @@
+import { feedRows } from './feedExamples.js'
 import { parse } from 'acorn'
 import { full } from 'acorn-walk'
 import { validateProgram, publicPetEnergies } from './learningRuntime.js'
@@ -67,8 +68,25 @@ export async function diagnose(t,code){
   }
   if(feed){
     const energies=await publicPetEnergies(code)
-    const rows=energies?energies.map((value,i)=>
-      (i?'Мая':'Пух')+' · энергия '+(value??'нет числа')+' → ожидается 7'+(value===7?' ✓':'')):[]
+    if(!energies)return say('field','Не удалось получить результат. Проверь, что pets уже дан и ты обращаешься к существующей карточке.')
+    const first = feedRows(0,energies)
+    const rows = first.map(r=>r.label+' · было '+r.before+', получилось '+(r.actual??'нет числа')+', нужно '+r.expected+(r.matches?' ✓':' ✗'))
+    if(first.every(r=>r.matches)){
+      const other = await publicPetEnergies(code,1)
+      if(!other)return say('field','Первый пример совпал. На втором код не дал результата. Проверь его с энергией 9 и 0.')
+      const second = feedRows(1,other)
+      const missed = !second[0].matches
+      const changed = !second[1].matches
+      const threshold = of('BinaryExpression').some(n=>n.operator==='<' && n.left.property?.name==='energy' && n.right.value===7)
+      const why = threshold && other[0]===9 && other[1]===3
+        ? 'Условие «энергия меньше 7» выбирает голодных. Для первого 9 < 7 неверно, и он пропускает кормление. Для второго 0 < 7 верно, и он получает порцию. По заданию выбираем по месту в очереди.'
+        : missed && changed
+        ? 'Изменились не те числа. Выбирай по месту в очереди. Даже сытый первый питомец получает 3, а голодный второй ждёт.'
+        : missed ? 'Первым может оказаться питомец с энергией 9. Ему тоже полагается порция. Прибавь её к тому запасу, который был у него в начале.'
+        : changed ? 'Даже если у второго питомца 0 энергии, его карточку менять нельзя. Кого ты выбираешь для кормления?'
+        : 'Числа в двух примерах совпали. Проверь список из пяти питомцев. Сохрани сами карточки, их имена и порядок. Меняется только энергия первого.'
+      return {levels:[why,'У первого питомца индекс 0. Для выбора одной карточки цикл и условие не нужны.','Вспомни, как меняют поле на примере игры. Если команда забила гол, запись team.score += 1 увеличивает её прежний счёт.'],rows:[],comparison:second}
+    }
     if(energies && energies[1]!==7)return say('field','У Маи должна остаться прежняя энергия. Проверь, какую карточку ты выбрала для записи. Кормим только первого питомца.',rows)
     if(energies && energies[0]===null)return say('type','У первой карточки нет числового значения energy. Проверь имя поля и тип записи.',rows)
     if(energies && energies[0]===4){
@@ -81,7 +99,7 @@ export async function diagnose(t,code){
       if(sum && vars.some(v=>v.init===sum))return say('save','Ты нашла Пуха, прочитала его энергию и вычислила сумму. Но результат не записан обратно в свойство energy Пуха. В карточке осталось 4. Проверь, куда записываешь сумму.',rows)
       return say('save','Код выполнился, но энергия Пуха осталась прежней. Проверь, записывается ли результат в свойство исходной карточки.',rows)
     }
-    if(rows.length)return say('save','Проверь изменение первой карточки на 3 при любом начальном запасе. Сохрани обе исходные карточки и остальные поля.',rows)
+    return say('save','Пух начинает с 4. После одной порции у него должно быть 7. Сколько ты прибавила?',rows)
   }
   if(t.id==='boost'&&await test({'potion.power':4}))return say('save','Код выполнился. Сила осталась равна 4. Запиши новое число в то же поле.', ['Сила 4 → ожидается 6'])
   const required={portal:['energy','crystal'],library:['spell','word'],robot:['steps','distance']}[t.lesson]?.[+(t.id==='trial')] ||
