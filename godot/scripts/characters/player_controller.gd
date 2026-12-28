@@ -53,6 +53,8 @@ func _ready() -> void:
 	visual_root.add_child(motion_pose)
 	motion_pose.add_child(hero_model)
 	_apply_saved_character_style()
+	if not _using_beta_character():
+		_light_classic(hero_model)
 	# Keep yaw/pitch independent from the character and smooth only the rig position.
 	camera_pivot.top_level = true
 	camera_pivot.global_position = global_position + Vector3(0, 1.52, 0)
@@ -110,16 +112,30 @@ func _persist_character_style(use_beta: bool) -> void:
 	config.set_value("characters", "beta", use_beta)
 	config.save(CHARACTER_SETTINGS_PATH)
 
+func _light_classic(model: Node) -> void:
+	var palette := {}
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count():
+			var base := part.mesh.surface_get_material(i) as StandardMaterial3D
+			if not base or base.albedo_texture or base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and not base.has_meta("harmonized"):
+				continue
+			var detail := 1 if part.name == &"cape" else (2 if base.resource_name == "hair" else 0)
+			var key := Vector2i(base.albedo_color.to_rgba32(), detail)
+			if not palette.has(key):
+				var fill := ShaderMaterial.new()
+				fill.shader = preload("res://shaders/hero_fill.gdshader")
+				fill.set_shader_parameter("dye", base.albedo_color)
+				fill.set_shader_parameter("detail", detail)
+				palette[key] = fill
+			part.set_surface_override_material(i, palette[key])
+
 func _update_contact_shadow() -> void:
-	if not _using_beta_character():
-		if contact_shadow: contact_shadow.hide()
-		return
 	if not contact_shadow:
 		contact_shadow = MeshInstance3D.new()
 		contact_shadow.name = "SoftContact"
 		contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var plane := PlaneMesh.new()
-		plane.size = Vector2(1.05, 0.74)
+		plane.size = Vector2(1.44, 0.98)
 		var gradient := GradientTexture2D.new()
 		gradient.width = 64
 		gradient.height = 64
@@ -127,7 +143,7 @@ func _update_contact_shadow() -> void:
 		gradient.fill_from = Vector2(0.5, 0.5)
 		gradient.fill_to = Vector2(1, 0.5)
 		gradient.gradient = Gradient.new()
-		gradient.gradient.colors = PackedColorArray([Color(0.10,0.055,0.12,0.48), Color(0.10,0.055,0.12,0)])
+		gradient.gradient.colors = PackedColorArray([Color(0.10,0.055,0.12,0.65), Color(0.10,0.055,0.12,0)])
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -137,7 +153,15 @@ func _update_contact_shadow() -> void:
 		add_child(contact_shadow)
 	contact_shadow.visible = is_on_floor()
 	if contact_shadow.visible:
-		contact_shadow.position = Vector3.UP * 0.027
+		# Paths sit 6 cm above the terrain and plazas 13 cm. Keep the
+		# shadow close to solid decks and raised platforms elsewhere.
+		var lift := 0.027
+		for i in get_slide_collision_count():
+			var hit := get_slide_collision(i)
+			if hit.get_normal().y > 0.7 and hit.get_collider().name == "Meadow Heightmap Collision":
+				lift = 0.15
+				break
+		contact_shadow.position = Vector3.UP * lift
 		contact_shadow.basis = Basis(Quaternion(Vector3.UP, get_floor_normal()))
 
 func set_beta_character(use_beta: bool, persist := true) -> void:
@@ -157,6 +181,8 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 		motion_pose.remove_child(old_model)
 		old_model.queue_free()
 	motion_pose.add_child(replacement)
+	if not use_beta:
+		_light_classic(replacement)
 	MaterialHarmonizer.harmonize_tree(replacement)
 	_update_contact_shadow()
 	anim_player = replacement.find_child("AnimationPlayer", true, false) as AnimationPlayer

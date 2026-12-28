@@ -28,7 +28,7 @@ function checkInWorker(code, scenarios) {
   return new Promise(resolve => {
     const id = ++nextRequest
     const timer = setTimeout(restartWorker, 5000)
-    waiting.set(id, { resolve, timer, library:scenarios?.observeLibrary, feed: scenarios === null })
+    waiting.set(id, { resolve, timer, library:scenarios?.observeLibrary, feed: scenarios === null || scenarios?.feedExample === 1 })
     worker.postMessage({ id, code, scenarios })
   })
 }
@@ -120,11 +120,12 @@ export function validateCrystal(code, index, colors) {
   return validateProgram(code, scenarios)
 }
 
-export async function publicPetEnergies(code) {
+
+export async function publicPetEnergies(code, example = 0) {
   if (!code.trim() || code.length > 2000) return false
   try {
-    if (typeof Worker !== 'undefined') return await checkInWorker(code, null)
-    if (typeof window === 'undefined') return await (await import('./learningSandbox.js')).observeFeed(code)
+    if (typeof Worker !== 'undefined') return await checkInWorker(code, example === 1 ? {feedExample:1} : null)
+    if (typeof window === 'undefined') return await (await import('./learningSandbox.js')).observeFeed(code, example)
   } catch { return false }
 }
 

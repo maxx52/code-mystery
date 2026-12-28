@@ -29,7 +29,16 @@ const speech=!!window.speechSynthesis
   <ResetTask :task="session.task" :busy="busy"/>
   <div v-if="session.level" aria-live="polite">
     <p v-for="line in info.levels.slice(0,session.level)" :key="line">{{line}}</p>
-    <strong v-for="row in info.rows" :key="row">{{row}}<br></strong>
+    <table v-if="info.comparison" class="comparison">
+      <caption>Пример 1 совпал. Вот результат для примера 2</caption>
+      <thead><tr><th>Кто</th><th>Было</th><th>У тебя</th><th>Нужно</th></tr></thead>
+      <tbody><tr v-for="row in info.comparison" :key="row.label">
+        <th scope="row">{{row.label}}</th><td>{{row.before}}</td>
+        <td :class="row.matches?'match':'miss'">{{row.actual??'нет числа'}} {{row.matches?'✓':'✗'}}</td>
+        <td>{{row.expected}}</td>
+      </tr></tbody>
+    </table>
+    <strong v-for="row in info.rows" :key="row" :class="{miss:row.endsWith('✗')}">{{row}}<br></strong>
     <button v-if="speech" :disabled="!channelVolume('voice')" @click="speak">🔊 Озвучить объяснение</button>
   </div>
 </section>
@@ -38,5 +47,9 @@ const speech=!!window.speechSynthesis
 .draft-tools{margin:10px 0;overflow-wrap:anywhere;line-height:1.55}
 .tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .tools button{font-size:.85rem;padding:8px;white-space:normal}
-strong{color:#92ebcc}
+strong,.match{color:#92ebcc}.miss{color:#ffb19e;font-weight:bold}
+.comparison{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;background:#10132b}
+.comparison caption{text-align:left;padding:6px 0;color:#ffe7a4}
+.comparison td,.comparison th{text-align:center;border-bottom:1px solid #494566;padding:6px 3px}
+.comparison th:first-child{text-align:left;padding-left:8px}
 </style>

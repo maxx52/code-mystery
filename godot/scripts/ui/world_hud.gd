@@ -1,6 +1,7 @@
 extends CanvasLayer
 class_name AcademyWorldHUD
 
+signal evening_changed(enabled: bool)
 signal mouse_sensitivity_changed(value: float)
 signal graphics_profile_changed(profile: int)
 signal cursor_release_requested
@@ -79,6 +80,13 @@ func _build_overlay() -> void:
 	var settings := _button("НАСТРОЙКИ")
 	settings.pressed.connect(_toggle_settings)
 	actions.add_child(settings)
+	var evening := _button("ВЕЧЕР")
+	evening.name = "Evening"
+	evening.toggle_mode = true
+	evening.toggled.connect(func(enabled: bool):
+		evening.text = "ДЕНЬ" if enabled else "ВЕЧЕР"
+		evening_changed.emit(enabled))
+	actions.add_child(evening)
 	fps_label = Label.new()
 	fps_label.anchor_left = 1.0
 	fps_label.anchor_right = 1.0

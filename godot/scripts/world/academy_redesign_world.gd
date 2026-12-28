@@ -8,6 +8,7 @@ const HUD_SCENE := preload("res://scenes/ui/world_hud.tscn")
 const A := "res://assets/models/redesign/architecture/"
 const N := "res://assets/models/redesign/nature/"
 
+const GARDEN_TREES := [Vector2(12.8, 2.2), Vector2(16.5, 0.3), Vector2(15.0, 6.8)]
 const REST_AREAS := [Vector2(-6.5, 12.6), Vector2(6.7, 13.0)]
 const LESSON_ARTIFACT := preload("res://scripts/world/lesson_artifact.gd")
 const ARTIFACT_PATH := "res://assets/models/lesson_artifacts/"
@@ -41,14 +42,19 @@ var lesson_artifacts: Dictionary = {}
 var progress_initialized := false
 var animated_props: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
+var academy_glass: Array[StandardMaterial3D] = []
+var evening_mode := false
 var environment: Environment
 var sun_light: DirectionalLight3D
 var grass_batches: Array[MultiMeshInstance3D] = []
+var courtyard_grass: MultiMeshInstance3D
 var wind_grass: MultiMeshInstance3D
 var graphics_profile := 1
 var _performance_report_elapsed := 0.0
 var _player_report_elapsed := 0.0
 var route_paths: Array = []
+var paving_routes: Array = []
+var paving_circles: Array = []
 var alchemy_parts: Dictionary = {}
 var _material_cache: Dictionary = {}
 
@@ -98,6 +104,7 @@ func _ready() -> void:
 	hud = HUD_SCENE.instantiate()
 	add_child(hud)
 	player.set_world_hud(hud)
+	hud.evening_changed.connect(_set_evening)
 	hud.character_style_changed.connect(pixel.set_beta_character)
 	pixel.set_beta_character(_character_beta_enabled(), false)
 	_startup_mark("characters")
@@ -117,6 +124,8 @@ func _ready() -> void:
 	_startup_mark("bridge")
 	if OS.has_feature("web"):
 		RenderingServer.frame_post_draw.connect(_startup_mark.bind("draw"), CONNECT_ONE_SHOT)
+	if "--evening" in OS.get_cmdline_user_args():
+		hud.find_child("Evening", true, false).button_pressed = true
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--capture-plaza-views="):
 			_capture_plaza_views(argument.trim_prefix("--capture-plaza-views="))
@@ -244,6 +253,25 @@ func _build_clouds() -> void:
 	# Avoid broad transparent quads which read as blurry rectangles from the ground.
 	pass
 
+func _set_evening(enabled: bool) -> void:
+	evening_mode = enabled
+	var sky := environment.sky.sky_material as ShaderMaterial
+	sky.set_shader_parameter("evening", enabled)
+	sun_light.light_color = Color("a6b0ff") if enabled else Color("ffd39d")
+	sun_light.light_energy = 0.46 if enabled else 0.92
+	environment.ambient_light_color = Color("9688ce") if enabled else Color("fff0d6")
+	environment.fog_light_color = Color("58497e") if enabled else Color("bcafbb")
+	for lamp in get_tree().get_nodes_in_group("entrance_lights"):
+		lamp.light_energy = 1.35 if enabled else 0.24
+	get_tree().call_group("lodge_fronts", "set_evening", enabled)
+	for glass: StandardMaterial3D in academy_glass:
+		glass.emission = Color("ffac49") if enabled else Color("65aabf")
+		glass.emission_energy_multiplier = 0.75 if enabled else 0.12
+	_update_ambient()
+
+func _update_ambient() -> void:
+	environment.ambient_light_energy = [0.3, 0.36, 0.4][graphics_profile] * (0.62 if evening_mode else 1.0)
+
 func _apply_graphics_profile(profile: int) -> void:
 	graphics_profile = clampi(profile, 0, 2)
 	var shadow_distance: float = [0.0, 0.0, 48.0][graphics_profile]
@@ -255,7 +283,7 @@ func _apply_graphics_profile(profile: int) -> void:
 		sun_light.directional_shadow_max_distance = shadow_distance
 		RenderingServer.directional_shadow_atlas_set_size(shadow_atlas, true)
 	if environment:
-		environment.ambient_light_energy = [0.3, 0.36, 0.4][graphics_profile]
+		_update_ambient()
 		environment.fog_density = [0.0007, 0.00055, 0.00038][graphics_profile]
 	for batch in grass_batches:
 		batch.visibility_range_end = cull_distance
@@ -267,6 +295,8 @@ func _apply_graphics_profile(profile: int) -> void:
 	for particles in get_tree().get_nodes_in_group("magic_particles"):
 		if particles is CPUParticles3D:
 			particles.amount = [12, 32, 48][graphics_profile]
+	if courtyard_grass:
+		courtyard_grass.visibility_range_end = [22.0, 34.0, 44.0][graphics_profile]
 	if wind_grass and wind_grass.multimesh:
 		wind_grass.multimesh.visible_instance_count = mini([1900, 2800, -1][graphics_profile], wind_grass.multimesh.instance_count)
 
@@ -530,15 +560,20 @@ func _build_academy() -> void:
 		_place_arch("Prop_Vine1", Vector3(side * 6.35, 0.05, -11.7), 0.0, Vector3(0.72, 1.18, 0.8))
 		_place_arch("Prop_Vine4", Vector3(side * 6.45, 2.7, -11.7), 0.0, Vector3(0.72, 0.9, 0.8))
 		var lantern := OmniLight3D.new()
+		lantern.add_to_group("entrance_lights")
 		lantern.name = "Academy Entrance Lantern"
-		lantern.position = Vector3(side * 5.25, 2.2, -9.65)
+		lantern.position = Vector3(side * 1.14, 1.68, -11.08)
 		lantern.light_color = Color("ffd58a")
 		lantern.light_energy = 0.24
-		lantern.omni_range = 4.0
+		lantern.omni_range = 1.75
 		add_child(lantern)
 	for side: float in [-1.0, 1.0]:
 		_build_tower(Vector3(side * 8.3, 0.0, -16.0), 2.0)
 	_build_tower(Vector3(0.0, 0.8, -21.8), 1.45, 0.60)
+	var entrance := preload("res://scripts/world/academy_entrance.gd").new()
+	entrance.name = "Academy Star Gate"
+	entrance.position.z = front_z
+	add_child(entrance)
 	_build_academy_collision()
 
 func _add_stained_glass(at: Vector3, scale_value: float) -> void:
@@ -555,6 +590,7 @@ func _add_stained_glass(at: Vector3, scale_value: float) -> void:
 				material.emission_enabled = true
 				material.emission = Color("65aabf")
 				material.emission_energy_multiplier = 0.12
+				academy_glass.append(material)
 				return material)
 			mesh_node.set_surface_override_material(surface, glass)
 
@@ -769,6 +805,7 @@ func _build_courtyard() -> void:
 	var grass_material := ShaderMaterial.new()
 	grass_material.shader = load("res://shaders/meadow_ground.gdshader")
 	grass_material.set_shader_parameter("grass_albedo", load("res://assets/textures/Grass001_1K-JPG_Color.jpg"))
+	grass_material.set_shader_parameter("grove", PackedVector2Array(GARDEN_TREES))
 	ground.material_override = grass_material
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
@@ -801,8 +838,8 @@ func _build_path_network() -> void:
 	var routes := [
 		[Vector3(1,0,18), Vector3(4,0,23), Vector3(12,0,27), Vector3(12,0,32)],
 		[Vector3(0, 0, 14), Vector3(0, 0, 10), Vector3(2, 0, 6), Vector3(0, 0, 1.5), Vector3(0, 0, -6), Vector3(0, 0, -9)],
-		[Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16)],
-		[Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16)],
+		[Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16), Vector3(-30, 0, -19.65)],
+		[Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16), Vector3(30, 0, -19.65)],
 		[Vector3(-4, 0, 3), Vector3(-10, 0, 10), Vector3(-18, 0, 16), Vector3(-25, 0, 20), Vector3(-32, 0, 22)],
 		# The west approach now arrives at the buried start of the bridge ramp.
 		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
@@ -814,6 +851,8 @@ func _build_path_network() -> void:
 		[Vector3(24, 0, -12), Vector3(22, 0, -20), Vector3(19, 0, -27), Vector3(16, 0, -34)]
 	]
 	route_paths = []
+	paving_routes = []
+	paving_circles = []
 	_build_paved_plaza(Vector3(0, _terrain_height(0, 1.5) + 0.13, 1.5), 8.0)
 	for route in routes:
 		# The terrain collider below these decorative ribbons is the walkable surface.
@@ -822,7 +861,8 @@ func _build_path_network() -> void:
 	# Keep planting and props clear of the full bridge deck as well as its paths.
 	route_paths.append([Vector3(19.8, 0, QUEST_POSITIONS["loops"].z), Vector3(44.2, 0, QUEST_POSITIONS["loops"].z)])
 
-func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy Court Continuous Paving", tint := Color("fff4de"), flat := false) -> void:
+func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy Court Continuous Paving", tint := Color("e0d5ca"), flat := false) -> void:
+	paving_circles.append({"center": Vector2(center.x, center.z), "radius": radius})
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sections := 96
@@ -874,6 +914,7 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 			centers.append(point)
 	# Reserve the actual sampled curve, not only its straight control segments.
 	route_paths.append(centers)
+	paving_routes.append({"centers": centers, "half_width": width * 0.5})
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var left_edges: Array[Vector3] = []
@@ -889,23 +930,15 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 		right.y = _terrain_height(right.x, right.z) + 0.06
 		left_edges.append(left)
 		right_edges.append(right)
-	var distance_along := 0.0
-	for index in range(centers.size() - 1):
-		var current := centers[index]
-		var next := centers[index + 1]
-		var a := left_edges[index]
-		var b := right_edges[index]
-		var c := left_edges[index + 1]
-		var d := right_edges[index + 1]
-		var segment_length := current.distance_to(next)
-		var u0 := distance_along * 0.34
-		var u1 := (distance_along + segment_length) * 0.34
-		# Keep the winding upward so the same triangles remain walkable when used
-		# as a one-sided ConcavePolygonShape3D collision mesh.
-		for vertex_data in [[a, Vector2(0, u0)], [b, Vector2(1.4, u0)], [c, Vector2(0, u1)], [b, Vector2(1.4, u0)], [d, Vector2(1.4, u1)], [c, Vector2(0, u1)]]:
-			surface.set_uv(vertex_data[1])
-			surface.add_vertex(vertex_data[0])
-		distance_along += segment_length
+	# Same world-space mapping on ribbons, junctions, end caps and plaza.
+	for i in range(centers.size() - 1):
+		var a := left_edges[i]
+		var b := right_edges[i]
+		var c := left_edges[i + 1]
+		var d := right_edges[i + 1]
+		for point: Vector3 in [a, b, c, b, d, c]:
+			surface.set_uv(Vector2(point.x, point.z) * 0.33)
+			surface.add_vertex(point)
 	_add_road_end_cap(surface, centers[0], centers[0] - centers[1], width)
 	_add_road_end_cap(surface, centers[-1], centers[-1] - centers[-2], width)
 	surface.generate_normals()
@@ -915,7 +948,7 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 	var material := _cached_material("path-ribbon", func() -> Material:
 		var shared := StandardMaterial3D.new()
 		shared.albedo_texture = load("res://assets/textures/academy_cobblestone_light.png")
-		shared.albedo_color = Color("fff4de")
+		shared.albedo_color = Color("e0d5ca")
 		shared.cull_mode = BaseMaterial3D.CULL_DISABLED
 		shared.roughness = 0.92
 		return shared)
@@ -940,7 +973,7 @@ func _add_road_end_cap(surface: SurfaceTool, center: Vector3, outward: Vector3, 
 		point_a.y = _terrain_height(point_a.x, point_a.z) + 0.06
 		point_b.y = _terrain_height(point_b.x, point_b.z) + 0.06
 		for point in [Vector3(center.x, center_y, center.z), point_a, point_b]:
-			surface.set_uv(Vector2(point.x, point.z) * 0.34)
+			surface.set_uv(Vector2(point.x, point.z) * 0.33)
 			surface.add_vertex(point)
 
 func _add_walkable_surface_collision(mesh: Mesh, body_name: String) -> void:
@@ -1018,10 +1051,10 @@ func _build_portal_plaza() -> void:
 	var veil := MeshInstance3D.new()
 	veil.name = "Portal Plaza Shimmer"
 	var veil_mesh := QuadMesh.new()
-	veil_mesh.size = Vector2(2.5, 2.5)
+	veil_mesh.size = Vector2(2.66, 2.66)
 	veil.mesh = veil_mesh
 	veil.position = ring.position + Vector3(0, 0, -0.035)
-	veil.rotation.x = PI * 0.5
+	# QuadMesh already faces +Z, unlike the horizontal TorusMesh.
 	var veil_material := ShaderMaterial.new()
 	veil_material.shader = load("res://shaders/portal_surface.gdshader")
 	veil_material.set_shader_parameter("portal_color", Color("6650c5"))
@@ -1059,24 +1092,39 @@ func _add_portal_runes(center: Vector3, floor_y: float) -> void:
 
 func _build_central_gardens() -> void:
 	var ground := _terrain_height(0.0, 1.5)
-	_build_fountain(Vector3(-5.0, ground, 2.4))
+	var fountain := Vector3(-5.0, ground, 2.4)
+	_build_fountain(fountain)
+	var seats: Array[Vector3] = []
 	# Formal planting islands frame the portal and leave the lesson approach clear.
 	var plants := {}
 	for side: float in [-1.0, 1.0]:
 		for index in range(8):
 			var angle := TAU * float(index) / 8.0
-			var x := side * (8.5 + cos(angle) * 1.2)
-			var z := 2.0 + sin(angle) * 1.25
-			_store_transform(plants, "Bush_Common_Flowers", Vector3(x, 0.0, z), angle, Vector3.ONE * 0.34)
-		for index in range(3):
-			var z := -2.0 + float(index) * 3.8
-			_store_transform(plants, "CommonTree_1", Vector3(side * 14.0, 0.0, z), side * 0.08, Vector3.ONE * 0.46)
+			var x := side * (10.45 + cos(angle) * 1.12)
+			var z := 3.1 + sin(angle) * 0.89
+			if not _near_courtyard_paving(Vector2(x, z), 0.8):
+				_store_transform(plants, "Bush_Common_Flowers", Vector3(x, 0.0, z), angle, Vector3.ONE * 0.34)
+		# Stagger the trees between the paths, keeping the view of the doors open.
+		for offset: Vector2 in GARDEN_TREES:
+			var point := Vector2(side * offset.x, offset.y)
+			if _near_courtyard_paving(point, 1.0):
+				continue
+			var blossom := offset.x < 13.0
+			var asset := "CherryBlossom_3" if blossom else "CommonTree_1"
+			var size := 0.53 if blossom else 0.78
+			_store_transform(plants, asset, Vector3(point.x, 0, point.y), side * offset.y, Vector3.ONE * size)
 	_scatter_asset_batches(N, plants, false)
 	for point: Vector2 in REST_AREAS:
 		var y := _terrain_height(point.x, point.y) + 0.13
 		var at := Vector3(point.x, y, point.y)
 		_build_paved_plaza(at, 1.45, "Bench Rest Paving", Color("d5bd98"), true)
 		_build_courtyard_bench(at, PI if point.x > 0 else 0.0)
+		seats.append(at)
+	var shade := preload("res://scripts/world/courtyard_shade.gd").new()
+	shade.name = "Courtyard Contact Shade"
+	var level := Vector3.UP * (ground + 0.13)
+	shade.build(seats, fountain + Vector3.UP * 0.13, QUEST_POSITIONS["portal"] + level)
+	add_child(shade)
 
 func _build_fountain(origin: Vector3) -> void:
 	var stone := StandardMaterial3D.new()
@@ -1097,13 +1145,8 @@ func _build_fountain(origin: Vector3) -> void:
 	water_mesh.height = 0.035
 	water.mesh = water_mesh
 	water.position = origin + Vector3(0, 0.43, 0)
-	var water_mat := StandardMaterial3D.new()
-	water_mat.albedo_color = Color("73d6d1")
-	water_mat.metallic = 0.18
-	water_mat.roughness = 0.22
-	water_mat.emission_enabled = true
-	water_mat.emission = Color("35aaa8")
-	water_mat.emission_energy_multiplier = 0.12
+	var water_mat := ShaderMaterial.new()
+	water_mat.shader = load("res://shaders/fountain_water.gdshader")
 	water.material_override = water_mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
@@ -1121,6 +1164,30 @@ func _build_fountain(origin: Vector3) -> void:
 	upper_bowl.position = origin + Vector3(0, 1.25, 0)
 	upper_bowl.material_override = stone
 	add_child(upper_bowl)
+	# A fine warm metal rim ties the fountain to the academy's gold details.
+	var trim := MeshInstance3D.new()
+	trim.name = "Fountain Golden Rim"
+	var trim_mesh := TorusMesh.new()
+	trim_mesh.inner_radius = 1.91
+	trim_mesh.outer_radius = 1.96
+	trim.mesh = trim_mesh
+	trim.position = origin + Vector3(0, 0.56, 0)
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color("b99656")
+	trim_mat.metallic = 0.55
+	trim_mat.roughness = 0.5
+	trim.material_override = trim_mat
+	trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(trim)
+	var streams := MeshInstance3D.new()
+	streams.name = "Fountain Arcing Water"
+	streams.mesh = _make_fountain_streams()
+	streams.position = origin
+	var stream_material := ShaderMaterial.new()
+	stream_material.shader = load("res://shaders/fountain_stream.gdshader")
+	streams.material_override = stream_material
+	streams.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(streams)
 	var gem := MeshInstance3D.new()
 	var gem_mesh := SphereMesh.new()
 	gem_mesh.radius = 0.32
@@ -1135,6 +1202,27 @@ func _build_fountain(origin: Vector3) -> void:
 	gem_mat.roughness = 0.22
 	gem.material_override = gem_mat
 	add_child(gem)
+
+func _make_fountain_streams() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segments := 18
+	for arm in range(4):
+		var angle := TAU * float(arm) / 4.0 + PI * 0.25
+		var outward := Vector3(cos(angle), 0.0, sin(angle))
+		var sideways := Vector3(-sin(angle), 0.0, cos(angle))
+		for i in range(segments):
+			var a := float(i) / float(segments)
+			var b := float(i + 1) / float(segments)
+			var p := outward * lerpf(0.31, 1.24, a) + Vector3.UP * (lerpf(1.45, 0.45, a) + sin(PI * a) * 0.38)
+			var q := outward * lerpf(0.31, 1.24, b) + Vector3.UP * (lerpf(1.45, 0.45, b) + sin(PI * b) * 0.38)
+			var width_a := lerpf(0.035, 0.07, a)
+			var width_b := lerpf(0.035, 0.07, b)
+			for data in [[p - sideways * width_a, Vector2(0, a)], [p + sideways * width_a, Vector2(1, a)], [q - sideways * width_b, Vector2(0, b)], [p + sideways * width_a, Vector2(1, a)], [q + sideways * width_b, Vector2(1, b)], [q - sideways * width_b, Vector2(0, b)]]:
+				surface.set_uv(data[1])
+				surface.add_vertex(data[0])
+	surface.generate_normals()
+	return surface.commit()
 
 func _make_fountain_basin(radius: float, height: float, segments: int) -> ArrayMesh:
 	var surface := SurfaceTool.new()
@@ -1206,9 +1294,18 @@ func _build_lesson_architecture() -> void:
 	_build_firefly_glen(QUEST_POSITIONS["while"] as Vector3)
 	_build_alchemy_lab(QUEST_POSITIONS["alchemy"] as Vector3)
 
+func _dress_lodge(origin: Vector3, workshop: bool) -> void:
+	var facade := preload("res://scripts/world/lodge_front.gd").new()
+	facade.position = origin
+	facade.name = "Foundry" if workshop else "Reading Room"
+	facade.workshop = workshop
+	add_child(facade)
+	facade.add_to_group("lodge_fronts")
+
 func _build_library_lodge(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
 	var front_z := center.z + 4.0
+	_dress_lodge(Vector3(center.x, ground, front_z), false)
 	_seal_building(Vector3(center.x, ground, center.z), Vector2(14, 8), Color("b89f80"))
 	for segment in range(-3, 4):
 		var x := center.x + float(segment) * 2.0
@@ -1247,6 +1344,7 @@ func _build_library_lodge(center: Vector3) -> void:
 func _build_robot_workshop(center: Vector3) -> void:
 	var ground := _terrain_height(center.x, center.z)
 	var front_z := center.z + 4.0
+	_dress_lodge(Vector3(center.x, ground, front_z), true)
 	_seal_building(Vector3(center.x, ground, center.z), Vector2(14, 8), Color("b89f80"))
 	for segment in range(-3, 4):
 		var x := center.x + float(segment) * 2.0
@@ -1865,15 +1963,29 @@ func _terrain_height(x: float, z: float) -> float:
 	return rise * (0.25 + broad_rolls + ridge + hillside + northern_foothills + northern_ridge) - river_channel
 
 func _build_wind_grass() -> void:
-	var grass_mesh := _make_grass_tuft()
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = true
-	multimesh.use_colors = true
-	multimesh.mesh = grass_mesh
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
 	var phases: Array[Color] = []
+	# Keep short grasses in drifts beside the benches and under the cherry trees.
+	# Independent seed keeps the rest of the world stable.
+	var garden := RandomNumberGenerator.new()
+	garden.seed = 7134
+	for side: float in [-1, 1]:
+		for bed: Vector2 in [Vector2(4.0,12.4), Vector2(6.2,9.7), Vector2(10.9,3.8), Vector2(13.4,1.9), Vector2(9.4,14.4)]:
+			for i in 84:
+				var p := bed + Vector2.from_angle(garden.randf() * TAU) * Vector2(2.45,1.44) * sqrt(garden.randf())
+				p.x *= side
+				if _near_courtyard_paving(p, 0.43) or p.distance_to(Vector2(10,18)) < 3.2:
+					continue
+				var size := garden.randf_range(0.25, 0.58)
+				var basis := Basis(Vector3.UP, garden.randf() * TAU).scaled(Vector3.ONE * size)
+				transforms.append(Transform3D(basis, Vector3(p.x, _terrain_height(p.x, p.y) - 0.015, p.y)))
+				colors.append(Color(garden.randf_range(0.24, 0.78), 1, 1))
+				phases.append(Color(garden.randf(), 0, 0, 1))
+	_add_grass_batch(transforms, colors, phases, true)
+	transforms.clear()
+	colors.clear()
+	phases.clear()
 	for index in range(3600):
 		var x := rng.randf_range(-62.0, 62.0)
 		var z := rng.randf_range(-64.0, 72.0)
@@ -1883,6 +1995,15 @@ func _build_wind_grass() -> void:
 		transforms.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value), Vector3(x, _terrain_height(x, z), z)))
 		colors.append(Color.from_hsv(rng.randf_range(0.25, 0.34), rng.randf_range(0.25, 0.48), rng.randf_range(0.66, 0.95)))
 		phases.append(Color(rng.randf(), 0, 0, 1))
+	_add_grass_batch(transforms, colors, phases, false)
+
+func _add_grass_batch(transforms: Array[Transform3D], colors: Array[Color], phases: Array[Color], detailed: bool) -> void:
+	var grass_mesh := _make_grass_tuft(detailed)
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_custom_data = true
+	multimesh.use_colors = true
+	multimesh.mesh = grass_mesh
 	multimesh.instance_count = transforms.size()
 	for index in transforms.size():
 		multimesh.set_instance_transform(index, transforms[index])
@@ -1891,7 +2012,11 @@ func _build_wind_grass() -> void:
 	var grass := MultiMeshInstance3D.new()
 	grass.name = "Wind Swept Meadow Grass"
 	grass.multimesh = multimesh
-	wind_grass = grass
+	if detailed:
+		grass.name = "Courtyard Grass"
+		courtyard_grass = grass
+	else:
+		wind_grass = grass
 	var grass_material := ShaderMaterial.new()
 	grass_material.shader = load("res://shaders/wind_grass.gdshader")
 	grass_material.set_shader_parameter("wind_strength", 0.14)
@@ -1930,18 +2055,25 @@ func _is_reserved_space(point: Vector2) -> bool:
 				return true
 	return false
 
-func _make_grass_tuft() -> ArrayMesh:
+func _make_grass_tuft(detailed: bool) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for blade_index in 3:
-		var angle := TAU * float(blade_index) / 3.0
-		var side := Vector3(cos(angle), 0, sin(angle)) * 0.058
-		var bend := Vector3(cos(angle + 0.7), 0, sin(angle + 0.7)) * 0.13
-		var bottom := Vector3.ZERO
-		var left := bottom - side
-		var right := bottom + side
-		var tip := Vector3(0, 0.62 + 0.08 * float(blade_index % 2), 0) + bend
-		surface.add_vertex(left); surface.add_vertex(right); surface.add_vertex(tip)
+	for blade_index in (7 if detailed else 3):
+		var angle := 2.39996 * blade_index
+		var axis := Vector3(cos(angle), 0, sin(angle))
+		var side := Vector3(-axis.z, 0, axis.x) * 0.036
+		var base := axis * (0.045 + 0.046 * (blade_index % 4))
+		var height := 0.32 + 0.064 * ((blade_index * 3) % 5)
+		var knee := base + Vector3.UP * height * 0.53 + axis * 0.052
+		var tip := base + Vector3.UP * height + axis * 0.19
+		if not detailed:
+			for vertex: Vector3 in [base - side, base + side, tip]:
+				surface.set_uv(Vector2(0, vertex.y / height))
+				surface.add_vertex(vertex)
+			continue
+		for point: Vector3 in [base - side, base + side, knee - side * 0.61, knee - side * 0.61, base + side, knee + side * 0.61, knee - side * 0.61, knee + side * 0.61, tip]:
+			surface.set_uv(Vector2(0, point.y / height))
+			surface.add_vertex(point)
 	surface.generate_normals()
 	return surface.commit()
 
@@ -1970,11 +2102,25 @@ func _build_nature() -> void:
 	add_child(tree_collision_body)
 	# Each garden bed is a small, deliberate cluster next to its lesson landmark.
 	var flowers := {}
+	# Low flower drifts frame the arrival court without blocking benches or routes.
+	_add_courtyard_flowers(flowers, Vector2(-6.0, 9.0))
+	_add_courtyard_flowers(flowers, Vector2(6.0, 9.0))
 	_add_flower_bed(flowers, Vector2(-39.0, -8.0), 13, "Flower_1_Group", 4.0)
 	_add_flower_bed(flowers, Vector2(39.0, -8.0), 12, "Flower_3_Group", 4.0)
 	_add_flower_bed(flowers, Vector2(-43.0, 29.0), 22, "Bush_Large_Flowers", 6.0)
 	_add_flower_bed(flowers, Vector2(-12.0, 53.0), 15, "Flower_3_Group", 7.0)
 	_add_flower_bed(flowers, Vector2(12.0, 53.0), 15, "Flower_1_Group", 7.0)
+	# Low layered beds outside the two lesson approaches.
+	for lodge: float in [-30, 30]:
+		for side: float in [-1, 1]:
+			for i in 12:
+				var x := lodge + side * (2.1 + i * 0.39)
+				var z := -19.15 + 0.28 * sin(i * 0.8)
+				if _near_courtyard_paving(Vector2(x, z), 0.85):
+					continue
+				var bush := i % 3 == 0
+				var kind := "Bush_Common_Flowers" if bush else ("Flower_1_Group" if lodge < 0 else "Flower_3_Group")
+				_store_transform(flowers, kind, Vector3(x, 0, z), i * 2.4, Vector3.ONE * (0.46 if bush else 0.32))
 	_scatter_asset_batches(N, flowers, false)
 	var ferns := {}
 	_add_flower_bed(ferns, Vector2(-40.0, 14.0), 13, "Fern_1", 5.0)
@@ -2008,6 +2154,41 @@ func _build_nature() -> void:
 		var x := -63.0 + float(index) * 11.0
 		_store_transform(distant_firs, "GiantPine_2", Vector3(x, 0.0, -59.0 - float(index % 3) * 4.0), 0, Vector3.ONE * 0.62)
 	_scatter_asset_batches(N, distant_firs, false)
+
+func _add_courtyard_flowers(groups: Dictionary, center: Vector2) -> void:
+	for index in range(32):
+		var angle := float(index) * 2.399963
+		var radius := 0.45 + sqrt(float(index) / 31.0) * 2.5
+		var point := center + Vector2(cos(angle) * radius, sin(angle) * radius * 0.65)
+		if _near_courtyard_paving(point, 0.55) or _near_lesson_or_route(point, 5.0, 2.5):
+			continue
+		var near_bench := false
+		for rest: Vector2 in REST_AREAS:
+			if point.distance_to(rest) < 2.3:
+				near_bench = true
+				break
+		if near_bench:
+			continue
+		var asset := "Flower_1_Group" if index % 3 != 0 else "Flower_3_Group"
+		var size := 0.22 + float(index % 5) * 0.018
+		_store_transform(groups, asset, Vector3(point.x, 0.0, point.y), angle, Vector3.ONE * size)
+
+func _near_courtyard_paving(point: Vector2, margin: float) -> bool:
+	# Circles and sampled ribbon centres are the same geometry used to build the
+	# paving. Include the plant's footprint so leaves stay off the cobbles too.
+	for circle: Dictionary in paving_circles:
+		if point.distance_to(circle.center) < float(circle.radius) + margin:
+			return true
+	for route: Dictionary in paving_routes:
+		var centers: Array = route.centers
+		for i in range(centers.size() - 1):
+			var a := Vector2(centers[i].x, centers[i].z)
+			var b := Vector2(centers[i + 1].x, centers[i + 1].z)
+			var edge := b - a
+			var t := clampf((point - a).dot(edge) / maxf(edge.length_squared(), 0.000001), 0.0, 1.0)
+			if point.distance_to(a + edge * t) < float(route.half_width) + margin:
+				return true
+	return false
 
 func _add_grove(groups: Dictionary, center: Vector2, count: int, radius: float, theme: String) -> void:
 	for index in range(count):
@@ -2096,6 +2277,8 @@ func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shad
 			var batch := MultiMeshInstance3D.new()
 			batch.name = "Batch_" + asset + "_" + source_mesh.name
 			batch.multimesh = multimesh
+			if asset in ["CherryBlossom_3", "CommonTree_1", "Bush_Common_Flowers", "Flower_1_Group", "Flower_3_Group"]:
+				batch.set_meta("planting_positions", placements)
 			batch.material_override = source_mesh.material_override
 			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			batch.visibility_range_end = 140.0

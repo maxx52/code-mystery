@@ -17,10 +17,27 @@ test('Kira computed the new energy but did not change the original pet',async()=
   assert.ok(await checkSanctuary(2,kira))
   const result=await diagnose(feed,kira)
   assert.match(result.levels[0],/не записан обратно/)
-  assert.deepEqual(result.rows,['Пух · энергия 4 → ожидается 7','Мая · энергия 7 → ожидается 7 ✓'])
+  assert.deepEqual(result.rows,['Пух · было 4, получилось 4, нужно 7 ✗','Мая · было 7, получилось 7, нужно 7 ✓'])
   assert.equal(await checkSanctuary(2,kira+'\nkjgfd.energy = fyre'),'')
   assert.ok(await checkSanctuary(2,'pets[0].energy = 7'))
   assert.match((await diagnose(feed,'pets[1].energy += 8')).rows[1],/15/)
+})
+test('feeding feedback explains a bounded condition and a whole-list loop',async()=>{
+  const loopCode='for(let i=0;i<pets.length;i++){ if(pets[i].energy < 7) pets[i].energy += 3 }'
+  assert.ok(await checkSanctuary(2,loopCode))
+  const loopResult=await diagnose(feed,loopCode)
+  assert.match(loopResult.levels[0],/9 < 7/)
+  assert.match(loopResult.levels[0],/0 < 7/)
+  assert.match(loopResult.levels[0],/по месту в очереди/)
+  assert.deepEqual(loopResult.comparison.map(r=>[r.before,r.actual,r.expected]),[[9,9,12],[0,3,0]])
+  const conditionCode='if(pets[0].energy < 7) pets[0].energy += 3'
+  assert.ok(await checkSanctuary(2,conditionCode))
+  const conditionResult=await diagnose(feed,conditionCode)
+  assert.deepEqual(conditionResult.comparison.map(r=>[r.before,r.actual,r.expected]),[[9,9,12],[0,0,0]])
+  assert.match(conditionResult.levels[0],/энергией 9/)
+  assert.match(conditionResult.levels[0],/порция/)
+  assert.doesNotMatch(conditionResult.levels[0],/цикл/)
+  assert.equal(await checkSanctuary(2,'for(let i=0;i<pets.length;i++){ if(i===0) pets[i].energy += 3 }'),'')
 })
 test('all lessons have guidance and distinct storage IDs',()=>{
   assert.equal(quests.length,12)
