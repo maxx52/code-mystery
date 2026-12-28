@@ -1,4 +1,5 @@
 <script setup>
+import ResetTask from './ResetTask.vue'
 import {computed} from 'vue'
 import {explain} from './pixel.js'
 import {channelVolume} from './audioSettings.js'
@@ -25,6 +26,7 @@ const speech=!!window.speechSynthesis
     <button v-if="session.record.success!==null" :disabled="busy" @click="session.replace(session.record.success)">Восстановить успешное решение</button>
     <button :disabled="busy||session.level===3" @click="session.hint">🐉 Подсказка {{Math.min(3,session.level+1)}} из 3</button>
   </div>
+  <ResetTask :task="session.task" :busy="busy"/>
   <div v-if="session.level" aria-live="polite">
     <p v-for="line in info.levels.slice(0,session.level)" :key="line">{{line}}</p>
     <strong v-for="row in info.rows" :key="row">{{row}}<br></strong>

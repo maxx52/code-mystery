@@ -6,9 +6,23 @@ const records = shallowReactive(new Map())
 const errors = shallowReactive(new Map())
 const keyOf = task => 'code-mystery-solutions-v1/'+task.key
 const warning = 'Не удалось сохранить на устройстве. Скопируй код перед выходом.'
-export function loadDraft(task, storage=()=>localStorage) {
-  const empty = {version:1, lesson:task.lesson, task:task.id, text:'', success:null,
+function blank(task){
+  return {version:1, lesson:task.lesson, task:task.id, text:'', success:null,
     updated:null, completed:false, attempts:0, hint:0}
+}
+const resets=shallowReactive(new Map())
+export function resetTask(task){
+  const next={...blank(task),updated:new Date().toISOString(),restart:true}
+  try {
+    localStorage.setItem(keyOf(task),JSON.stringify(next))
+  } catch {return false}
+  errors.delete(task.key)
+  records.set(task.key,next)
+  resets.set(task.key,(resets.get(task.key)||0)+1)
+  return true
+}
+export function loadDraft(task, storage=()=>localStorage) {
+  const empty=blank(task)
   try {
     const raw = storage().getItem(keyOf(task))
     if(raw===null)return empty
@@ -50,7 +64,7 @@ export function useDraft(code,lesson,index){
     state.level=0
     state.saving=false
   }
-  watch(task,t=>{
+  watch([task,()=>resets.get(task.value?.key)],([t])=>{
     reset()
     loading=true
     code.value=t?draft(t).text:''
@@ -66,7 +80,7 @@ export function useDraft(code,lesson,index){
   },{flush:'sync'})
   async function checked(ok){
     const t=task.value, text=code.value, id=++revision
-    save(t,{attempts:draft(t).attempts+1,...(ok?{success:text,completed:true}:{})})
+    save(t,{attempts:draft(t).attempts+1,...(ok?{success:text,completed:true,restart:false}:{})})
     state.feedback=null
     if(!ok){
       const result=await diagnose(t,text).catch(()=>explain(t))

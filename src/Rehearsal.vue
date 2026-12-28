@@ -1,5 +1,5 @@
 <script setup>
-import {ref,watch} from 'vue'
+import {ref,watch,onBeforeUnmount} from 'vue'
 import {useDraft} from './drafts.js'
 import {lessonTasks,rehearse} from './tasks.js'
 import StudyHelp from './StudyHelp.vue'
@@ -8,10 +8,13 @@ const props=defineProps({task:Object})
 const code=ref(''), busy=ref(false), passed=ref(false)
 const session=useDraft(code,()=>props.task.lesson,()=>lessonTasks(props.task.lesson).indexOf(props.task))
 watch(code,()=>passed.value=false)
+let live=true
+onBeforeUnmount(()=>{live=false})
 async function check(){
   busy.value=true
   try{
     passed.value=await rehearse(props.task,code.value)
+    if(!live)return
     await session.value.checked(passed.value)
   } finally {busy.value=false}
 }

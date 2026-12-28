@@ -1,4 +1,5 @@
 <script setup>
+import ResetTask from './ResetTask.vue'
 import {ref,computed,watch} from 'vue'
 import {quests} from './quests.js'
 import {lessonTasks} from './tasks.js'
@@ -18,14 +19,15 @@ watch(task,()=>repeat.value=false)
     <option v-for="q in quests" :key="q.id" :value="q.id">{{q.name}}</option>
   </select>
   <select aria-label="Задание" :value="task.key" @change="selected=$event.target.value">
-    <option v-for="t in list" :key="t.key" :value="t.key">{{t.title}}</option>
+    <option v-for="t in list" :key="t.key" :value="t.key">{{draft(t).restart?"↻ ":draft(t).completed?"✓ ":""}}{{t.title}}</option>
   </select>
   <pre v-if="task.given">{{task.given}}</pre>
   <p>{{task.instruction}}</p><p>{{task.example}}</p>
   <strong>Мой черновик</strong><pre>{{record.text || 'Пока пусто'}}</pre>
   <strong>Последнее успешное решение</strong><pre>{{record.success ?? 'Ещё нет сохранённого решения'}}</pre>
   <small>Попыток — {{record.attempts}} · Уровень подсказки — {{record.hint}}</small>
-  <button v-if="record.completed" @click="repeat=!repeat">{{repeat?'Закрыть редактор':'Повторить без XP'}}</button>
+  <ResetTask v-if="!repeat" :key="task.key" :task="task"/>
+  <button v-if="record.completed || record.restart" @click="repeat=!repeat">{{repeat?'Закрыть редактор':record.restart?'Начать заново без XP':'Повторить без XP'}}</button>
   <Rehearsal v-if="repeat" :key="task.key" :task="task"/>
 </details>
 </template>
