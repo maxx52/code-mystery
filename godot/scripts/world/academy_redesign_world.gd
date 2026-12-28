@@ -255,6 +255,7 @@ func _build_clouds() -> void:
 
 func _set_evening(enabled: bool) -> void:
 	evening_mode = enabled
+	ridge_material.albedo_color = Color("9779b0") if enabled else Color.WHITE
 	var sky := environment.sky.sky_material as ShaderMaterial
 	sky.set_shader_parameter("evening", enabled)
 	sun_light.light_color = Color("a6b0ff") if enabled else Color("ffd39d")
@@ -2077,6 +2078,89 @@ func _make_grass_tuft(detailed: bool) -> ArrayMesh:
 	surface.generate_normals()
 	return surface.commit()
 
+# A continuous skyline beyond the playable terrain. Two ridges share one draw.
+var ridge_material := StandardMaterial3D.new()
+
+func _build_skyline() -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for layer in 2:
+		var noise := FastNoiseLite.new()
+		noise.seed = 311 + layer
+		noise.frequency = 0.045
+		noise.fractal_octaves = 4
+		var previous := Vector3.ZERO
+		for i in 385:
+			var axis := Vector2.from_angle(TAU * float(i % 384) / 384.0)
+			var radius := 205.0 if layer == 0 else 144.0
+			var sample := noise.get_noise_2dv(axis * 84.0)
+			var peak := 42.0 + sample * 42.0 if layer == 0 else 16.0 + sample * 18.0
+			var current := Vector3(axis.x * radius, peak, axis.y * radius)
+			if i > 0:
+				var tint := Color("8496bb") if layer == 0 else Color("586f91")
+				var haze := Color("cfbfd2") if layer == 0 else Color("acb2c7")
+				var slope := clampf((current.y - previous.y) * 0.016, -0.07, 0.07)
+				for k in [0,1,2,2,1,3]:
+					var v := previous if k < 2 else current
+					var color := tint.lightened(slope)
+					if k % 2 == 0:
+						v.y = -10
+						color = haze
+					elif layer == 0:
+						color = color.lerp(Color("fce8df"), smoothstep(48,68,v.y))
+					surface.set_color(color)
+					surface.add_vertex(v)
+			previous = current
+	var ridge := MeshInstance3D.new()
+	ridge.name = "Valley Skyline"
+	ridge.mesh = surface.commit()
+	ridge_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ridge_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ridge_material.vertex_color_use_as_albedo = true
+	ridge.mesh.surface_set_material(0, ridge_material)
+	ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ridge)
+
+func _woodland_edges(trees: Dictionary) -> void:
+	var understory := {}
+	for side: float in [-1, 1]:
+		# Hand placed groups leave a break for the views from both doorways.
+		for point: Vector2 in [Vector2(20,-15), Vector2(18,-20), Vector2(22,-26),
+				Vector2(41,-18), Vector2(44,-24), Vector2(42,-30), Vector2(49,-22),
+				Vector2(40,-8), Vector2(46,-6), Vector2(37,-38), Vector2(29,-40)]:
+			var p := Vector2(point.x * side, point.y + side * sin(point.x))
+			if _near_lesson_or_route(p, 8.0, 4.0) or _near_courtyard_paving(p, 2.8):
+				continue
+			var turn := p.x * 2.4 + p.y
+			var blossom := (point.x == 20 or point.x == 41 or point.x == 40)
+			var kind := "CherryBlossom_3" if blossom else ("GiantPine_2" if point.y < -22 else "CommonTree_1")
+			var scale_factor := 0.48 if blossom else (0.61 if kind == "GiantPine_2" else 1.06)
+			_store_transform(trees, kind, Vector3(p.x,-0.05,p.y), turn, Vector3.ONE * scale_factor * (1.0 + 0.15 * sin(turn)))
+			for j in 6:
+				var pos := p + Vector2.from_angle(turn + j * 2.4) * (1.2 + j * 0.36)
+				if _near_courtyard_paving(pos,1.1) or _near_lesson_or_route(pos,5,2.4):
+					continue
+				var plant := ["Bush_Common_Flowers","Fern_1","Fern_2","Flower_3_Group","Grass_Wispy_Tall","Flower_1_Group"]
+				_store_transform(understory,plant[j],Vector3(pos.x,0,pos.y),turn+j,Vector3.ONE * (0.68 if j == 0 else 0.41))
+	_scatter_asset_batches(N, understory, false)
+
+func _bake_tree_shade(trees: Dictionary) -> void:
+	# Two pixels per metre. Sampled once per terrain vertex on every profile.
+	var mask := Image.create(360,360,false,Image.FORMAT_R8)
+	for species in trees:
+		for placement: Transform3D in trees[species]:
+			var center := (Vector2(placement.origin.x,placement.origin.z) + Vector2(90,90)) * 2.0
+			var radius := 7.0 if species == "GiantPine_2" else 9.0
+			for y in range(maxi(0,int(center.y)-11),mini(360,int(center.y)+12)):
+				for x in range(maxi(0,int(center.x)-11),mini(360,int(center.x)+12)):
+					var delta := Vector2(x+0.5,y+0.5) - center
+					var d := (delta - Vector2(-1.6,1.1)).length()
+					var shade := 1.0 - smoothstep(0.7,radius,d)
+					mask.set_pixel(x,y,Color(maxf(mask.get_pixel(x,y).r,shade),0,0))
+	var meadow := get_node("Sculpted Meadow") as MeshInstance3D
+	var mat := meadow.material_override as ShaderMaterial
+	mat.set_shader_parameter("tree_shade",ImageTexture.create_from_image(mask))
+
 func _build_nature() -> void:
 	# Trees form named groves around the forest gate, library garden and firefly glade.
 	var trees := {}
@@ -2084,6 +2168,8 @@ func _build_nature() -> void:
 	_add_grove(trees, Vector2(0.0, 54.0), 15, 14.0, "fireflies")
 	_add_grove(trees, Vector2(-37.0, -17.0), 7, 11.5, "library")
 	_add_grove(trees, Vector2(48.0, 5.0), 8, 12.5, "hillside")
+	_woodland_edges(trees)
+	_bake_tree_shade(trees)
 	_scatter_asset_batches(N, trees, false)
 	var tree_collision_body := StaticBody3D.new()
 	tree_collision_body.name = "Tree Trunk Collisions"
@@ -2143,13 +2229,22 @@ func _build_nature() -> void:
 			_store_transform(banks, "Grass_Wispy_Tall", Vector3(x + side * 0.56, 0, z + 0.71), float(index) * 0.36, Vector3.ONE * 0.39)
 	_scatter_asset_batches(N, banks, false)
 	# The distant ridge uses a broken silhouette of boulders and pines, never a flat horizon wall.
+	_build_skyline()
 	var mountains := {}
 	for index in range(21):
 		var x := -72.0 + float(index) * 7.2
 		var z := -77.0 - float(index % 3) * 3.2
 		var height := 1.3 + float((index * 7) % 5) * 0.27
-		_store_transform(mountains, "Rock_Big_1" if index % 2 == 0 else "Rock_Big_2", Vector3(x, -0.18, z), -0.2 + float(index % 4) * 0.1, Vector3(height * 1.8, height * 2.4, height * 1.6))
+		_store_transform(mountains, "Rock_Big_1" if index % 2 == 0 else "Rock_Big_2", Vector3(x, -0.18, z), -0.2 + float(index % 4) * 0.1, Vector3(height * 1.8, height * 1.45, height * 1.6))
+	_scatter_asset_batches(N, mountains, false)
 	var distant_firs := {}
+	for index in range(48):
+		var angle := TAU * index / 48.0 + 0.032 * sin(index * 2.3)
+		var radius := 66.0 + 6.0 * sin(index * 1.8)
+		for j in 2:
+			var pos := Vector2.from_angle(angle) * radius + Vector2.from_angle(index * 1.7 + j * 2.3) * 3.6
+			if pos.y > 44 and absf(pos.x) < 21: continue
+			_store_transform(distant_firs, "GiantPine_2", Vector3(pos.x,-0.18,pos.y), angle+j, Vector3.ONE * (0.64 + 0.23 * sin(index * 7.1 + j * 1.5)))
 	for index in range(12):
 		var x := -63.0 + float(index) * 11.0
 		_store_transform(distant_firs, "GiantPine_2", Vector3(x, 0.0, -59.0 - float(index % 3) * 4.0), 0, Vector3.ONE * 0.62)
@@ -2277,7 +2372,7 @@ func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shad
 			var batch := MultiMeshInstance3D.new()
 			batch.name = "Batch_" + asset + "_" + source_mesh.name
 			batch.multimesh = multimesh
-			if asset in ["CherryBlossom_3", "CommonTree_1", "Bush_Common_Flowers", "Flower_1_Group", "Flower_3_Group"]:
+			if asset in ["CherryBlossom_3", "CommonTree_1", "CommonTree_3", "GiantPine_2", "Fern_1", "Fern_2", "Grass_Wispy_Tall", "Bush_Common_Flowers", "Flower_1_Group", "Flower_3_Group"]:
 				batch.set_meta("planting_positions", placements)
 			batch.material_override = source_mesh.material_override
 			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

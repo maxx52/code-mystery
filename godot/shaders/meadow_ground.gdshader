@@ -5,6 +5,7 @@ uniform vec3 deep_grass : source_color = vec3(0.20, 0.42, 0.19);
 uniform vec3 sunlit_grass : source_color = vec3(0.46, 0.74, 0.29);
 uniform vec3 meadow_earth : source_color = vec3(0.42, 0.34, 0.23);
 uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D tree_shade : filter_linear, repeat_disable;
 uniform vec2 grove[3];
 varying float canopy_shade;
 varying vec2 world_xz;
@@ -12,7 +13,7 @@ varying vec2 world_xz;
 void vertex() {
 	world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	// Bake a broad cool patch per vertex, including on profiles without shadow maps.
-	canopy_shade = 0.0;
+	canopy_shade = textureLod(tree_shade, world_xz / 180.0 + 0.5, 0.0).r;
 	vec2 lawn = vec2(abs(world_xz.x), world_xz.y);
 	for (int i = 0; i < 3; i++) {
 		float d = distance(lawn, grove[i]);
