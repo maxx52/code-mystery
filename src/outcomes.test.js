@@ -5,10 +5,12 @@ import {archiveKey,freshStart} from './freshStart.js'
 import {diagnose} from './pixel.js'
 
 test('reset archives only learning data and never repeats',()=>{
- const s={'code-mystery-progress-v1':'["portal"]','code-mystery-solutions-v1/portal/mission':'old','code-mystery-audio-v1':'keep',other:'keep'}
+ const s={'code-mystery-first-steps-v1':'done','code-mystery-progress-v1':'["portal"]','code-mystery-solutions-v1/portal/mission':'old','code-mystery-audio-v1':'keep',other:'keep'}
  Object.setPrototypeOf(s,{getItem(k){return this[k]??null},setItem(k,v){this[k]=v},removeItem(k){delete this[k]}})
  assert.ok(freshStart(s))
  assert.equal(s['code-mystery-progress-v1'],undefined)
+ assert.equal(s['code-mystery-first-steps-v1'],undefined)
+ assert.equal(JSON.parse(s[archiveKey])['code-mystery-first-steps-v1'],'done')
  assert.equal(JSON.parse(s[archiveKey])['code-mystery-solutions-v1/portal/mission'],'old')
  assert.equal(s['code-mystery-audio-v1'],'keep')
  assert.equal(s.other,'keep')

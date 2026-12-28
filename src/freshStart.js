@@ -1,4 +1,4 @@
-const keys = new Set(['progress','mastery','crystals','alchemy','spells','achievements',
+const keys = new Set(['first-steps','progress','mastery','crystals','alchemy','spells','achievements',
   'magic-library','sanctuary','tower'].map(name=>'code-mystery-'+name+'-v1'))
 export const archiveKey='code-mystery-archive-20261228'
 export function freshStart(storage) {

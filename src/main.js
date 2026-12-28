@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import App from './App.vue'
+import App from './Course.vue'
 import './style.css'
 import { freshStart } from './freshStart.js'
 
