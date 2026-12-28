@@ -1,10 +1,11 @@
+import {bearing} from './navigation.js'
 import {SceneLoader} from '@babylonjs/core'
 import {decorateCourtyard} from './courtyardArt.js';
 import {loadModel} from './models.js';
 import { Engine, Scene, ArcRotateCamera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, TransformNode, GlowLayer, DynamicTexture, PointLight, Vector4, DefaultRenderingPipeline } from '@babylonjs/core';
 import { crystalColors } from "./arrayPractice.js";
 import { runicColors } from "./runicHall.js";
-export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffect,getCrystalCount=()=>0,getLibraryCount=()=>0,getTowerCount=()=>0,getRuneCount=()=>0}){
+export function createWorld(canvas, {getGoal=()=>null,onBearing=()=>{},onNearby,onInteract,isPaused,isDone,onEffect,getCrystalCount=()=>0,getLibraryCount=()=>0,getTowerCount=()=>0,getRuneCount=()=>0}){
  const engine=new Engine(canvas,true,{stencil:true},true), scene=new Scene(engine);
  scene.clearColor=new Color4(.65,.79,.92,1);scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.009;scene.fogColor=new Color3(.65,.79,.92);
  const camera=new ArcRotateCamera('camera',-Math.PI/2,1.32,12,new Vector3(0,2.1,0),scene);
@@ -248,12 +249,25 @@ export function createWorld(canvas, {onNearby,onInteract,isPaused,isDone,onEffec
  window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',clear);window.addEventListener('resize',resize);
  const observer=new ResizeObserver(resize);observer.observe(canvas.parentElement);
  function step(dx,dz){const x=avatar.position.x+dx,z=avatar.position.z+dz;if(Math.abs(x)>32||Math.abs(z)>32||obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+.4))return;avatar.position.x=x;avatar.position.z=z}
+ let lastBearing=0
  engine.runRenderLoop(()=>{const dt=Math.min(engine.getDeltaTime()/1000,.05);phase+=dt;let moving=false;if(isPaused())clear();else{let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));if(x||z){const forward=camera.target.subtract(camera.position);forward.y=0;forward.normalize();const right=new Vector3(forward.z,0,-forward.x);const dir=forward.scale(z).add(right.scale(x)).normalize();const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?8:4.5;step(dir.x*dt*speed,0);step(0,dir.z*dt*speed);avatar.rotation.y=Math.atan2(dir.x,dir.z);moving=true}if(keys.has('Space')&&jump===0){velocity=5;jump=.001}}
  if(jump>0){jump=Math.max(0,jump+velocity*dt);velocity-=13*dt}avatar.position.y=jump;legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(phase*12+i*Math.PI)*.65:0);arms.forEach((l,i)=>l.position.z=moving?Math.sin(phase*12+i*Math.PI)*.13:0);
  if(heroModel){const groups=heroModel.animations;const next=groups.find(a=>moving?/walk|run/i.test(a.name):/idle/i.test(a.name));if(next&&next!==activeAnimation){activeAnimation?.stop();next.start(true);activeAnimation=next}}
  const offset=new Vector3(1.65,0,-1.25);const target=avatar.position.add(offset);target.y=1.7+Math.sin(phase*3)*.22;dragon.position.copyFrom(Vector3.Lerp(dragon.position,target,Math.min(1,dt*3)));dragon.rotation.y=avatar.rotation.y;wings.forEach((w,i)=>w.rotation.z=Math.sin(phase*13)*.65*(i?1:-1));
  camera.target.copyFrom(Vector3.Lerp(camera.target,avatar.position.add(new Vector3(0,2.1,0)),Math.min(1,dt*9)));
- const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}for(const s of sites){updateMagic(s,dt,phase);if(s.pets){s.art.position.y=1.65+.12*Math.sin(phase*2);s.pets.forEach((p,i)=>p.position.y=(i===2?1.4:.1)+Math.abs(Math.sin(phase*4+i))*(isDone(s.id)?.52:.06))}if(s.id==='forest')s.art.rotation.y+=dt*.5}courtyard.tick(phase,isDone('portal'));for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
+ const n=sites.find(s=>Math.hypot(s.x-avatar.position.x,s.z-avatar.position.z)<3);if(n!==nearest){nearest=n;onNearby(n?.id||null)}
+ if(performance.now()-lastBearing>=60){
+   lastBearing=performance.now()
+   const id=getGoal(), goal=sites.find(s=>s.id===id)
+   if(goal){
+     const x=goal.x-avatar.position.x,z=goal.z-avatar.position.z
+     const f=camera.target.subtract(camera.position)
+     f.y=0
+     f.normalize()
+     onBearing({id,...bearing(x*f.z-z*f.x,x*f.x+z*f.z,n===goal)})
+   }
+ }
+ for(const s of sites){updateMagic(s,dt,phase);if(s.pets){s.art.position.y=1.65+.12*Math.sin(phase*2);s.pets.forEach((p,i)=>p.position.y=(i===2?1.4:.1)+Math.abs(Math.sin(phase*4+i))*(isDone(s.id)?.52:.06))}if(s.id==='forest')s.art.rotation.y+=dt*.5}courtyard.tick(phase,isDone('portal'));for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
  return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
 }
 

@@ -1,4 +1,8 @@
 <script setup>
+import QuestCompass from './QuestCompass.vue'
+import {nextLesson} from './navigation.js'
+const pose=ref(null), yaw=ref(0.09), classic=ref(null), worldPanel=ref(false)
+const goal=computed(()=>nextLesson(quests,done.value,pending))
 import FirstSteps from './FirstSteps.vue'
 const props=defineProps({startPortal:Boolean})
 import LibraryPractice from './LibraryPractice.vue'
@@ -144,9 +148,14 @@ function stopGodotHandshake(){if(godotHandshake){clearInterval(godotHandshake);g
 function startGodotHandshake(){stopGodotHandshake();sendGodotHello();let tries=0;godotHandshake=setInterval(()=>{sendGodotHello();tries+=1;if(tries>=40)stopGodotHandshake()},500)}
 function focusGodotFrame(){nextTick(()=>{const frame=godotFrame.value;if(!frame)return;frame.focus();try{frame.contentWindow?.focus();frame.contentDocument?.querySelector('canvas')?.focus()}catch{}})}
 function notifyGodotModal(opened){const target=godotFrame.value?.contentWindow;if(target)target.postMessage({source:'code-mystery-vue',payload:{type:'ui_modal',opened}},window.location.origin);if(!opened)focusGodotFrame()}
-function startBabylon(){if(!canvas.value||godotMode.value)return;try{world=createWorld(canvas.value,{onNearby:id=>{nearby.value=id;if(id)dialog.value="Рядом: "+quests.find(q=>q.id===id)?.name+". Нажми E."},onInteract:openQuest,isPaused:()=>!!active.value,isDone:id=>done.value.includes(id),getCrystalCount:()=>arrayCount.value,getLibraryCount:()=>libraryCount.value,getTowerCount:()=>towerCount.value,getRuneCount:()=>spellCount.value})}catch(e){error.value="Не удалось запустить 3D. Проверь поддержку WebGL и аппаратное ускорение браузера.";console.error(e)}}
-function toggleGodot(){godotMode.value=!godotMode.value;bookOpen.value=false;settingsOpen.value=false;if(godotMode.value){world?.dispose();world=null;nextTick(()=>{sendGodotProgress();startGodotHandshake();focusGodotFrame()})}else{stopGodotHandshake();nextTick(startBabylon)}}
-function onGodotMessage(event){const message=event.data;if(event.origin!==window.location.origin||event.source!==godotFrame.value?.contentWindow||message?.source!=='code-mystery-godot')return;const payload=message.payload||{};if(payload.type==='godot_ready'){stopGodotHandshake();sendGodotProgress();requestAnimationFrame(sendGodotProgress)}if(payload.type==='quest_request'&&quests.some(q=>q.id===payload.questId))openQuest(payload.questId)}
+function startBabylon(){if(!canvas.value||godotMode.value)return;try{world=createWorld(canvas.value,{getGoal:()=>goal.value,onBearing:r=>classic.value=r,onNearby:id=>{nearby.value=id;if(id)dialog.value="Рядом: "+quests.find(q=>q.id===id)?.name+". Нажми E."},onInteract:openQuest,isPaused:()=>!!active.value,isDone:id=>done.value.includes(id),getCrystalCount:()=>arrayCount.value,getLibraryCount:()=>libraryCount.value,getTowerCount:()=>towerCount.value,getRuneCount:()=>spellCount.value})}catch(e){error.value="Не удалось запустить 3D. Проверь поддержку WebGL и аппаратное ускорение браузера.";console.error(e)}}
+function toggleGodot(){pose.value=null;yaw.value=0.09;worldPanel.value=false;classic.value=null;godotMode.value=!godotMode.value;bookOpen.value=false;settingsOpen.value=false;if(godotMode.value){world?.dispose();world=null;nextTick(()=>{sendGodotProgress();startGodotHandshake();focusGodotFrame()})}else{stopGodotHandshake();nextTick(startBabylon)}}
+function onGodotMessage(event){const message=event.data;if(event.origin!==window.location.origin||event.source!==godotFrame.value?.contentWindow||message?.source!=='code-mystery-godot')return;const payload=message.payload||{}
+if(payload.type==='player_state' && Number.isFinite(payload.position?.x) && Number.isFinite(payload.position?.z))
+ pose.value={x:payload.position.x,z:payload.position.z,grounded:payload.grounded}
+if(payload.type==='camera_state' && Number.isFinite(payload.yaw))yaw.value=payload.yaw
+if(payload.type==='ui_panel')worldPanel.value=!!payload.opened
+if(payload.type==='godot_ready'){stopGodotHandshake();sendGodotProgress();requestAnimationFrame(sendGodotProgress)}if(payload.type==='quest_request'&&quests.some(q=>q.id===payload.questId))openQuest(payload.questId)}
 watch(done,v=>{try{localStorage.setItem("code-mystery-progress-v1",JSON.stringify(v))}catch{};sendGodotProgress()})
 watch(mastered,v=>{try{localStorage.setItem('code-mystery-mastery-v1',JSON.stringify(v))}catch{};sendGodotProgress()})
 watch(arrayCount,value=>{try{localStorage.setItem(ARRAY_PROGRESS_KEY,String(value))}catch{};sendGodotProgress()})
@@ -213,7 +222,9 @@ watch(code,()=>{passed.value=false;result.value=''},{flush:'sync'})
 <div class="shell" :class="{'godot-fullscreen':godotMode}">
 <header class="topbar"><div class="brand"><span class="star">✦</span><div><h1>CODE MYSTERY</h1><p>Академия тайного кода · Глава I</p></div></div><div class="stats"><span>💎 {{xp}} XP</span><span>✦ Уровень {{level}}</span><span>🏆 {{done.length}}/{{quests.length}}</span></div><button class="tag sound-button" @click="settingsOpen=true" aria-label="Открыть настройки звука">🔊 Звук</button><nav v-if="godotMode" class="game-actions" aria-label="Игровое меню"><button @click="bookOpen=!bookOpen;settingsOpen=false">Книга</button><button @click="settingsOpen=!settingsOpen;bookOpen=false">Настройки</button><button class="muted" @click="toggleGodot">Выйти</button></nav></header>
 <main class="layout"><section class="card world"><div class="heading"><div><h2>Затерянная Академия</h2><p>Исследуй мир и возвращай ему магию!</p></div><button class="tag world-switch" @click="toggleGodot">{{godotMode?'Вернуться к текущей карте':'Открыть новую локацию Godot'}}</button></div>
-<div class="viewport"><canvas v-show="!godotMode" ref="canvas" tabindex="0" aria-label="Трёхмерный мир Академии"></canvas><iframe v-if="godotMode" ref="godotFrame" class="godot-frame" src="/godot/index.html" title="Новая локация Академии Godot" allow="fullscreen 'self'; gamepad 'self'" allowfullscreen tabindex="0" @load="()=>{sendGodotProgress();startGodotHandshake();focusGodotFrame()}"></iframe><p v-if="error" class="note">{{error}}</p></div>
+<div class="viewport"><canvas v-show="!godotMode" ref="canvas" tabindex="0" aria-label="Трёхмерный мир Академии"></canvas><iframe v-if="godotMode" ref="godotFrame" class="godot-frame" src="/godot/index.html" title="Новая локация Академии Godot" allow="fullscreen 'self'; gamepad 'self'" allowfullscreen tabindex="0" @load="()=>{sendGodotProgress();startGodotHandshake();focusGodotFrame()}"></iframe>
+<QuestCompass v-if="goal && !quest && !settingsOpen && !bookOpen && !worldPanel" :goal="goal" :godot="godotMode" :pose="pose" :yaw="yaw" :classic="classic"/>
+<p v-if="error" class="note">{{error}}</p></div>
 <div class="dialog"><span>🐉</span><p><strong>Пиксель · твой наставник</strong><br>{{dialog}}</p></div>
 <div class="controls"><small>WASD — движение · Shift — бег · Space — прыжок · E — взаимодействие · мышь — камера</small><button :disabled="!nearby" @click="interact">{{nearby?'✧ Исследовать':'Подойди к артефакту'}}</button></div>
 <div class="dpad"><button @click="move(0,-1)">↑</button><div><button @click="move(-1,0)">←</button><button @click="move(0,1)">↓</button><button @click="move(1,0)">→</button></div></div>

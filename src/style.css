@@ -29,3 +29,4 @@
 
 .open-solutions{position:fixed;right:14px;bottom:14px;z-index:4;font-size:14px;padding:8px 14px;background:#28213fed;border:1px solid #e8d39a88}
 .modal .note{overflow-wrap:anywhere}
+.shell:not(.godot-fullscreen) .viewport{position:relative}
