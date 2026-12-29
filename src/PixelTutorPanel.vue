@@ -154,7 +154,6 @@ onBeforeUnmount(()=>{clearInterval(timer);stopSpeech()})
 
   <div class="pixel-speech"><button type="button" @click="speak">🔊 Озвучить объяснение</button><button class="muted" type="button" @click="stopSpeech">■ Остановить</button></div>
 </section>
-<button v-else type="button" class="pixel-open" @click="open=true" aria-expanded="false">🐉 Помощь Пикселя</button>
 </template>
 
 <style scoped>

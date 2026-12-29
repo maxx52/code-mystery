@@ -23,3 +23,11 @@
 - Тесты: `npm.cmd test` — 103/103 PASS. `npm.cmd run build` — PASS.
 - Ограничение: реальные QuickJS step snapshots не включены после GC lifetime crash в экспериментальной реализации; debugger остаётся Acorn-based and explicitly not executing data-changing code.
 - Продолжение: add Edge UI script for lesson 11 and four resolutions.
+
+## Этап 3 — Edge, отчёт и финальная проверка
+
+- Выполнено: Edge temp-profile script проверил реальный code of lesson 11, помощь, actions, static debugger, theory routing, draft/level persistence and four resolutions; screenshots и JSON written to `docs/learning/learning-quality-9.4/`.
+- Изменённые файлы: `scripts/learning/pixel94-edge.cjs`, `src/pixelTutor.test.js`, `AGENTS.md`, `docs/learning/learning-quality-9.4-report.md`, status file.
+- Тесты: `npm.cmd test` — 103/103 PASS. `npm.cmd run build` — PASS. Edge script — PASS for implemented capabilities; no page errors.
+- Ограничения: actual QuickJS visual tracer NOT TESTED/NOT IMPLEMENTED due runtime crash and explicitly documented; native zoom/storage denied Edge remain NOT TESTED where no reproducible mechanism.
+- Готово продолжение после обрыва: commit, git diff check, push origin/feat/godot-migration, leave Vite server running.

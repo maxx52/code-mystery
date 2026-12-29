@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { analyzeDraft, tutorAnswer } from './pixelTutor.js'
 
 test('analyzer reports syntax locations instead of executing code', () => {
@@ -35,6 +36,19 @@ test('analyzer recognizes undeclared names and keeps unknown values unknown', ()
   const result = analyzeDraft('const total = missing + 1;')
   assert.ok(result.undeclared.includes('missing'))
   assert.ok(result.variables.find(v => v.name === 'total').known === false)
+})
+
+test('shared tutor UI exposes every required action and debugger controls', () => {
+  const source = fs.readFileSync(new URL('./PixelTutorPanel.vue', import.meta.url), 'utf8')
+  for(const label of ['Я не понимаю задание','Объясни проще','Что я сделал правильно?','Где моя ошибка?','Разбери мой код','Покажи, как работает программа','Приведи другой пример','Повторить теорию','Озвучить объяснение'])assert.match(source,new RegExp(label.replace(/[?]/g,'\\?')))
+  for(const label of ['Запустить','Следующий шаг','Предыдущий шаг','Пауза','Начать заново'])assert.match(source,new RegExp(label))
+  assert.doesNotMatch(source,/\.click\(|eval\s*\(|new Function/)
+})
+
+test('tutor level uses isolated existing-task localStorage key and no XP', () => {
+  const source = fs.readFileSync(new URL('./PixelTutorPanel.vue', import.meta.url), 'utf8')
+  assert.match(source,/code-mystery-pixel-v1\//)
+  assert.doesNotMatch(source,/XP|xp\+|award|reward/)
 })
 
 test('tutor actions never return solution or write to editor', () => {

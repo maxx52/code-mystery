@@ -1,0 +1,96 @@
+{
+  "profile": "C:\\Users\\gospe\\AppData\\Local\\Temp\\cm94-pixel-ZABSxJ",
+  "hasLoop": true,
+  "hasMember": true,
+  "noSolution": false,
+  "draftPreserved": true,
+  "levelSaved": true,
+  "snapshotVisible": 1,
+  "errors": [],
+  "sizeResults": [
+    {
+      "width": 1024,
+      "height": 600,
+      "frame": {
+        "innerWidth": 1024,
+        "innerHeight": 600,
+        "reader": {
+          "left": 102,
+          "right": 922,
+          "top": 0,
+          "bottom": 600
+        },
+        "editor": {
+          "left": 132.8000030517578,
+          "right": 876.0000152587891,
+          "top": 1708.0374755859375,
+          "bottom": 1868.0374755859375
+        },
+        "overflowX": false
+      }
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "frame": {
+        "innerWidth": 1280,
+        "innerHeight": 720,
+        "reader": {
+          "left": 230,
+          "right": 1050,
+          "top": 14.40000057220459,
+          "bottom": 705.6000127792358
+        },
+        "editor": {
+          "left": 260.8000183105469,
+          "right": 1004.0000305175781,
+          "top": 1738.6375732421875,
+          "bottom": 1898.6375732421875
+        },
+        "overflowX": false
+      }
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "frame": {
+        "innerWidth": 1366,
+        "innerHeight": 768,
+        "reader": {
+          "left": 273.20001220703125,
+          "right": 1093.2000122070312,
+          "top": 15.362500190734863,
+          "bottom": 752.6375246047974
+        },
+        "editor": {
+          "left": 304,
+          "right": 1047.2000122070312,
+          "top": 1739.5999755859375,
+          "bottom": 1899.5999755859375
+        },
+        "overflowX": false
+      }
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "frame": {
+        "innerWidth": 1920,
+        "innerHeight": 1080,
+        "reader": {
+          "left": 550,
+          "right": 1370,
+          "top": 80,
+          "bottom": 1000
+        },
+        "editor": {
+          "left": 580.7999877929688,
+          "right": 1324,
+          "top": 1804.237548828125,
+          "bottom": 1964.237548828125
+        },
+        "overflowX": false
+      }
+    }
+  ]
+}
