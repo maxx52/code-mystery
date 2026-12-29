@@ -12,6 +12,11 @@ func run() -> void:
 		push_error("Missing sky controls, windows or lamps")
 		quit(1)
 		return
+	if not toggle.button_pressed or not world.evening_mode or world.observatory.mesh.get_surface_count() != 2:
+		push_error("Expected twilight and the two observatory surfaces on startup")
+		quit(1)
+		return
+	toggle.button_pressed = false
 	var initial: Vector3 = world.player.global_position
 	for profile in 3:
 		world._apply_graphics_profile(profile)

@@ -44,6 +44,7 @@ var animated_props: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var academy_glass: Array[StandardMaterial3D] = []
 var evening_mode := false
+var observatory := preload("res://scripts/world/academy_spires.gd").new()
 var environment: Environment
 var sun_light: DirectionalLight3D
 var grass_batches: Array[MultiMeshInstance3D] = []
@@ -91,15 +92,16 @@ func _ready() -> void:
 	player = PLAYER_SCENE.instantiate()
 	player.position = Vector3(0, _terrain_height(0, 14) + 0.06, 14)
 	add_child(player)
-	player.camera_pivot.rotation = Vector3(-0.08, 0.09, 0)
+	player.camera_pivot.rotation = Vector3(0.048, 0.12, 0)
 	var spring_arm: SpringArm3D = player.get_node("CameraPivot/SpringArm3D")
 	spring_arm.spring_length = 7.4
 	var opening_camera: Camera3D = player.get_node("CameraPivot/SpringArm3D/Camera3D")
-	opening_camera.fov = 52.0
+	opening_camera.fov = 59.0
 	GodotVueBridge.report_camera_state(player.camera_pivot.rotation.y, player.camera_pivot.rotation.x, spring_arm.spring_length)
 	pixel = PIXEL_SCENE.instantiate()
 	pixel.position = Vector3(1.1, 1.8, 8)
 	add_child(pixel)
+	pixel.follow_offset.x = 1.15
 	pixel.set("follow_target", player)
 	hud = HUD_SCENE.instantiate()
 	add_child(hud)
@@ -124,7 +126,7 @@ func _ready() -> void:
 	_startup_mark("bridge")
 	if OS.has_feature("web"):
 		RenderingServer.frame_post_draw.connect(_startup_mark.bind("draw"), CONNECT_ONE_SHOT)
-	if "--evening" in OS.get_cmdline_user_args():
+	if "--day" not in OS.get_cmdline_user_args():
 		hud.find_child("Evening", true, false).button_pressed = true
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--capture-plaza-views="):
@@ -255,18 +257,19 @@ func _build_clouds() -> void:
 
 func _set_evening(enabled: bool) -> void:
 	evening_mode = enabled
+	observatory.set_evening(enabled)
 	var sky := environment.sky.sky_material as ShaderMaterial
 	sky.set_shader_parameter("evening", enabled)
-	sun_light.light_color = Color("a6b0ff") if enabled else Color("ffd39d")
-	sun_light.light_energy = 0.46 if enabled else 0.92
+	sun_light.light_color = Color("cbbaff") if enabled else Color("ffd39d")
+	sun_light.light_energy = 0.56 if enabled else 0.92
 	environment.ambient_light_color = Color("9688ce") if enabled else Color("fff0d6")
-	environment.fog_light_color = Color("58497e") if enabled else Color("bcafbb")
+	environment.fog_light_color = Color("896ba4") if enabled else Color("bcafbb")
 	for lamp in get_tree().get_nodes_in_group("entrance_lights"):
 		lamp.light_energy = 1.35 if enabled else 0.24
 	get_tree().call_group("lodge_fronts", "set_evening", enabled)
 	for glass: StandardMaterial3D in academy_glass:
 		glass.emission = Color("ffac49") if enabled else Color("65aabf")
-		glass.emission_energy_multiplier = 0.75 if enabled else 0.12
+		glass.emission_energy_multiplier = 1.25 if enabled else 0.12
 	_update_ambient()
 
 func _update_ambient() -> void:
@@ -574,6 +577,8 @@ func _build_academy() -> void:
 	entrance.name = "Academy Star Gate"
 	entrance.position.z = front_z
 	add_child(entrance)
+	observatory.build()
+	add_child(observatory)
 	_build_academy_collision()
 
 func _add_stained_glass(at: Vector3, scale_value: float) -> void:
@@ -1039,11 +1044,11 @@ func _build_portal_plaza() -> void:
 	ring.position = Vector3(center.x, floor_y + 2.38, center.z - 1.09)
 	ring.rotation.x = PI * 0.5
 	var ring_material := StandardMaterial3D.new()
-	ring_material.albedo_color = Color("d6b8ff")
+	ring_material.albedo_color = Color("ffd986")
 	ring_material.metallic = 0.42
 	ring_material.roughness = 0.28
 	ring_material.emission_enabled = true
-	ring_material.emission = Color("9c6bee")
+	ring_material.emission = Color("ffbe51")
 	ring_material.emission_energy_multiplier = 0.7
 	ring.material_override = ring_material
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1051,21 +1056,20 @@ func _build_portal_plaza() -> void:
 	var veil := MeshInstance3D.new()
 	veil.name = "Portal Plaza Shimmer"
 	var veil_mesh := QuadMesh.new()
-	veil_mesh.size = Vector2(2.66, 2.66)
+	veil_mesh.size = Vector2(3.99, 3.99)
 	veil.mesh = veil_mesh
 	veil.position = ring.position + Vector3(0, 0, -0.035)
 	# QuadMesh already faces +Z, unlike the horizontal TorusMesh.
 	var veil_material := ShaderMaterial.new()
 	veil_material.shader = load("res://shaders/portal_surface.gdshader")
-	veil_material.set_shader_parameter("portal_color", Color("6650c5"))
 	veil.material_override = veil_material
 	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(veil)
 	var light := OmniLight3D.new()
-	light.name = "Portal Violet Bounce"
+	light.name = "Portal Turquoise Bounce"
 	light.position = ring.position + Vector3(0, 0, 0.7)
-	light.light_color = Color("c4a0ff")
-	light.light_energy = 0.35
+	light.light_color = Color("46faff")
+	light.light_energy = 2.4
 	light.omni_range = 6.0
 	add_child(light)
 	_add_portal_runes(center, floor_y)
@@ -2103,6 +2107,8 @@ func _build_nature() -> void:
 	# Each garden bed is a small, deliberate cluster next to its lesson landmark.
 	var flowers := {}
 	# Low flower drifts frame the arrival court without blocking benches or routes.
+	_add_courtyard_flowers(flowers, Vector2(-3.45, 12.6))
+	_add_courtyard_flowers(flowers, Vector2(3.45, 12.6))
 	_add_courtyard_flowers(flowers, Vector2(-6.0, 9.0))
 	_add_courtyard_flowers(flowers, Vector2(6.0, 9.0))
 	_add_flower_bed(flowers, Vector2(-39.0, -8.0), 13, "Flower_1_Group", 4.0)
@@ -2142,13 +2148,9 @@ func _build_nature() -> void:
 			_store_transform(banks, rock, Vector3(x, -0.14, z), float(index) * 0.63, Vector3(0.51, 0.33, 0.57))
 			_store_transform(banks, "Grass_Wispy_Tall", Vector3(x + side * 0.56, 0, z + 0.71), float(index) * 0.36, Vector3.ONE * 0.39)
 	_scatter_asset_batches(N, banks, false)
-	# The distant ridge uses a broken silhouette of boulders and pines, never a flat horizon wall.
-	var mountains := {}
-	for index in range(21):
-		var x := -72.0 + float(index) * 7.2
-		var z := -77.0 - float(index % 3) * 3.2
-		var height := 1.3 + float((index * 7) % 5) * 0.27
-		_store_transform(mountains, "Rock_Big_1" if index % 2 == 0 else "Rock_Big_2", Vector3(x, -0.18, z), -0.2 + float(index % 4) * 0.1, Vector3(height * 1.8, height * 2.4, height * 1.6))
+	var ridges := preload("res://scripts/world/valley_ridges.gd").new()
+	ridges.build()
+	add_child(ridges)
 	var distant_firs := {}
 	for index in range(12):
 		var x := -63.0 + float(index) * 11.0
@@ -2160,6 +2162,8 @@ func _add_courtyard_flowers(groups: Dictionary, center: Vector2) -> void:
 		var angle := float(index) * 2.399963
 		var radius := 0.45 + sqrt(float(index) / 31.0) * 2.5
 		var point := center + Vector2(cos(angle) * radius, sin(angle) * radius * 0.65)
+		if Vector2(absf(point.x),point.y).distance_to(Vector2(3.35,13.25)) < 0.56:
+			continue
 		if _near_courtyard_paving(point, 0.55) or _near_lesson_or_route(point, 5.0, 2.5):
 			continue
 		var near_bench := false
