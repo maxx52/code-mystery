@@ -1,8 +1,9 @@
 <script setup>
 import {ref,onBeforeUnmount} from 'vue'
 import {stages,validateWhile} from './whilePractice.js'
-const emit=defineEmits(['complete','repeat'])
-const index=ref(0),code=ref(''),message=ref(''),passed=ref(false),finished=ref(false)
+const emit=defineEmits(['complete','repeat','advance'])
+const props=defineProps({count:Number})
+const index=ref(props.count),code=ref(''),message=ref(''),passed=ref(false),finished=ref(false)
 const checking=ref(false)
 let mounted=true
 onBeforeUnmount(()=>{mounted=false})
@@ -14,7 +15,7 @@ async function check(){
   session.value.checked(correct)
  checking.value=false
  if(correct){passed.value=true;message.value='✨ '+stages[index.value].success}else{passed.value=false}}
-function next(){if(!passed.value)return;if(index.value===stages.length-1){finished.value=true;emit('complete');return}index.value++;message.value='';passed.value=false}
+function next(){if(passed.value)emit('advance')}
 import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 import {useDraft} from './drafts.js'

@@ -175,7 +175,7 @@ export function createWorld(canvas, {getGoal=()=>null,onBearing=()=>{},onNearby,
  if(s.id==='forest'){s.gates=[-1,1].map(side=>{const pivot=new TransformNode('gate hinge',scene);pivot.position.set(s.x+side*2,0,s.z-2);for(let i=0;i<5;i++)box('gate bar',.13,2.6,.15,wood,-side*(i*.38+.15),1.3,0,pivot);box('gate rail',2,.16,.18,gold,-side,1.9,0,pivot);return pivot});}
  }
  function updateMagic(s,dt,phase){
- const done=isDone(s.id);if(done&&!s.activated){s.activated=true;onEffect?.(s.id)}
+ const done=isDone(s.id);if(!done)s.activated=false;if(done&&!s.activated){s.activated=true;onEffect?.(s.id)}
  s.progress=Math.min(1,Math.max(0,s.progress+(done?dt:-dt)*.8));
  const p=s.progress;s.ring.material=done?cyan:magic;
  s.sparks.forEach((m,i)=>{m.setEnabled(done);const a=phase*1.6+i*Math.PI/6;m.position.set(s.x+Math.cos(a)*(1.3+.3*Math.sin(phase+i)),.8+(i%4)*.5+.25*Math.sin(phase*3+i),s.z+Math.sin(a)*1.3)});
@@ -268,6 +268,6 @@ export function createWorld(canvas, {getGoal=()=>null,onBearing=()=>{},onNearby,
    }
  }
  for(const s of sites){updateMagic(s,dt,phase);if(s.pets){s.art.position.y=1.65+.12*Math.sin(phase*2);s.pets.forEach((p,i)=>p.position.y=(i===2?1.4:.1)+Math.abs(Math.sin(phase*4+i))*(isDone(s.id)?.52:.06))}if(s.id==='forest')s.art.rotation.y+=dt*.5}courtyard.tick(phase,isDone('portal'));for(const f of fireflies){const a=phase*.6+f.offset;f.mesh.position.set(f.x+Math.sin(a)*.8,1.1+Math.sin(a*1.7)*.65,f.z+Math.cos(a)*.8);f.mesh.scaling.setAll(.65+.35*Math.sin(phase*2+f.offset))}scene.render()});
- return {move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
+ return {pauseInput(v){clear();if(v)camera.detachControl();else camera.attachControl(canvas,true)},move:(x,z)=>step(x*1.1,-z*1.1),dispose(){observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);window.removeEventListener('resize',resize);engine.stopRenderLoop();scene.dispose();engine.dispose()}};
 }
 

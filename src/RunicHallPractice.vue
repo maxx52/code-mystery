@@ -2,7 +2,7 @@
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { runicStages, runicRecap, runicQuiz, runicColors, validateRunicStage } from './runicHall.js'
 
-const props = defineProps({ count: { type: Number, required: true } })
+const props = defineProps({marks:Array, count: { type: Number, required: true } })
 const emit = defineEmits(['advance', 'repeat', 'close', 'pixel-state'])
 const code = ref('')
 const message = ref('')
@@ -36,7 +36,7 @@ const orderLines = [
 const orderActions = ['Поднять крышку', 'Зажечь камень', 'Позвать эхом']
 const orderLog = ref('')
 
-const progress = computed(() => Math.min(100, props.count * 20))
+const progress = computed(() => Math.min(100, props.marks.filter(Boolean).length * 20))
 const stage = computed(() => runicStages[Math.min(props.count, runicStages.length - 1)])
 const finished = computed(() => props.count >= runicStages.length)
 const quizAnswers = ref(runicQuiz.map(() => -1))
@@ -114,7 +114,7 @@ async function check() {
     emit('pixel-state','error')
     return
   }
-  message.value = stage.value.title + ': руна зажглась! Прогресс ' + Math.min(100, (props.count + 1) * 20) + '%.'
+  message.value = stage.value.title + ': руна зажглась! Прогресс ' + Math.min(100, props.marks.filter(Boolean).length * 20) + '%.'
 
   emit('pixel-state', 'success')
   emit('advance')
@@ -145,7 +145,7 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
           <span class="grimoire" :class="{ open: finished }">
             <i class="cover"></i><i class="page left"></i><i class="page right"></i><i class="spine"></i>
           </span>
-          <span v-for="(color, i) in runicColors" :key="color" class="rune-rune" :class="{ lit: i < count }" :style="{ '--rune': color, left: (12 + i * 19) + '%' }">✦</span>
+          <span v-for="(color, i) in runicColors" :key="color" class="rune-rune" :class="{ lit: marks[i] }" :style="{ '--rune': color, left: (12 + i * 19) + '%' }">✦</span>
         </div>
       </div>
       <div class="hall-progress">
@@ -154,8 +154,8 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
           <span :style="{ width: progress + '%' }"></span>
         </div>
         <ol class="rune-dots" aria-label="Пять печатей зала">
-          <li v-for="(item, i) in runicStages" :key="item.title" :class="{ done: i < count, current: i === count }" :style="{ '--rune': runicColors[i] }">
-            {{ i < count ? '✦' : i + 1 }}
+          <li v-for="(item, i) in runicStages" :key="item.title" :class="{ done: marks[i], current: i === count }" :style="{ '--rune': runicColors[i] }">
+            {{ marks[i] ? '✦' : i + 1 }}
           </li>
         </ol>
       </div>

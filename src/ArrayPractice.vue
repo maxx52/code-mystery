@@ -2,7 +2,7 @@
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { crystalColors, stages, validateArrayStage } from './arrayPractice.js'
 
-const props = defineProps({ count: { type: Number, required: true } })
+const props = defineProps({marks:Array, count: { type: Number, required: true } })
 const emit = defineEmits(['advance', 'repeat', 'close'])
 const code = ref('')
 const message = ref('')
@@ -35,9 +35,9 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
   <section>
     <button class="muted" @click="emit('repeat')">Повторить объяснение</button>
     <ol class="crystal-row" :class="{ complete: count === stages.length }" aria-label="Кристаллы сада">
-      <li v-for="(stage, i) in stages" :key="stage.color" :class="{ lit: i < count }"
+      <li v-for="(stage, i) in stages" :key="stage.color" :class="{ lit: marks[i] }"
           :style="{ '--gem': crystalColors[i], '--delay': i * 0.12 + 's' }">
-        <span>{{ stage.color }} · {{ i < count ? 'горит' : 'погас' }}</span>
+        <span>{{ stage.color }} · {{ marks[i] ? 'горит' : 'погас' }}</span>
       </li>
     </ol>
     <p v-if="message" class="result" role="status">{{ message }}</p>

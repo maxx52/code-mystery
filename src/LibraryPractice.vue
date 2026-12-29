@@ -6,7 +6,7 @@ import {useDraft} from './drafts.js'
 import StudyHelp from './StudyHelp.vue'
 import DraftTools from './DraftTools.vue'
 import {channelVolume} from './audioSettings.js'
-const props=defineProps({count:Number})
+const props=defineProps({marks:Array,count:Number})
 const emit=defineEmits(['advance','repeat','pixel-state','close'])
 const stage=computed(()=>stages[props.count])
 const code=ref(''),busy=ref(false)
@@ -71,7 +71,7 @@ onBeforeUnmount(()=>{live=false;clearTimeout(timer)})
 </script>
 <template>
 <section class="archive">
- <div class="seals" :class="{complete:!stage}"><span v-for="i in 6" :key="i" :class="{lit:i<=count}">{{i<=count?'✦':'◇'}}</span> {{count}} / 6</div>
+ <div class="seals" :class="{complete:!stage}"><span v-for="i in 6" :key="i" :class="{lit:marks[i-1]}">{{marks[i-1]?'✦':'◇'}}</span> {{marks.filter(Boolean).length}} / 6</div>
  <details ref="panel" :open="count===0" v-if="stage">
   <summary>📚 Учебник и тренажёр · 7 глав</summary>
   <div class="tabs"><button class="muted" v-for="([title],i) in theory" :key="title" @click="read(i)" :aria-pressed="page===i">{{i+1}} · {{title.split(' · ')[0]}}</button></div>

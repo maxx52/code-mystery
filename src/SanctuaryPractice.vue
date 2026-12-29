@@ -2,7 +2,7 @@
 import { ref, computed, onBeforeUnmount } from 'vue'
 import {feedExamples,feedGoal} from './feedExamples.js'
 import { stages, theory, quiz, checkSanctuary } from './sanctuary.js'
-const props = defineProps({count:Number})
+const props = defineProps({marks:Array,count:Number})
 const emit = defineEmits(['advance','repeat','close','pixel-state'])
 const stage = computed(()=>stages[props.count])
 const code=ref(''), busy=ref(false), message=ref('')
@@ -80,8 +80,8 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
 <template>
 <section class="tower">
   <div class="drive" :class="{awake:!stage}">
-    <span v-for="i in 6" :key="i" :class="{live:i<=count}">📖</span>
-    <strong>{{ count }}/6 · {{ Math.round(count*100/6) }}%</strong>
+    <span v-for="i in 6" :key="i" :class="{live:marks[i-1]}">📖</span>
+    <strong>{{ marks.filter(Boolean).length }}/6 · {{ Math.round(marks.filter(Boolean).length*100/6) }}%</strong>
   </div>
   <template v-if="stage">
 <details><summary>📚 Семь страниц теории</summary>

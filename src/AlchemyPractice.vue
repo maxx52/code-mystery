@@ -2,7 +2,7 @@
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { alchemyStages, alchemyRecap, validateAlchemyStage } from './alchemyPractice.js'
 
-const props = defineProps({ count: { type: Number, required: true } })
+const props = defineProps({marks:Array, count: { type: Number, required: true } })
 const emit = defineEmits(['advance', 'repeat', 'close'])
 const code = ref('')
 const message = ref('')
@@ -14,7 +14,7 @@ const demoReady = ref(false)
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
 
-const progress = computed(() => Math.min(100, props.count * 20))
+const progress = computed(() => Math.min(100, props.marks.filter(Boolean).length * 20))
 const stage = computed(() => alchemyStages[Math.min(props.count, alchemyStages.length - 1)])
 const liveObject = computed(() => JSON.stringify({
   name: demoName.value || '',
@@ -35,7 +35,7 @@ async function check() {
   session.value.checked(correct)
   checking.value = false
   if (!correct) return
-  message.value = stage.value.title + ': готово! Котёл нагрелся до ' + Math.min(100, (props.count + 1) * 20) + '%.'
+  message.value = stage.value.title + ': готово! Котёл нагрелся до ' + Math.min(100, props.marks.filter(Boolean).length * 20) + '%.'
 
   emit('advance')
 }
@@ -67,7 +67,7 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
           <span :style="{ width: progress + '%' }"></span>
         </div>
         <ol class="task-dots" aria-label="Пять свойств котла">
-          <li v-for="(item, i) in alchemyStages" :key="item.title" :class="{ done: i < count, current: i === count }">{{ i < count ? '✓' : i + 1 }}</li>
+          <li v-for="(item, i) in alchemyStages" :key="item.title" :class="{ done: marks[i], current: i === count }">{{ marks[i] ? '✓' : i + 1 }}</li>
         </ol>
       </div>
     </div>

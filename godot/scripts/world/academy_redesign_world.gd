@@ -2687,6 +2687,10 @@ func _apply_progress(progress: Dictionary) -> void:
 	mechanism_tower.sync(ProgressStore.tower_count)
 	spell_hall.sync(ProgressStore.spell_count, progress_initialized)
 	crystal_garden.set_active_count(ProgressStore.array_count, progress_initialized)
+	for id in lesson_artifacts:
+		if not ProgressStore.done.has(id):
+			lesson_artifacts[id].completed = false
+			lesson_artifacts[id].celebration = 0.0
 	for quest_id in progress.get("done", []):
 		if lesson_artifacts.has(quest_id) and not lesson_artifacts[quest_id].completed:
 			_complete_quest(str(quest_id), progress_initialized)

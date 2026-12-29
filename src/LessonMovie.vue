@@ -1,18 +1,20 @@
 <script setup>
-import {libraryId,movie as libraryMovie} from './magicLibrary.js'
-import {movie as creatures,sanctuaryId} from './sanctuary.js'
-import { movie as towerMovie, towerId } from './tower.js'
+import {libraryId} from './magicLibrary.js'
+import {sanctuaryId} from './sanctuary.js'
+import { towerId } from './tower.js'
 import {ref,computed,watch,onUnmounted} from 'vue'
-import {lessons} from './lessons.js'
+
 import {lessonGuide} from './lessonGuide.js'
-import {arrayMovie, crystalColors} from './arrayPractice.js'
-import {alchemyMovie, alchemySceneMs} from './alchemyPractice.js'
-import {runicMovie, runicSceneMs, runicColors} from './runicHall.js'
+import {crystalColors} from './arrayPractice.js'
+import {alchemySceneMs} from './alchemyPractice.js'
+import {runicSceneMs, runicColors} from './runicHall.js'
 import {audioSettings, channelVolume} from './audioSettings.js'
-const props=defineProps({id:String})
+const props=defineProps({id:String,page:{type:Number,default:0},reading:Boolean})
 const emit=defineEmits(['finish','pixel-state'])
-const index=ref(0),playing=ref(false),sound=ref(audioSettings.voice)
-const frames=computed(()=>props.id===libraryId?libraryMovie:props.id===sanctuaryId?creatures:props.id===towerId?towerMovie:props.id==='arrays'?arrayMovie:props.id==='alchemy'?alchemyMovie:props.id==='functions'?runicMovie:lessons[props.id]||[])
+const index=ref(props.page),playing=ref(false),sound=ref(audioSettings.voice)
+import {framesFor} from './pages.js'
+const frames=computed(()=>framesFor(props.id))
+watch(()=>props.page,n=>{pause();index.value=n})
 const frame=computed(()=>frames.value[index.value])
 const arrayMovieActive=computed(()=>props.id==='arrays')
 const alchemyMovieActive=computed(()=>props.id==='alchemy')
@@ -21,11 +23,20 @@ const recordedMovie=computed(()=>arrayMovieActive.value||alchemyMovieActive.valu
 const sceneMs=computed(()=>props.id===libraryId?[13000,12000,14000,12000,11500,11000,12500]:props.id===sanctuaryId?Array(7).fill(12000):arrayMovieActive.value?[16400,14000,15100,13700,13500,15000]:alchemyMovieActive.value?alchemySceneMs:props.id===towerId?[10300,10100,8600,11600,8800,9800,9800,10700]:runicSceneMs)
 let timer=null, audio=null
 function stopVoice(){
- if(audio){audio.pause();audio=null}
- if('speechSynthesis' in window)window.speechSynthesis.cancel()
+ if(audio){audio.onplay=audio.onended=null;audio.pause();audio=null}
+ if('speechSynthesis' in window){window.speechSynthesis.cancel();window.speechSynthesis.resume()}
  emit('pixel-state','idle')
 }
-function pause(){playing.value=false;clearTimeout(timer);stopVoice()}
+let deadline=0, remaining=0
+function pause(){playing.value=false;remaining=0;clearTimeout(timer);stopVoice()}
+function suspend(){
+ playing.value=false
+ remaining=Math.max(1,deadline-performance.now())
+ clearTimeout(timer)
+ audio?.pause()
+ window.speechSynthesis?.pause()
+ emit('pixel-state','idle')
+}
 function narrate(){
  stopVoice()
  if(playing.value)emit('pixel-state','explain')
@@ -50,14 +61,41 @@ function narrate(){
  utterance.onerror=()=>emit('pixel-state','idle')
  window.speechSynthesis.speak(utterance)
 }
-function schedule(){clearTimeout(timer);if(!playing.value||!frame.value)return;timer=setTimeout(()=>{if(index.value<frames.value.length-1)index.value++;else pause()},recordedMovie.value?sceneMs.value[index.value]:Math.max(8000,frame.value[2].length*85))}
-function play(){if(playing.value){pause();return}if(index.value===frames.value.length-1)index.value=0;playing.value=true;narrate();schedule()}
+function schedule(){
+ clearTimeout(timer)
+ if(!playing.value||!frame.value)return
+ const ms=remaining||(recordedMovie.value?sceneMs.value[index.value]:Math.max(8000,frame.value[2].length*85))
+ deadline=performance.now()+ms
+ remaining=0
+ timer=setTimeout(()=>{
+   if(index.value<frames.value.length-1)index.value++
+   else {pause();started.value=false}
+ },ms)
+}
+const started=ref(false)
+function play(){
+ if(playing.value)return suspend()
+ started.value=true
+ playing.value=true
+ if(remaining){
+   if(audio)audio.play().catch(()=>{})
+   else window.speechSynthesis?.resume()
+ }else narrate()
+ schedule()
+}
+function replay(){
+ pause()
+ started.value=false
+ index.value=0
+ play()
+}
 function go(i){pause();index.value=Math.max(0,Math.min(frames.value.length-1,i));narrate()}
-function toggleSound(){sound.value=!sound.value;audioSettings.voice=sound.value;if(sound.value)narrate();else stopVoice()}
-watch(index,()=>{if(playing.value){narrate();schedule()}})
+function toggleSound(){sound.value=!sound.value;if(sound.value)narrate();else stopVoice()}
+watch(index,()=>{if(playing.value){narrate();schedule()}},{flush:"sync"})
 watch(()=>props.id,()=>{pause();index.value=0;sound.value=audioSettings.voice})
 watch(()=>audioSettings.voice,v=>{sound.value=v;if(!v)stopVoice()})
 watch(()=>audioSettings.sound,v=>{if(!v)stopVoice()})
+defineExpose({pause})
 onUnmounted(pause)
 </script>
 <template>
@@ -90,10 +128,11 @@ onUnmounted(pause)
 </div>
 <p class="movie-narration">{{frame[2]}}</p>
 <pre v-if="frame[3]" class="movie-code">{{frame[3]}}</pre>
-<div class="movie-nav"><button @click="go(index-1)" :disabled="index===0">←</button><button @click="play">{{playing?'Ⅱ Пауза':'▶ Смотреть'}}</button><button @click="go(index+1)" :disabled="index===frames.length-1">→</button><button class="muted" @click="narrate">🔊 Прослушать</button><button class="muted" @click="toggleSound">{{sound?'🔇 Выключить озвучку':'🔊 Включить озвучку'}}</button><button v-if="playing" class="muted" @click="pause">⏹ Стоп</button></div>
-<div class="movie-dots"><button v-for="(_,i) in frames" :key="i" :class="{selected:i===index}" :aria-label="'Сцена '+(i+1)" @click="go(i)"></button></div>
+<div v-if="reading"><button @click="narrate">Послушать объяснение</button> <button @click="pause">Остановить</button></div>
+<div v-else class="movie-nav"><button @click="replay">С начала</button><button @click="go(index-1)" :disabled="index===0">←</button><button @click="play">{{playing?'Пауза':started?'Продолжить':'Начать просмотр'}}</button><button @click="go(index+1)" :disabled="index===frames.length-1">→</button><button class="muted" @click="narrate">🔊 Прослушать</button><button class="muted" @click="toggleSound">{{sound?'🔇 Выключить озвучку':'🔊 Включить озвучку'}}</button><button v-if="playing" class="muted" @click="pause">⏹ Стоп</button></div>
+<div v-if="!reading" class="movie-dots"><button v-for="(_,i) in frames" :key="i" :class="{selected:i===index}" :aria-label="'Сцена '+(i+1)" @click="go(i)"></button></div>
 <details v-if="lessonGuide[id]" class="syntax-guide"><summary>Разобрать синтаксис с Пикселем</summary><article v-for="[title, analogy, sample, breakdown] in lessonGuide[id]" :key="title"><h3>{{ title }}</h3><p>{{ analogy }}</p><pre class="movie-code">{{ sample }}</pre><p>{{ breakdown }}</p></article></details>
-<button class="movie-finish" @click="pause();emit('finish')">Перейти к практике →</button>
+<button v-if="!reading" class="movie-finish" @click="pause();emit('finish')">Пропустить вступление</button>
 <small v-if="!recordedMovie" class="note">Озвучка включена по умолчанию и запускается после нажатия кнопки — так требуют браузеры. Голос и громкость можно изменить в настройках звука.</small>
 </section>
 </template>

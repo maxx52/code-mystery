@@ -9,7 +9,7 @@
 .game-actions{display:flex;align-items:center;gap:8px;margin-left:12px}.godot-fullscreen .game-actions button{padding:9px 13px;border:1px solid #e8d39a55;border-radius:20px;background:#28213fdc;font-size:12px}
 .godot-fullscreen .layout{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;margin:0;padding:0}
 .godot-fullscreen .world{position:absolute;inset:0;overflow:hidden;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
-.godot-fullscreen .heading,.godot-fullscreen .dialog,.godot-fullscreen aside,.godot-fullscreen footer{display:none!important}
+.godot-fullscreen .heading,.godot-fullscreen .dialog,.godot-fullscreen > .layout > aside,.godot-fullscreen > footer{display:none!important}
 .godot-fullscreen .viewport{position:absolute;inset:0;overflow:hidden;border:0;border-radius:0;background:transparent}
 .godot-fullscreen .godot-frame{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#435c7b}
 .godot-fullscreen .controls{display:none!important}

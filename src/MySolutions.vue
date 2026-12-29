@@ -1,5 +1,5 @@
 <script setup>
-import ResetTask from './ResetTask.vue'
+const emit=defineEmits(['reset','practice'])
 import {ref,computed,watch} from 'vue'
 import {quests} from './quests.js'
 import {lessonTasks} from './tasks.js'
@@ -26,9 +26,8 @@ watch(task,()=>repeat.value=false)
   <strong>Мой черновик</strong><pre>{{record.text || 'Пока пусто'}}</pre>
   <strong>Последнее успешное решение</strong><pre>{{record.success ?? 'Ещё нет сохранённого решения'}}</pre>
   <small>Попыток — {{record.attempts}} · Уровень подсказки — {{record.hint}}</small>
-  <ResetTask v-if="!repeat" :key="task.key" :task="task"/>
-  <button v-if="record.completed || record.restart" @click="repeat=!repeat">{{repeat?'Закрыть редактор':record.restart?'Начать заново без XP':'Повторить без XP'}}</button>
-  <Rehearsal v-if="repeat" :key="task.key" :task="task"/>
+  <button @click="emit('reset',task)">Сбросить задание</button>
+  <button @click="emit('practice',task)">Открыть задание</button>
 </details>
 </template>
 <style scoped>
