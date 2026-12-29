@@ -130,6 +130,7 @@ func _light_classic(model: Node) -> void:
 				fill.set_shader_parameter("detail", detail)
 				palette[key] = fill
 			part.set_surface_override_material(i, palette[key])
+	preload("res://scripts/characters/kira_details.gd").new().dress(model)
 
 func _update_contact_shadow() -> void:
 	if not contact_shadow:

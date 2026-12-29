@@ -564,7 +564,6 @@ func _build_academy() -> void:
 	_fit_arch("Door_8_Round", Vector3(0.0, -0.02, front_z - 0.02), 0.0, Vector3(1.18, 1.10, 1.0), Color("8c6241"))
 	_fit_arch("Stairs_Exterior_Straight", Vector3(0, -0.29, -10.62), 0.0, Vector3(1.32, 0.40, 1.30), Color("e0c9a2"))
 	_build_castle_towers()
-	_build_grand_staircase()
 	_build_buttresses()
 	_build_parapet_battlements()
 	_build_magic_symbols()
@@ -676,70 +675,6 @@ func _build_castle_towers() -> void:
 				lantern.light_energy = 0.18
 				lantern.omni_range = 3.2
 				add_child(lantern)
-
-func _build_grand_staircase() -> void:
-	# Central multi-tiered stone staircase leading to the academy doors.
-	var stair_z := -10.62
-	var stair_x := 0.0
-	var stair_y := -0.29
-	var tread_depth := 0.40
-	var tread_width := 1.32
-	var tread_height := 0.10
-	var stone_mat := _cached_material("grand-stair-stone", func() -> Material:
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color("d8c9ae")
-		m.roughness = 0.78
-		return m)
-	for tier in 5:
-		var y := stair_y + float(tier) * (tread_height + 0.14)
-		var z := stair_z + float(tier) * tread_depth
-		var tread := MeshInstance3D.new()
-		tread.name = "Grand Stair Tread %d" % tier
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(tread_width, tread_height, tread_depth)
-		tread.mesh = mesh
-		tread.position = Vector3(stair_x, y, z + tread_depth * 0.5)
-		tread.material_override = stone_mat
-		add_child(tread)
-		var riser := MeshInstance3D.new()
-		riser.name = "Grand Stair Riser %d" % tier
-		var rmesh := BoxMesh.new()
-		rmesh.size = Vector3(tread_width, tread_height + 0.04, 0.06)
-		riser.mesh = rmesh
-		riser.position = Vector3(stair_x, y + tread_height * 0.5, z + tread_depth - 0.03)
-		riser.material_override = stone_mat
-		add_child(riser)
-	# Landing platform.
-	var landing := MeshInstance3D.new()
-	landing.name = "Grand Stair Landing"
-	var lmesh := BoxMesh.new()
-	lmesh.size = Vector3(tread_width + 0.2, 0.08, 2.4)
-	landing.mesh = lmesh
-	landing.position = Vector3(stair_x, stair_y + 5.0 * (tread_height + 0.14) + 0.04, stair_z + 5.0 * tread_depth + 1.2)
-	landing.material_override = stone_mat
-	add_child(landing)
-	# Golden handrail posts.
-	for side: float in [-1.0, 1.0]:
-		for tier in 6:
-			var y := stair_y + float(tier) * (tread_height + 0.14) + 0.35
-			var z := stair_z + float(tier) * tread_depth + 0.65
-			var post := MeshInstance3D.new()
-			post.name = "Stair Rail Post %d" % tier
-			var pmesh := CylinderMesh.new()
-			pmesh.top_radius = 0.05
-			pmesh.bottom_radius = 0.05
-			pmesh.height = 0.7
-			pmesh.radial_segments = 8
-			post.mesh = pmesh
-			post.position = Vector3(side * (tread_width * 0.5 + 0.06), y, z)
-			var gold_mat := _cached_material("stair-rail-gold", func() -> Material:
-				var m := StandardMaterial3D.new()
-				m.albedo_color = Color("e9c875")
-				m.metallic = 0.5
-				m.roughness = 0.3
-				return m)
-			post.material_override = gold_mat
-			add_child(post)
 
 func _build_buttresses() -> void:
 	# Stone flying buttresses along the sides of the academy hall.
