@@ -2,6 +2,9 @@ extends Node
 
 func run(player: AcademyPlayer) -> void:
 	var world := get_parent()
+	# In-memory prerequisites for this location, never written to disk.
+	ProgressStore.done.assign(ProgressStore.LESSON_ORDER.slice(0,ProgressStore.LESSON_ORDER.find("alchemy")))
+	world._refresh_unlocks()
 	var failures: Array[String] = []
 	player.camera_pivot.rotation.y = 0.0
 	for goal in [

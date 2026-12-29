@@ -2,6 +2,7 @@ extends Node
 ## Desktop fallback storage. Web exports synchronize the canonical Vue localStorage state via JSBridge.
 
 const SAVE_PATH := "user://code-mystery-progress.cfg"
+const LESSON_ORDER := ["portal", "library", "robot", "forest", "loops", "while", "arrays", "alchemy", "functions", "function-parameters", "creature-sanctuary", "magic-library"]
 var done: Array[String] = []
 var mastered: Array[String] = []
 var xp := 0
@@ -13,7 +14,17 @@ var sanctuary_count := 0
 var library_count := 0
 
 func _ready() -> void:
-	load_local()
+	# The Vue snapshot is authoritative on Web, including resets made during loading.
+	if not OS.has_feature("web"):
+		load_local()
+
+func unlocked(id: String) -> bool:
+	for lesson in LESSON_ORDER:
+		if lesson == id:
+			return true
+		if not done.has(lesson):
+			break
+	return false
 
 func apply_external(data: Dictionary) -> void:
 	done = _clean_ids(data.get("done", []))
@@ -47,6 +58,8 @@ func load_local() -> void:
 	array_count = 5 if done.has("arrays") else clampi(int(config.get_value("progress", "array_count", 0)), 0, 4)
 
 func save_local() -> void:
+	if OS.has_feature("web"):
+		return
 	var config := ConfigFile.new()
 	config.set_value("progress", "done", done)
 	config.set_value("progress", "mastered", mastered)
@@ -64,6 +77,6 @@ func _clean_ids(values: Variant) -> Array[String]:
 	if values is Array:
 		for value in values:
 			var id := str(value)
-			if id in ["portal", "library", "robot", "forest", "loops", "while", "arrays", "alchemy", "functions", "function-parameters", "creature-sanctuary", "magic-library"] and not result.has(id):
+			if id in LESSON_ORDER and not result.has(id):
 				result.append(id)
 	return result

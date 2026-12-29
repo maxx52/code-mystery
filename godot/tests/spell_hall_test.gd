@@ -1,6 +1,9 @@
 extends Node
 
 func run(world, capture: String) -> void:
+	# In-memory prerequisites for this location, never written to disk.
+	ProgressStore.done.assign(ProgressStore.LESSON_ORDER.slice(0,ProgressStore.LESSON_ORDER.find("functions")))
+	world._refresh_unlocks()
 	var player: AcademyPlayer = world.player
 	var hall = world.spell_hall
 	if not hall.lid or hall.seals.size() != 5:

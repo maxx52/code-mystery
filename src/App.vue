@@ -1,9 +1,11 @@
 <script setup>
 import {challenges} from './challenges.js'
 import QuestCompass from './QuestCompass.vue'
-import {nextLesson} from './navigation.js'
+import {nextLesson,unlockedLessons} from './navigation.js'
 const pose=ref(null), yaw=ref(0.09), worldPanel=ref(false)
-const goal=computed(()=>nextLesson(quests,done.value,pending))
+const available=computed(()=>unlockedLessons(quests,done.value))
+const chapterDone=computed(()=>quests.every(q=>done.value.includes(q.id)))
+const goal=computed(()=>nextLesson(available.value,done.value,pending))
 const libraryCount=ref(0)
 import { computed,ref,onMounted,onUnmounted,watch,nextTick } from 'vue'
 import { quests } from './quests.js'
@@ -46,7 +48,7 @@ function sync(){
  try{install(course.sync());warning.value=''}catch{warning.value='Не удалось сохранить учебный прогресс.'}
 }
 function openQuest(id,pos){
- if(!quests.some(q=>q.id===id))return
+ if(!available.value.some(q=>q.id===id))return
  bookOpen.value=false;settingsOpen.value=false
  const firstOpen=initial()
  const index=lessonTasks(id).findIndex(t=>!course.complete(t))
@@ -60,7 +62,7 @@ function close(){
  if(challengeOpen.value){challengeOpen.value=false;setPixelState('idle');return}
   active.value=null;setPixelState('idle')
 }
-function openChallenge(){bookOpen.value=false;challengeOpen.value=true}
+function openChallenge(){if(!chapterDone.value)return;bookOpen.value=false;challengeOpen.value=true}
 function challengeXp(amount){if(challengeAward.value===0)challengeAward.value=amount}
 function book(){
  intro.value=false;close();settingsOpen.value=false
@@ -130,9 +132,9 @@ onUnmounted(()=>{stopGodotHandshake();window.removeEventListener("keydown",key);
 <details><summary>🏆 Достижения · {{achievements.length}}</summary>
 <p>Закреплено тем {{mastered.length}} из {{Object.keys(challenges).length}}</p>
 <ul class="achievements"><li v-for="item in achievements" :key="item.id">🏅 {{ item.title }}</li></ul></details>
-<div class="chapter-book"><button @click="settingsOpen=true;bookOpen=false">Звук и озвучка</button><button @click="intro=true">Введение в игру</button><button @click="openChallenge">Испытание хранителей Академии</button>
+<div class="chapter-book"><button @click="settingsOpen=true;bookOpen=false">Звук и озвучка</button><button @click="intro=true">Введение в игру</button><button v-if="chapterDone" @click="openChallenge">Испытание хранителей Академии</button>
 <button @click="reset={}">Сброс главы и резервная копия</button>
-<MySolutions @practice="practiceTask" @reset="t=>reset={task:t}"/></div><p class="note">Выбери найденную учебную точку. Пиксель поможет понять тему, но ответ придётся написать самостоятельно.</p><button v-for="q in quests" :key="q.id" class="quest" @click="openQuest(q.id)"><span>{{pending(q.id)?'↻':mastered.includes(q.id)?'🏆':done.includes(q.id)?'✓':'✧'}}</span><span><strong>{{q.name}}</strong><small>{{pending(q.id)?"Начать заново":q.topic+" · +"+q.xp+" XP"}}</small></span><b>›</b></button></section></div>
+<MySolutions :available="available" @practice="practiceTask" @reset="t=>reset={task:t}"/></div><p class="note">{{chapterDone?'Все уроки открыты. Можно повторить любой из них.':available.length===quests.length?'Заверши последний урок, чтобы открыть испытание хранителей.':'Выполни обязательные задания урока «'+available.at(-1).name+'», чтобы появился следующий артефакт.'}}</p><button v-for="q in available" :key="q.id" class="quest" @click="openQuest(q.id)"><span>{{pending(q.id)?'↻':mastered.includes(q.id)?'🏆':done.includes(q.id)?'✓':'✧'}}</span><span><strong>{{q.name}}</strong><small>{{pending(q.id)?"Начать заново":q.topic+" · +"+q.xp+" XP"}}</small></span><b>›</b></button></section></div>
 <div v-if="settingsOpen" class="overlay hud-panel" @wheel.stop @click.self="settingsOpen=false"><section class="card modal" role="dialog" aria-modal="true" aria-label="Настройки"><button class="close" @click="settingsOpen=false">×</button><small class="purple">АКАДЕМИЯ · УПРАВЛЕНИЕ</small><h2>Настройки</h2><button @click="intro=true">Повторить знакомство с игрой</button><p>WASD — движение · Shift — бег · Space — прыжок</p><p>Мышь — камера · Esc — освободить курсор · E — исследовать точку</p><div class="audio-settings"><h3>Звук и озвучка</h3><label class="check"><input type="checkbox" v-model="audioSettings.sound"> Общий звук</label><label class="check"><input type="checkbox" v-model="audioSettings.voice"> Голос Пикселя</label><label>Общая громкость <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.master" aria-label="Общая громкость"></label><label>Музыка <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.music" aria-label="Громкость музыки"></label><label>Эффекты <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.effects" aria-label="Громкость эффектов"></label><label>Голос <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.voiceVolume" aria-label="Громкость голоса"></label><p class="note">Настройки сохраняются автоматически. Звук включается после первого касания или нажатия клавиши — так требуют браузеры.</p><button class="muted" @click="resetAudioSettings();unlockAudio()">Вернуть звук по умолчанию</button></div><p class="note">Учебный прогресс сохраняется автоматически в текущем профиле.</p></section></div>
 </div>
 </template>

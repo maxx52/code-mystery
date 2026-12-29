@@ -36,6 +36,7 @@ func _post_ready() -> void:
 	post_message({"type":"godot_ready", "version":"4.7.2", "progress":_progress_payload()})
 
 func request_quest(quest_id: String) -> void:
+	if not ProgressStore.unlocked(quest_id): return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	quest_requested.emit(quest_id)
 	post_message({"type":"quest_request", "questId":quest_id})
@@ -98,8 +99,7 @@ func _on_window_message(args: Array) -> void:
 			progress_received.emit(progress)
 		"quest_completed":
 			var quest_id := str(message.get("questId", ""))
-			if not quest_id.is_empty():
-				ProgressStore.mark_complete(quest_id)
+			if ProgressStore.unlocked(quest_id):
 				quest_completed.emit(quest_id)
 		"pixel_state":
 			var state := str(message.get("state", "idle"))

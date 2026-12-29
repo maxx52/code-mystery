@@ -9,6 +9,9 @@ func _advance_tenth() -> void:
 func run(player: AcademyPlayer) -> void:
 	await get_tree().process_frame
 	var world := get_parent()
+	# In-memory prerequisites for this location, never written to disk.
+	ProgressStore.done.assign(ProgressStore.LESSON_ORDER.slice(0,ProgressStore.LESSON_ORDER.find("loops")))
+	world._refresh_unlocks()
 	var failures: Array[String] = []
 	var center: Vector3 = world.QUEST_POSITIONS["loops"]
 	var deck := world.get_node_or_null("Starbridge Continuous Sloped Deck") as MeshInstance3D

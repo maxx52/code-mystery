@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {quests} from './quests.js'
-import {academySites,landmarks,nextLesson,academyBearing,bearing} from './navigation.js'
+import {unlockedLessons,academySites,landmarks,nextLesson,academyBearing,bearing} from './navigation.js'
 
 test('all lessons have a destination, including retries and chapter end',()=>{
  const done=[]
@@ -26,4 +26,14 @@ test('Godot coordinates rotate with the camera and require landing near the port
  assert.equal(academyBearing('portal',pos,0).arrived,true)
  pos.grounded=false
  assert.equal(academyBearing('portal',pos,0).arrived,false)
+})
+
+test('only the next lesson and its predecessors are available, even after a gap',()=>{
+ const ids=quests.map(q=>q.id)
+ assert.deepEqual(unlockedLessons(quests,[]).map(q=>q.id),['portal'])
+ for(let n=0;n<=ids.length;n++){
+  const done=ids.slice(0,n)
+  assert.deepEqual(unlockedLessons(quests,done),quests.slice(0,n+1))
+  assert.deepEqual(unlockedLessons(quests,ids.filter(id=>id!==ids[n])),quests.slice(0,n+1))
+ }
 })

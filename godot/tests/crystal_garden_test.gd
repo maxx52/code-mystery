@@ -2,6 +2,9 @@ extends Node
 
 func run(player: AcademyPlayer) -> void:
 	var world := get_parent()
+	# In-memory prerequisites for this location, never written to disk.
+	ProgressStore.done.assign(ProgressStore.LESSON_ORDER.slice(0,ProgressStore.LESSON_ORDER.find("arrays")))
+	world._refresh_unlocks()
 	var failed := false
 	player.camera_pivot.rotation.y = 0.0
 	for goal in [Vector2(0, 7), Vector2(0, 14), Vector2(-4, 19), Vector2(-8, 23), Vector2(-12, 25)]:

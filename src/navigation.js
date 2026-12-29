@@ -12,6 +12,11 @@ export const landmarks = {
  alchemy:'Лаборатория',functions:'Зал заклинаний','function-parameters':'Башня механизмов',
  'creature-sanctuary':'Хранилище существ','magic-library':'Книга знаний'
 }
+// Keep the completed prefix and the first unfinished lesson, even after a partial reset.
+export function unlockedLessons(quests,done){
+ const next=quests.findIndex(q=>!done.includes(q.id))
+ return next<0?quests:quests.slice(0,next+1)
+}
 export function nextLesson(quests,done,retry){
  return quests.find(q=>retry(q.id)||!done.includes(q.id))?.id
 }

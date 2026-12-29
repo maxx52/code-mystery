@@ -120,6 +120,7 @@ func _ready() -> void:
 	GodotVueBridge.character_style_requested.connect(_set_character_style)
 	for quest_id in ProgressStore.done:
 		_complete_quest(quest_id, false)
+	_refresh_unlocks()
 	GodotVueBridge.sync_progress()
 	_apply_graphics_profile(1)
 	MaterialHarmonizer.harmonize_tree(self)
@@ -2567,6 +2568,7 @@ func _add_lesson_artifact(id: String, at: Vector3, color: Color, anchored := fal
 		push_error("Missing artifact for " + id)
 		return
 	var artifact := LESSON_ARTIFACT.new()
+	artifact.visible = ProgressStore.unlocked(id)
 	artifact.name = "Lesson Artifact " + id
 	artifact.position = at
 	add_child(artifact)
@@ -2636,7 +2638,7 @@ func _process(delta: float) -> void:
 	var time := Time.get_ticks_msec() * 0.001
 	_update_library(time,delta)
 	for i in sanctuary_lights.size():
-		sanctuary_lights[i].visible = i < ProgressStore.sanctuary_count
+		sanctuary_lights[i].visible = lesson_artifacts["creature-sanctuary"].visible and i < ProgressStore.sanctuary_count
 	for i in residents.size():
 		var happy := ProgressStore.done.has("creature-sanctuary")
 		residents[i].position.y = (1.4 if i==2 else .1) + abs(sin(time*4+i))*(.52 if happy else .06)
@@ -2657,7 +2659,7 @@ func _process(delta: float) -> void:
 			GodotVueBridge.report_player_state(player.global_position, player.velocity, player.is_on_floor(), player.current_motion_state_name, animation_position)
 
 func _on_site_entered(body: Node3D, area: Area3D) -> void:
-	if body == player:
+	if body == player and ProgressStore.unlocked(str(area.get_meta("quest_id"))):
 		nearby_site = str(area.get_meta("quest_id"))
 		if lesson_artifacts.has(nearby_site):
 			lesson_artifacts[nearby_site].nearby = true
@@ -2674,7 +2676,7 @@ func _on_site_exited(body: Node3D, area: Area3D) -> void:
 		hud.show_hint("WASD · движение   Shift · бег   Space · прыжок   ЛКМ + движение · камера   E · исследовать")
 
 func _interact() -> void:
-	if not nearby_site.is_empty():
+	if ProgressStore.unlocked(nearby_site):
 		hud.open_quest(nearby_site)
 
 func _complete_quest(quest_id: String, animate := true) -> void:
@@ -2683,9 +2685,32 @@ func _complete_quest(quest_id: String, animate := true) -> void:
 	if animate and is_instance_valid(player):
 		player.play_character_action("Cast", "Celebrate")
 		if is_instance_valid(pixel): pixel.set_emotion_state("celebrate")
+	var newly_done := not ProgressStore.done.has(quest_id)
 	ProgressStore.mark_complete(quest_id)
 	if lesson_artifacts.has(quest_id):
 		lesson_artifacts[quest_id].complete(animate)
+	if newly_done:
+		_refresh_unlocks()
+
+func _refresh_unlocks() -> void:
+	hud.refresh_lessons()
+	for id in lesson_artifacts:
+		var available := ProgressStore.unlocked(id)
+		var artifact: Node3D = lesson_artifacts[id]
+		var area: Area3D = quest_sites[id]
+		if not available and nearby_site == id:
+			_on_site_exited(player,area)
+		artifact.visible = available
+		artifact.set_process(available)
+		area.monitoring = available
+	crystal_garden.visible = ProgressStore.unlocked("arrays")
+	for seal in spell_hall.seals:
+		seal.visible = ProgressStore.unlocked("functions")
+	for item in flying_books + library_seals:
+		item.visible = ProgressStore.unlocked("magic-library")
+	for pet in residents:
+		pet.visible = ProgressStore.unlocked("creature-sanctuary")
+
 
 func _apply_progress(progress: Dictionary) -> void:
 	mechanism_tower.sync(ProgressStore.tower_count)
@@ -2698,6 +2723,7 @@ func _apply_progress(progress: Dictionary) -> void:
 	for quest_id in progress.get("done", []):
 		if lesson_artifacts.has(quest_id) and not lesson_artifacts[quest_id].completed:
 			_complete_quest(str(quest_id), progress_initialized)
+	_refresh_unlocks()
 	progress_initialized = true
 
 func _capture_initial_frame(output_path: String) -> void:

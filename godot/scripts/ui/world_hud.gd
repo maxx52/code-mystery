@@ -22,6 +22,7 @@ const QUESTS := [
 	["magic-library", "Магическая книга знаний", 250]
 ]
 
+var lesson_buttons := {}
 var hint_label: Label
 var quest_panel: PanelContainer
 var settings_panel: PanelContainer
@@ -138,7 +139,13 @@ func _build_quest_panel(root: Control) -> void:
 		var quest_button := _button(str(quest[1]))
 		quest_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		quest_button.pressed.connect(func(): _request_quest(quest_id))
+		lesson_buttons[quest_id] = quest_button
 		stack.add_child(quest_button)
+	refresh_lessons()
+
+func refresh_lessons() -> void:
+	for id in lesson_buttons:
+		lesson_buttons[id].visible = ProgressStore.unlocked(id)
 
 func _build_settings_panel(root: Control) -> void:
 	settings_panel = _make_panel(root, Vector2(1.0, 0.0), Vector2(-390, 102), Vector2(-24, 486))
@@ -244,6 +251,7 @@ func _toggle_settings() -> void:
 	GodotVueBridge.report_ui_panel("book", false)
 
 func _request_quest(quest_id: String) -> void:
+	if not ProgressStore.unlocked(quest_id): return
 	quest_panel.hide()
 	GodotVueBridge.report_ui_panel("book", false)
 	GodotVueBridge.request_quest(quest_id)
@@ -261,5 +269,6 @@ func show_hint(message: String) -> void:
 	if hint_label: hint_label.text = message
 
 func open_quest(quest_id: String) -> void:
+	if not ProgressStore.unlocked(quest_id): return
 	GodotVueBridge.request_quest(quest_id)
 	show_hint("Урок открыт в CODE MYSTERY · Пиксель поможет разобраться без готового ответа")
