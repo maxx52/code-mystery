@@ -41,6 +41,17 @@
 - Подключай общий редактор с автосохранением через src/drafts.js, отдельным последним успешным решением и историей в книге. Восстанавливай точный текст, включая пустой, без запуска. Проверяй ошибки хранения и повторение без награды.
 - Проверяй адаптивность редактора, примеров, истории и подсказок на узком экране и доступность с клавиатуры.
 
+## Контрольное приключение 9.5
+
+- Контрольное приключение хранится отдельно от existing course/draft keys and never resets previous lessons or XP.
+- The chapter must include no new lesson, no chapter 2 and no newly taught JavaScript construct without a short prerequisite example.
+- Challenge rewards are awarded once; retries and hints do not reduce XP or create repeated awards.
+- Hints are progressive and cannot contain a complete ready solution or hidden test data.
+- Validators accept syntactic alternatives and verify outcomes, not exact strings. Hardcoded results and answers bypassing the required operation must fail.
+- Knowledge map statuses are independent, with-pixel, repeat, or not-checked; no rankings or humiliating judgments.
+- Returning to theory preserves challenge page, draft, success, attempts and tutor state.
+- Reset challenge task/challenge affects only `code-mystery-academy-challenge-v1`; it never calls `localStorage.clear()` or removes existing course keys.
+
 ## Интеллектуальный помощник 9.4
 
 - Пиксель реализуется только на Acorn, QuickJS, локальных алгоритмах и существующей озвучке; платные API, внешние LLM и обязательные нейросети запрещены.

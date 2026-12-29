@@ -1,0 +1,76 @@
+{
+  "profile": "C:\\Users\\gospe\\AppData\\Local\\Temp\\cm95-challenge-pg6PxX",
+  "wrongFeedback": "Нужно объявить переменную с числом 12. Проверь const/let и отсутствующие кавычки.",
+  "accepted": "Испытание восстановило свою часть кристалла!",
+  "task2": "Хранитель счета",
+  "draftBefore": "let запас = 12",
+  "draftAfter": "let запас = 12",
+  "draftPreserved": true,
+  "reloadedDraft": "const total = steps + bonus",
+  "resetIntro": "Кристалл знаний погас",
+  "hasTutor": false,
+  "noSolution": false,
+  "errors": [],
+  "frames": [
+    {
+      "width": 1024,
+      "height": 600,
+      "frame": {
+        "width": 1024,
+        "height": 600,
+        "reader": {
+          "left": 52,
+          "right": 972,
+          "top": 19,
+          "bottom": 581
+        },
+        "overflowX": false
+      }
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "frame": {
+        "width": 1280,
+        "height": 720,
+        "reader": {
+          "left": 180,
+          "right": 1100,
+          "top": 19,
+          "bottom": 701
+        },
+        "overflowX": false
+      }
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "frame": {
+        "width": 1366,
+        "height": 768,
+        "reader": {
+          "left": 223.1999969482422,
+          "right": 1143.1999969482422,
+          "top": 19,
+          "bottom": 749
+        },
+        "overflowX": false
+      }
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "frame": {
+        "width": 1920,
+        "height": 1080,
+        "reader": {
+          "left": 500,
+          "right": 1420,
+          "top": 80,
+          "bottom": 1000
+        },
+        "overflowX": false
+      }
+    }
+  ]
+}

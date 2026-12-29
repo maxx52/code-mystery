@@ -12,7 +12,7 @@ import { unlockAudio, syncAudioVolumes } from './audioEngine.js'
 const bookOpen=ref(false),settingsOpen=ref(false),arrayCount=ref(0),alchemyCount=ref(0),sanctuaryCount=ref(0),towerCount=ref(0),spellCount=ref(0),achievements=ref([])
 const godotFrame=ref(null),done=ref([]),active=ref(null)
 const mastered=ref([])
-const xp=computed(()=>quests.filter(q=>done.value.includes(q.id)).reduce((sum,q)=>sum+q.xp,0)+mastered.value.length*40)
+const xp=computed(()=>quests.filter(q=>done.value.includes(q.id)).reduce((sum,q)=>sum+q.xp,0)+mastered.value.length*40+challengeAward.value)
 const level=computed(()=>Math.floor(xp.value/150)+1)
 const quest=computed(()=>quests.find(q=>q.id===active.value))
 import LessonWindow from './LessonWindow.vue'
@@ -21,6 +21,8 @@ import MySolutions from './MySolutions.vue'
 import {createCourse,firstKey,initial} from './courseState.js'
 import {lessonTasks} from './tasks.js'
 import {draft} from './drafts.js'
+import AcademyChallenge from './AcademyChallenge.vue'
+import {loadChallenge,challengeTotals} from './academyChallengeState.js'
 const storage={
  getItem:k=>localStorage.getItem(k),
  setItem:(k,v)=>localStorage.setItem(k,v),
@@ -28,8 +30,10 @@ const storage={
 }
 const course=createCourse(storage)
 const reset=ref(null),intro=ref(false),opening=ref(null),revision=ref(0)
+const challengeOpen=ref(false)
+const challengeAward=ref(loadChallenge(storage).xpAwarded?300:0)
 const warning=ref('')
-const blocked=computed(()=>!!(active.value||intro.value||bookOpen.value||settingsOpen.value||reset.value))
+const blocked=computed(()=>!!(active.value||intro.value||bookOpen.value||settingsOpen.value||reset.value||challengeOpen.value))
 const pending=id=>lessonTasks(id).find(t=>draft(t).restart&&!course.complete(t))
 function install({done:ids,mastered:extra,achievements:awards,stages}){
  done.value=ids;mastered.value=extra;achievements.value=awards
@@ -53,8 +57,11 @@ function openQuest(id,pos){
 function practiceTask(t){openQuest(t.lesson,{...initial(),...course.nav.positions[t.lesson],section:'practice',index:lessonTasks(t.lesson).indexOf(t)})}
 function close(){
  if(intro.value){intro.value=false;return}
- active.value=null;setPixelState('idle')
+ if(challengeOpen.value){challengeOpen.value=false;setPixelState('idle');return}
+  active.value=null;setPixelState('idle')
 }
+function openChallenge(){bookOpen.value=false;challengeOpen.value=true}
+function challengeXp(amount){if(challengeAward.value===0)challengeAward.value=amount}
 function book(){
  intro.value=false;close();settingsOpen.value=false
  bookOpen.value=true
@@ -68,7 +75,7 @@ function applied(data,scope){
  }
 }
 function key(event){
- if(event.code==='Escape'&&!active.value&&!intro.value&&!reset.value){
+ if(event.code==='Escape'&&!active.value&&!intro.value&&!reset.value&&!challengeOpen.value){
   settingsOpen.value=false;bookOpen.value=false
  }
 }
@@ -113,6 +120,7 @@ onUnmounted(()=>{stopGodotHandshake();window.removeEventListener("keydown",key);
 </section>
 </main>
 <Teleport to="body">
+ <AcademyChallenge v-if="challengeOpen" @close="close" @open-lesson="openQuest" @pixel="setPixelState" @xp="challengeXp"/>
  <LessonWindow v-if="quest||intro" :key="revision" :quest="quest||quests[0]" :opening="intro?initial():opening" :course="course" :global-intro="intro" @sync="sync" @reset="t=>reset={task:t}" @pixel="setPixelState" @book="book" @close="close"/>
  <ProgressDialog v-if="reset" :task="reset.task" :course="course" @applied="applied" @close="reset=null"/>
  <div v-if="warning" role="alert">{{warning}}</div>
@@ -122,7 +130,7 @@ onUnmounted(()=>{stopGodotHandshake();window.removeEventListener("keydown",key);
 <details><summary>🏆 Достижения · {{achievements.length}}</summary>
 <p>Закреплено тем {{mastered.length}} из {{Object.keys(challenges).length}}</p>
 <ul class="achievements"><li v-for="item in achievements" :key="item.id">🏅 {{ item.title }}</li></ul></details>
-<div class="chapter-book"><button @click="settingsOpen=true;bookOpen=false">Звук и озвучка</button><button @click="intro=true">Введение в игру</button>
+<div class="chapter-book"><button @click="settingsOpen=true;bookOpen=false">Звук и озвучка</button><button @click="intro=true">Введение в игру</button><button @click="openChallenge">Испытание хранителей Академии</button>
 <button @click="reset={}">Сброс главы и резервная копия</button>
 <MySolutions @practice="practiceTask" @reset="t=>reset={task:t}"/></div><p class="note">Выбери найденную учебную точку. Пиксель поможет понять тему, но ответ придётся написать самостоятельно.</p><button v-for="q in quests" :key="q.id" class="quest" @click="openQuest(q.id)"><span>{{pending(q.id)?'↻':mastered.includes(q.id)?'🏆':done.includes(q.id)?'✓':'✧'}}</span><span><strong>{{q.name}}</strong><small>{{pending(q.id)?"Начать заново":q.topic+" · +"+q.xp+" XP"}}</small></span><b>›</b></button></section></div>
 <div v-if="settingsOpen" class="overlay hud-panel" @wheel.stop @click.self="settingsOpen=false"><section class="card modal" role="dialog" aria-modal="true" aria-label="Настройки"><button class="close" @click="settingsOpen=false">×</button><small class="purple">АКАДЕМИЯ · УПРАВЛЕНИЕ</small><h2>Настройки</h2><button @click="intro=true">Повторить знакомство с игрой</button><p>WASD — движение · Shift — бег · Space — прыжок</p><p>Мышь — камера · Esc — освободить курсор · E — исследовать точку</p><div class="audio-settings"><h3>Звук и озвучка</h3><label class="check"><input type="checkbox" v-model="audioSettings.sound"> Общий звук</label><label class="check"><input type="checkbox" v-model="audioSettings.voice"> Голос Пикселя</label><label>Общая громкость <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.master" aria-label="Общая громкость"></label><label>Музыка <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.music" aria-label="Громкость музыки"></label><label>Эффекты <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.effects" aria-label="Громкость эффектов"></label><label>Голос <input type="range" min="0" max="1" step="0.05" v-model.number="audioSettings.voiceVolume" aria-label="Громкость голоса"></label><p class="note">Настройки сохраняются автоматически. Звук включается после первого касания или нажатия клавиши — так требуют браузеры.</p><button class="muted" @click="resetAudioSettings();unlockAudio()">Вернуть звук по умолчанию</button></div><p class="note">Учебный прогресс сохраняется автоматически в текущем профиле.</p></section></div>
