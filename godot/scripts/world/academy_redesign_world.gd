@@ -226,32 +226,33 @@ func _build_environment() -> void:
 	sky.sky_material = sky_material
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.28
-	env.ambient_light_color = Color("fff0d6")
-	env.ambient_light_energy = 0.62
+	env.ambient_light_sky_contribution = 0.34
+	env.ambient_light_color = Color("ffe8c8")
+	env.ambient_light_energy = 0.72
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.84
+	env.tonemap_exposure = 0.90
 	env.fog_enabled = true
-	env.fog_light_color = Color("bcafbb")
-	env.fog_density = 0.00055
+	env.fog_light_color = Color("d8c8b0")
+	env.fog_density = 0.00048
 	env.fog_sky_affect = 0.0
 	world.environment = env
 	add_child(world)
 	sun_light = DirectionalLight3D.new()
-	sun_light.name = "Late Afternoon Sun"
-	sun_light.rotation_degrees = Vector3(-42, -28, 0)
-	sun_light.light_color = Color("ffd39d")
-	sun_light.light_energy = 0.92
+	sun_light.name = "Golden Hour Sun"
+	sun_light.rotation_degrees = Vector3(-46, -30, 0)
+	sun_light.light_color = Color("ffd8a8")
+	sun_light.light_energy = 1.05
 	sun_light.shadow_enabled = true
-	sun_light.directional_shadow_max_distance = 42.0
+	sun_light.directional_shadow_max_distance = 48.0
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun_light.directional_shadow_blend_splits = true
 	add_child(sun_light)
 	var fill := OmniLight3D.new()
-	fill.position = Vector3(0, 10, 4)
-	fill.light_color = Color("d9e7ff")
-	fill.light_energy = 0.14
-	fill.omni_range = 38.0
+	fill.name = "Warm Fill Light"
+	fill.position = Vector3(0, 12, 6)
+	fill.light_color = Color("ffe4c8")
+	fill.light_energy = 0.18
+	fill.omni_range = 42.0
 	add_child(fill)
 
 func _build_clouds() -> void:
@@ -263,16 +264,16 @@ func _set_evening(enabled: bool) -> void:
 	observatory.set_evening(enabled)
 	var sky := environment.sky.sky_material as ShaderMaterial
 	sky.set_shader_parameter("evening", enabled)
-	sun_light.light_color = Color("cbbaff") if enabled else Color("ffd39d")
-	sun_light.light_energy = 0.56 if enabled else 0.92
-	environment.ambient_light_color = Color("9688ce") if enabled else Color("fff0d6")
-	environment.fog_light_color = Color("896ba4") if enabled else Color("bcafbb")
+	sun_light.light_color = Color("d4b8ff") if enabled else Color("ffd8a8")
+	sun_light.light_energy = 0.48 if enabled else 1.05
+	environment.ambient_light_color = Color("8a78c4") if enabled else Color("ffe8c8")
+	environment.fog_light_color = Color("7a6a94") if enabled else Color("d8c8b0")
 	for lamp in get_tree().get_nodes_in_group("entrance_lights"):
-		lamp.light_energy = 1.35 if enabled else 0.24
+		lamp.light_energy = 1.45 if enabled else 0.26
 	get_tree().call_group("lodge_fronts", "set_evening", enabled)
 	for glass: StandardMaterial3D in academy_glass:
 		glass.emission = Color("ffac49") if enabled else Color("65aabf")
-		glass.emission_energy_multiplier = 1.25 if enabled else 0.12
+		glass.emission_energy_multiplier = 1.35 if enabled else 0.14
 	_update_ambient()
 
 func _update_ambient() -> void:
@@ -527,39 +528,46 @@ func _create_storybook_sky() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 func _build_academy() -> void:
-	# One readable hall assembled from the pack's CC0 plaster, glazing and roofs.
-	# Edge-aligned wall modules remove the floating panels and duplicate overlays.
+	# Fairy-tale academy castle assembled from CC0 plaster, glazing and roofs.
+	# Multi-level silhouette with towers, spires, arched windows and golden details.
 	var front_z := -12.0
 	_seal_building(Vector3(0, 0, -16), Vector2(14, 8), Color("b9a489"))
 	for i in range(-3, 4):
 		var x := float(i) * 2.0
 		var wall := "Wall_Plaster_Door_Round" if i == 0 else ("Wall_Plaster_Window_Wide_Round" if abs(i) == 1 or abs(i) == 3 else "Wall_Plaster_Straight")
-		_place_arch(wall, Vector3(x, 0.0, front_z), 0.0, Vector3.ONE, Color("eee0c7"))
+		_place_arch(wall, Vector3(x, 0.0, front_z), 0.0, Vector3.ONE, Color("e8dccf"))
 		var upper_wall := "Wall_Plaster_Window_Wide_Round" if abs(i) == 1 or abs(i) == 3 else "Wall_Plaster_Straight"
-		_place_arch(upper_wall, Vector3(x, 3.02, front_z), 0.0, Vector3.ONE, Color("f2e7d4"))
-		_place_arch("Wall_Plaster_Straight", Vector3(x, 0.0, -20.0), PI, Vector3.ONE, Color("e5d6bd"))
-		_place_arch("Wall_Plaster_Straight", Vector3(x, 3.02, -20.0), PI, Vector3.ONE, Color("eee0c7"))
+		_place_arch(upper_wall, Vector3(x, 3.02, front_z), 0.0, Vector3.ONE, Color("f2ead8"))
+		_place_arch("Wall_Plaster_Straight", Vector3(x, 0.0, -20.0), PI, Vector3.ONE, Color("d8c9ae"))
+		_place_arch("Wall_Plaster_Straight", Vector3(x, 3.02, -20.0), PI, Vector3.ONE, Color("eaddc8"))
 	for side: float in [-1.0, 1.0]:
 		for segment in range(1, 4):
 			var z := front_z - float(segment) * 2.0
 			var wall := "Wall_Plaster_Window_Wide_Round" if segment == 2 else "Wall_Plaster_Straight"
-			_place_arch(wall, Vector3(side * 7.0, 0.0, z), side * PI * 0.5, Vector3.ONE, Color("eee0c7"))
+			_place_arch(wall, Vector3(side * 7.0, 0.0, z), side * PI * 0.5, Vector3.ONE, Color("e8dccf"))
 			if segment == 2:
-				_fit_arch("Window_Wide_Round1", Vector3(side * 7.03, 1.0, z), side * PI * 0.5, Vector3(1.02, 0.99, 1.0), Color("80b7c8"))
-			_place_arch("Wall_Plaster_Straight", Vector3(side * 7.0, 3.02, z), side * PI * 0.5, Vector3.ONE, Color("f2e7d4"))
-	_build_textured_gable(0.0, front_z + 0.16, 14.0, 5.94, 9.05, Color("f3e5ce"))
-	_build_textured_gable(0.0, -20.16, 14.0, 5.94, 9.05, Color("e8dac3"))
-	_place_arch("Roof_RoundTiles_8x12", Vector3(0, 5.12, -16.0), 0.0, Vector3(1.48, 1.0, 0.78), Color("7256ba"))
-	_add_academy_cornice(Vector3(0, 5.85, -11.48), 14.4, Color("e8ca80"))
-	_add_academy_cornice(Vector3(0, 3.04, -11.48), 14.4, Color("dfc17b"))
+				_fit_arch("Window_Wide_Round1", Vector3(side * 7.03, 1.0, z), side * PI * 0.5, Vector3(1.02, 0.99, 1.0), Color("7fb6c0"))
+			_place_arch("Wall_Plaster_Straight", Vector3(side * 7.0, 3.02, z), side * PI * 0.5, Vector3.ONE, Color("f2ead8"))
+	_build_textured_gable(0.0, front_z + 0.16, 14.0, 5.94, 9.05, Color("f0e3cf"))
+	_build_textured_gable(0.0, -20.16, 14.0, 5.94, 9.05, Color("e3d4bd"))
+	_place_arch("Roof_RoundTiles_8x12", Vector3(0, 5.12, -16.0), 0.0, Vector3(1.48, 1.0, 0.78), Color("5a3f7a"))
+	_place_arch("Roof_Dormer_RoundTile", Vector3(0, 7.95, -16.0), 0.0, Vector3(0.95, 0.62, 0.55), Color("7c5a9b"))
+	_add_academy_cornice(Vector3(0, 5.85, -11.48), 14.4, Color("d9b86a"))
+	_add_academy_cornice(Vector3(0, 3.04, -11.48), 14.4, Color("cfae72"))
+	_add_academy_cornice(Vector3(0, 8.62, -11.48), 14.4, Color("e8dccf"))
 	for x in [-6.4, -3.2, 3.2, 6.4]:
 		_add_academy_column(Vector3(x, 0.0, -11.46))
-	_add_stained_glass(Vector3(0, 6.18, front_z + 0.23), 1.08)
+	_add_stained_glass(Vector3(0, 6.18, front_z + 0.23), 1.08, Color("c78df0"))
 	for x in [-6.0, -2.0, 2.0, 6.0]:
-		_add_stained_glass(Vector3(x, 1.01, front_z + 0.04), 1.01)
-		_add_stained_glass(Vector3(x, 4.03, front_z + 0.04), 1.01)
-	_fit_arch("Door_8_Round", Vector3(0.0, -0.02, front_z - 0.02), 0.0, Vector3(1.18, 1.10, 1.0), Color("a98456"))
-	_fit_arch("Stairs_Exterior_Straight", Vector3(0, -0.29, -10.62), 0.0, Vector3(1.32, 0.40, 1.30), Color("e6d3ad"))
+		_add_stained_glass(Vector3(x, 1.01, front_z + 0.04), 1.01, Color("7fb6c0"))
+		_add_stained_glass(Vector3(x, 4.03, front_z + 0.04), 1.01, Color("f0b98a"))
+	_fit_arch("Door_8_Round", Vector3(0.0, -0.02, front_z - 0.02), 0.0, Vector3(1.18, 1.10, 1.0), Color("8c6241"))
+	_fit_arch("Stairs_Exterior_Straight", Vector3(0, -0.29, -10.62), 0.0, Vector3(1.32, 0.40, 1.30), Color("e0c9a2"))
+	_build_castle_towers()
+	_build_grand_staircase()
+	_build_buttresses()
+	_build_parapet_battlements()
+	_build_magic_symbols()
 	for side: float in [-1.0, 1.0]:
 		_place_arch("Balcony_Simple_Straight", Vector3(side * 4.0, 3.05, -11.35), 0.0, Vector3(1.05, 0.92, 0.92))
 		_place_arch("Prop_MetalFence_Ornament", Vector3(side * 4.0, 3.32, -10.94), 0.0, Vector3(0.8, 0.55, 0.55), Color("e9c875"))
@@ -573,9 +581,6 @@ func _build_academy() -> void:
 		lantern.light_energy = 0.24
 		lantern.omni_range = 1.75
 		add_child(lantern)
-	for side: float in [-1.0, 1.0]:
-		_build_tower(Vector3(side * 8.3, 0.0, -16.0), 2.0)
-	_build_tower(Vector3(0.0, 0.8, -21.8), 1.45, 0.60)
 	var entrance := preload("res://scripts/world/academy_entrance.gd").new()
 	entrance.name = "Academy Star Gate"
 	entrance.position.z = front_z
@@ -584,20 +589,20 @@ func _build_academy() -> void:
 	add_child(observatory)
 	_build_academy_collision()
 
-func _add_stained_glass(at: Vector3, scale_value: float) -> void:
-	var window := _fit_arch("Window_Wide_Round1", at, 0.0, Vector3(scale_value, scale_value, 0.40), Color("8fcfd5"))
+func _add_stained_glass(at: Vector3, scale_value: float, color: Color = Color("8fcfd5")) -> void:
+	var window := _fit_arch("Window_Wide_Round1", at, 0.0, Vector3(scale_value, scale_value, 0.40), color)
 	if window == null: return
 	for mesh_node in window.find_children("*", "MeshInstance3D", true, false):
 		if mesh_node.mesh == null: continue
 		for surface in mesh_node.mesh.get_surface_count():
 			var original: Material = mesh_node.get_active_material(surface)
-			var glass := _cached_material("glass:%d:%d" % [original.get_instance_id(), surface], func() -> Material:
+			var glass := _cached_material("glass:%d:%d:%s" % [original.get_instance_id(), surface, color.to_html()], func() -> Material:
 				var material := original.duplicate() as StandardMaterial3D if original is StandardMaterial3D else StandardMaterial3D.new()
-				material.albedo_color = Color("8fcfd5")
+				material.albedo_color = color
 				material.roughness = 0.28
 				material.emission_enabled = true
-				material.emission = Color("65aabf")
-				material.emission_energy_multiplier = 0.12
+				material.emission = color.lightened(0.35)
+				material.emission_energy_multiplier = 0.14
 				academy_glass.append(material)
 				return material)
 			mesh_node.set_surface_override_material(surface, glass)
@@ -631,6 +636,250 @@ func _build_tower(origin: Vector3, radius: float, roof_scale := 0.62) -> void:
 			_place_arch(piece, pos, angle, Vector3.ONE, Color("f0e5cf"))
 	_place_arch("Roof_Tower_RoundTiles", origin + Vector3(0, 8.7, 0), 0.0, Vector3.ONE * roof_scale, Color("7861bf"))
 	_place_arch("Prop_MetalFence_Ornament", origin + Vector3(0, 8.3, radius), 0.0, Vector3(0.46, 0.65, 0.45), Color("f4d68c"))
+
+func _build_castle_towers() -> void:
+	# Corner towers of varying height with stone spires and golden filigree.
+	var tower_data := [
+		{"pos": Vector3(-8.3, 0.0, -16.0), "height": 12.0, "roof_scale": 0.72, "roof_color": Color("5a3f7a")},
+		{"pos": Vector3(8.3, 0.0, -16.0), "height": 12.0, "roof_scale": 0.72, "roof_color": Color("5a3f7a")},
+		{"pos": Vector3(-10.5, 0.0, -23.0), "height": 9.5, "roof_scale": 0.55, "roof_color": Color("6c4e8a")},
+		{"pos": Vector3(10.5, 0.0, -23.0), "height": 9.5, "roof_scale": 0.55, "roof_color": Color("6c4e8a")},
+	]
+	for data in tower_data:
+		var pos := data.pos as Vector3
+		var height := data.height as float
+		var roof_scale := data.roof_scale as float
+		var roof_color := data.roof_color as Color
+		# Main tower shaft with three tiers.
+		for level in range(4):
+			var y := float(level) * 2.95
+			for segment in range(6):
+				var angle := TAU * float(segment) / 6.0
+				var r := 2.0
+				var tpos := pos + Vector3(sin(angle) * r, y, cos(angle) * r)
+				var piece := "Wall_Plaster_Window_Wide_Round" if level == 2 and segment % 3 == 0 else "Wall_Plaster_Straight"
+				var tint := Color("e8dccf") if level < 3 else Color("d8c9ae")
+				_place_arch(piece, tpos, angle, Vector3.ONE, tint)
+		# Stone spire on top.
+		_place_arch("Roof_Tower_RoundTiles", pos + Vector3(0, height + 0.3, 0), 0.0, Vector3.ONE * roof_scale, roof_color)
+		_place_arch("Roof_Tower_RoundTiles", pos + Vector3(0, height + 2.1, 0), 0.0, Vector3.ONE * (roof_scale * 0.62), Color("7c5a9b"))
+		# Golden course lines.
+		for y in [0.0, 2.95, 5.9, 8.85]:
+			_add_gold_course(pos, 2.3, y)
+		# Corner lanterns.
+		for side: float in [-1.0, 1.0]:
+			for front: float in [-1.0, 1.0]:
+				var lantern := OmniLight3D.new()
+				lantern.name = "Tower Lantern"
+				lantern.position = pos + Vector3(side * 1.45, 4.2, front * 1.45)
+				lantern.light_color = Color("ffd58a")
+				lantern.light_energy = 0.18
+				lantern.omni_range = 3.2
+				add_child(lantern)
+
+func _build_grand_staircase() -> void:
+	# Central multi-tiered stone staircase leading to the academy doors.
+	var stair_z := -10.62
+	var stair_x := 0.0
+	var stair_y := -0.29
+	var tread_depth := 0.40
+	var tread_width := 1.32
+	var tread_height := 0.10
+	var stone_mat := _cached_material("grand-stair-stone", func() -> Material:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("d8c9ae")
+		m.roughness = 0.78
+		return m)
+	for tier in 5:
+		var y := stair_y + float(tier) * (tread_height + 0.14)
+		var z := stair_z + float(tier) * tread_depth
+		var tread := MeshInstance3D.new()
+		tread.name = "Grand Stair Tread %d" % tier
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(tread_width, tread_height, tread_depth)
+		tread.mesh = mesh
+		tread.position = Vector3(stair_x, y, z + tread_depth * 0.5)
+		tread.material_override = stone_mat
+		add_child(tread)
+		var riser := MeshInstance3D.new()
+		riser.name = "Grand Stair Riser %d" % tier
+		var rmesh := BoxMesh.new()
+		rmesh.size = Vector3(tread_width, tread_height + 0.04, 0.06)
+		riser.mesh = rmesh
+		riser.position = Vector3(stair_x, y + tread_height * 0.5, z + tread_depth - 0.03)
+		riser.material_override = stone_mat
+		add_child(riser)
+	# Landing platform.
+	var landing := MeshInstance3D.new()
+	landing.name = "Grand Stair Landing"
+	var lmesh := BoxMesh.new()
+	lmesh.size = Vector3(tread_width + 0.2, 0.08, 2.4)
+	landing.mesh = lmesh
+	landing.position = Vector3(stair_x, stair_y + 5.0 * (tread_height + 0.14) + 0.04, stair_z + 5.0 * tread_depth + 1.2)
+	landing.material_override = stone_mat
+	add_child(landing)
+	# Golden handrail posts.
+	for side: float in [-1.0, 1.0]:
+		for tier in 6:
+			var y := stair_y + float(tier) * (tread_height + 0.14) + 0.35
+			var z := stair_z + float(tier) * tread_depth + 0.65
+			var post := MeshInstance3D.new()
+			post.name = "Stair Rail Post %d" % tier
+			var pmesh := CylinderMesh.new()
+			pmesh.top_radius = 0.05
+			pmesh.bottom_radius = 0.05
+			pmesh.height = 0.7
+			pmesh.radial_segments = 8
+			post.mesh = pmesh
+			post.position = Vector3(side * (tread_width * 0.5 + 0.06), y, z)
+			var gold_mat := _cached_material("stair-rail-gold", func() -> Material:
+				var m := StandardMaterial3D.new()
+				m.albedo_color = Color("e9c875")
+				m.metallic = 0.5
+				m.roughness = 0.3
+				return m)
+			post.material_override = gold_mat
+			add_child(post)
+
+func _build_buttresses() -> void:
+	# Stone flying buttresses along the sides of the academy hall.
+	var butt_data := [
+		{"side": -1.0, "z": -14.0},
+		{"side": -1.0, "z": -18.5},
+		{"side": 1.0, "z": -14.0},
+		{"side": 1.0, "z": -18.5},
+	]
+	for data in butt_data:
+		var side := data.side as float
+		var z := data.z as float
+		var x := side * 7.55
+		var buttress := MeshInstance3D.new()
+		buttress.name = "Stone Buttress"
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.7, 4.2, 1.4)
+		buttress.mesh = mesh
+		buttress.position = Vector3(x, 1.9, z)
+		var stone_mat := _cached_material("buttress-stone", func() -> Material:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color("c8b99a")
+			m.roughness = 0.82
+			return m)
+		buttress.material_override = stone_mat
+		add_child(buttress)
+		# Decorative arch connecting buttress to wall.
+		var arch := MeshInstance3D.new()
+		arch.name = "Buttress Arch"
+		var amesh := BoxMesh.new()
+		amesh.size = Vector3(0.7, 0.5, 1.4)
+		arch.mesh = amesh
+		arch.position = Vector3(x, 4.1, z)
+		arch.material_override = stone_mat
+		add_child(arch)
+		# Gold accent at the top.
+		var cap := MeshInstance3D.new()
+		cap.name = "Buttress Cap"
+		var cmesh := BoxMesh.new()
+		cmesh.size = Vector3(0.78, 0.18, 1.5)
+		cap.mesh = cmesh
+		cap.position = Vector3(x, 4.32, z)
+		var gold_mat := _cached_material("buttress-cap-gold", func() -> Material:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color("e9c875")
+			m.metallic = 0.45
+			m.roughness = 0.32
+			return m)
+		cap.material_override = gold_mat
+		add_child(cap)
+
+func _build_parapet_battlements() -> void:
+	# Crenellated parapet along the front roof edge.
+	var crenel_width := 0.55
+	var crenel_height := 0.75
+	var gap := 0.75
+	var start_x := -6.6
+	var end_x := 6.6
+	var y := 5.95
+	var z := -11.6
+	var stone_mat := _cached_material("parapet-stone", func() -> Material:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("d8c9ae")
+		m.roughness = 0.8
+		return m)
+	var x := start_x
+	while x < end_x:
+		var block := MeshInstance3D.new()
+		block.name = "Parapet Crenel"
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(crenel_width, crenel_height, 0.3)
+		block.mesh = mesh
+		block.position = Vector3(x, y + crenel_height * 0.5, z)
+		block.material_override = stone_mat
+		add_child(block)
+		x += crenel_width + gap
+
+func _build_magic_symbols() -> void:
+	# Glowing magical runes on the academy facade.
+	var rune_positions := [
+		Vector3(-4.0, 1.5, -11.55),
+		Vector3(0.0, 4.2, -11.55),
+		Vector3(4.0, 1.5, -11.55),
+		Vector3(-5.5, 6.8, -11.55),
+		Vector3(5.5, 6.8, -11.55),
+	]
+	var rune_color := Color("a56bff")
+	for pos in rune_positions:
+		var rune := MeshInstance3D.new()
+		rune.name = "Magic Rune"
+		var glyph := TorusMesh.new()
+		glyph.inner_radius = 0.12
+		glyph.outer_radius = 0.22
+		rune.mesh = glyph
+		rune.position = pos
+		var rune_mat := StandardMaterial3D.new()
+		rune_mat.albedo_color = rune_color
+		rune_mat.metallic = 0.4
+		rune_mat.roughness = 0.28
+		rune_mat.emission_enabled = true
+		rune_mat.emission = rune_color
+		rune_mat.emission_energy_multiplier = 0.5
+		rune.material_override = rune_mat
+		rune.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(rune)
+		# Inner glow dot.
+		var dot := MeshInstance3D.new()
+		dot.name = "Rune Core"
+		var dmesh := SphereMesh.new()
+		dmesh.radius = 0.06
+		dot.mesh = dmesh
+		dot.position = pos
+		var dot_mat := StandardMaterial3D.new()
+		dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dot_mat.albedo_color = Color("ffffff")
+		dot_mat.emission_enabled = true
+		dot_mat.emission = Color("ffffff")
+		dot_mat.emission_energy_multiplier = 1.2
+		dot.material_override = dot_mat
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(dot)
+
+func _add_gold_course(pos: Vector3, radius: float, y: float) -> void:
+	var line := MeshInstance3D.new()
+	line.name = "Tower Gold Course"
+	var mesh := TorusMesh.new()
+	mesh.outer_radius = radius + 0.04
+	mesh.inner_radius = radius - 0.04
+	mesh.rings = 24
+	mesh.ring_segments = 6
+	line.mesh = mesh
+	line.position = pos + Vector3(0, y, 0)
+	var gold_mat := _cached_material("tower-gold-course", func() -> Material:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("e9c875")
+		m.metallic = 0.55
+		m.roughness = 0.28
+		return m)
+	line.material_override = gold_mat
+	add_child(line)
 
 func _place_arch(asset: String, at: Vector3, yaw := 0.0, scale_value := Vector3.ONE, tint := Color.WHITE) -> Node3D:
 	var packed := load(A + asset + ".gltf") as PackedScene
@@ -2111,10 +2360,14 @@ func _make_grass_tuft(detailed: bool) -> ArrayMesh:
 func _build_nature() -> void:
 	# Trees form named groves around the forest gate, library garden and firefly glade.
 	var trees := {}
-	_add_grove(trees, Vector2(-44.0, 22.0), 12, 12.5, "forest")
-	_add_grove(trees, Vector2(0.0, 54.0), 15, 14.0, "fireflies")
-	_add_grove(trees, Vector2(-37.0, -17.0), 7, 11.5, "library")
-	_add_grove(trees, Vector2(48.0, 5.0), 8, 12.5, "hillside")
+	_add_grove(trees, Vector2(-44.0, 22.0), 14, 13.5, "forest")
+	_add_grove(trees, Vector2(0.0, 54.0), 18, 15.0, "fireflies")
+	_add_grove(trees, Vector2(-37.0, -17.0), 9, 12.0, "library")
+	_add_grove(trees, Vector2(48.0, 5.0), 10, 13.0, "hillside")
+	# Grove framing the academy towers and observatory.
+	_add_grove(trees, Vector2(-22.0, -36.0), 8, 9.5, "academy_edge")
+	_add_grove(trees, Vector2(22.0, -36.0), 8, 9.5, "academy_edge")
+	_add_grove(trees, Vector2(-8.0, -52.0), 6, 8.0, "academy_edge")
 	_scatter_asset_batches(N, trees, false)
 	var tree_collision_body := StaticBody3D.new()
 	tree_collision_body.name = "Tree Trunk Collisions"
@@ -2140,9 +2393,12 @@ func _build_nature() -> void:
 	_add_courtyard_flowers(flowers, Vector2(6.0, 9.0))
 	_add_flower_bed(flowers, Vector2(-39.0, -8.0), 13, "Flower_1_Group", 4.0)
 	_add_flower_bed(flowers, Vector2(39.0, -8.0), 12, "Flower_3_Group", 4.0)
-	_add_flower_bed(flowers, Vector2(-43.0, 29.0), 22, "Bush_Large_Flowers", 6.0)
-	_add_flower_bed(flowers, Vector2(-12.0, 53.0), 15, "Flower_3_Group", 7.0)
-	_add_flower_bed(flowers, Vector2(12.0, 53.0), 15, "Flower_1_Group", 7.0)
+	_add_flower_bed(flowers, Vector2(-43.0, 29.0), 26, "Bush_Large_Flowers", 6.5)
+	_add_flower_bed(flowers, Vector2(-12.0, 53.0), 18, "Flower_3_Group", 7.5)
+	_add_flower_bed(flowers, Vector2(12.0, 53.0), 18, "Flower_1_Group", 7.5)
+	# Flower clusters around academy towers.
+	_add_flower_bed(flowers, Vector2(-16.0, -28.0), 10, "Flower_1_Group", 3.0)
+	_add_flower_bed(flowers, Vector2(16.0, -28.0), 10, "Flower_3_Group", 3.0)
 	# Low layered beds outside the two lesson approaches.
 	for lodge: float in [-30, 30]:
 		for side: float in [-1, 1]:
@@ -2156,17 +2412,21 @@ func _build_nature() -> void:
 				_store_transform(flowers, kind, Vector3(x, 0, z), i * 2.4, Vector3.ONE * (0.46 if bush else 0.32))
 	_scatter_asset_batches(N, flowers, false)
 	var ferns := {}
-	_add_flower_bed(ferns, Vector2(-40.0, 14.0), 13, "Fern_1", 5.0)
-	_add_flower_bed(ferns, Vector2(-38.0, 30.0), 10, "Fern_2", 4.0)
-	_add_flower_bed(ferns, Vector2(37.0, 31.0), 12, "Grass_Wispy_Tall", 4.0)
+	_add_flower_bed(ferns, Vector2(-40.0, 14.0), 15, "Fern_1", 5.5)
+	_add_flower_bed(ferns, Vector2(-38.0, 30.0), 12, "Fern_2", 4.5)
+	_add_flower_bed(ferns, Vector2(37.0, 31.0), 14, "Grass_Wispy_Tall", 4.5)
+	# Ferns in shaded groves near forest gate.
+	_add_flower_bed(ferns, Vector2(-46.0, 26.0), 10, "Fern_1", 4.0)
+	_add_flower_bed(ferns, Vector2(44.0, 12.0), 10, "Fern_2", 4.0)
 	_scatter_asset_batches(N, ferns, false)
 	var mushrooms := {}
-	_add_flower_bed(mushrooms, Vector2(-40.0, 21.0), 12, "Mushroom_RedCap", 4.0)
-	_add_flower_bed(mushrooms, Vector2(6.5, 57.0), 9, "Mushroom_Laetiporus", 4.0)
+	_add_flower_bed(mushrooms, Vector2(-40.0, 21.0), 14, "Mushroom_RedCap", 4.5)
+	_add_flower_bed(mushrooms, Vector2(6.5, 57.0), 11, "Mushroom_Laetiporus", 4.5)
+	_add_flower_bed(mushrooms, Vector2(-48.0, 34.0), 9, "Mushroom_RedCap", 3.5)
 	_scatter_asset_batches(N, mushrooms, false)
 	var banks := {}
 	for side: float in [-1.0, 1.0]:
-		for index in range(14):
+		for index in range(16):
 			var z := 3.0 + float(index) * 2.9
 			var x := 32.0 + side * (3.4 + sin(float(index) * 0.82) * 0.66)
 			if _near_lesson_or_route(Vector2(x, z), 0.0, 5.2):
@@ -2174,14 +2434,31 @@ func _build_nature() -> void:
 			var rock := "Rock_Big_1" if index % 4 == 0 else "Rock_Medium_%d" % (index % 4 + 1)
 			_store_transform(banks, rock, Vector3(x, -0.14, z), float(index) * 0.63, Vector3(0.51, 0.33, 0.57))
 			_store_transform(banks, "Grass_Wispy_Tall", Vector3(x + side * 0.56, 0, z + 0.71), float(index) * 0.36, Vector3.ONE * 0.39)
+	# Mossy rocks along the riverbank and near water.
+	var moss_rocks := {}
+	for index in range(20):
+		var angle := TAU * float(index) / 20.0
+		var r := 14.0 + float(index % 5) * 1.8
+		var x := 28.0 + cos(angle) * r
+		var z := -18.0 + sin(angle) * r
+		if _near_lesson_or_route(Vector2(x, z), 0.0, 6.0):
+			continue
+		var rock := "Rock_Medium_%d" % (index % 4 + 1)
+		_store_transform(moss_rocks, rock, Vector3(x, -0.10, z), float(index) * 0.5, Vector3(0.45, 0.30, 0.52))
+	_scatter_asset_batches(N, moss_rocks, false)
 	_scatter_asset_batches(N, banks, false)
 	var ridges := preload("res://scripts/world/valley_ridges.gd").new()
 	ridges.build()
 	add_child(ridges)
 	var distant_firs := {}
+	# Distant firs on the left side.
+	for index in range(16):
+		var x := -66.0 + float(index) * 9.0
+		_store_transform(distant_firs, "GiantPine_2", Vector3(x, 0.0, -62.0 - float(index % 4) * 3.0), 0, Vector3.ONE * 0.66)
+	# Distant firs on the right side too.
 	for index in range(12):
-		var x := -63.0 + float(index) * 11.0
-		_store_transform(distant_firs, "GiantPine_2", Vector3(x, 0.0, -59.0 - float(index % 3) * 4.0), 0, Vector3.ONE * 0.62)
+		var x := 58.0 + float(index) * 9.0
+		_store_transform(distant_firs, "GiantPine_2", Vector3(x, 0.0, -58.0 - float(index % 3) * 4.0), 0, Vector3.ONE * 0.62)
 	_scatter_asset_batches(N, distant_firs, false)
 
 func _add_courtyard_flowers(groups: Dictionary, center: Vector2) -> void:
@@ -2231,6 +2508,9 @@ func _add_grove(groups: Dictionary, center: Vector2, count: int, radius: float, 
 			continue
 		if theme == "hillside" and x < 37 and z > 5:
 			x = 38.0
+		if theme == "academy_edge":
+			x = clampf(x, -52.0, 52.0)
+			z = clampf(z, -55.0, 60.0)
 		var asset := "CommonTree_1"
 		var size := 0.88 + float((index * 3) % 5) * 0.07
 		if theme == "forest":
@@ -2242,6 +2522,9 @@ func _add_grove(groups: Dictionary, center: Vector2, count: int, radius: float, 
 		elif theme == "library":
 			asset = "CherryBlossom_3" if index % 2 == 0 else "CommonTree_1"
 			size *= 0.38 if asset == "CherryBlossom_3" else 0.78
+		elif theme == "academy_edge":
+			asset = "CommonTree_3" if index % 2 == 0 else "GiantPine_2"
+			size *= 0.40 if asset == "GiantPine_2" else 0.84
 		else:
 			asset = "GiantPine_2" if index % 2 == 0 else "CommonTree_3"
 			size *= 0.44 if asset == "GiantPine_2" else 0.92
@@ -2373,6 +2656,35 @@ func _build_lake_and_waterfall() -> void:
 	waterfall.material_override = veil
 	waterfall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(waterfall)
+	# Mist spray at the waterfall base.
+	var mist := CPUParticles3D.new()
+	mist.name = "Silverfall Mist"
+	mist.add_to_group("magic_particles")
+	mist.position = Vector3(center.x, landing + 0.15, landing_z - 3.5)
+	mist.amount = 40
+	mist.lifetime = 2.4
+	mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	mist.emission_sphere_radius = 1.8
+	mist.direction = Vector3.UP
+	mist.spread = 45.0
+	mist.gravity = Vector3(0, -1.6, 0)
+	mist.initial_velocity_min = 0.6
+	mist.initial_velocity_max = 1.4
+	mist.scale_amount_min = 0.25
+	mist.scale_amount_max = 0.55
+	mist.color = Color(0.88, 0.94, 1.0)
+	var mist_mesh := SphereMesh.new()
+	mist_mesh.radius = 0.08
+	mist_mesh.height = 0.16
+	mist.mesh = mist_mesh
+	var mist_mat := StandardMaterial3D.new()
+	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist_mat.albedo_color = Color(0.92, 0.96, 1.0)
+	mist_mat.emission_enabled = true
+	mist_mat.emission = Color(0.88, 0.94, 1.0)
+	mist_mat.emission_energy_multiplier = 1.8
+	mist.material_override = mist_mat
+	add_child(mist)
 	var waterfall_rocks := {}
 	for i in range(-2,3):
 		var pos := Vector3(center.x+i*1.86, -0.3, landing_z-4.05+0.24*cos(i*4.0))
