@@ -116,7 +116,7 @@ watch(()=>draft(task.value), (current,old)=>{
    <component v-if="practice" :is="practice" :marks="tasks.map(solved)" :key="task.key" :count="pos.index" @advance="advance" @repeat="movie=true" @close="emit('book')" @pixel-state="emit('pixel',$event)"/>
    <template v-else>
     <h3>{{task.title}}</h3><p>{{task.instruction}}</p><p>{{task.example}}</p>
-    <Rehearsal exercise :task="task" :key="task.key"/>
+    <Rehearsal exercise :task="task" :key="task.key" @solved="advance"/>
    </template>
   </template>
  </div>

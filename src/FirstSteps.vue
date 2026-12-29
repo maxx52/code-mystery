@@ -1,5 +1,5 @@
 <script setup>
-import {computed,ref,onBeforeUnmount} from 'vue'
+import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {channelVolume} from './audioSettings.js'
 const props=defineProps({page:Number})
 
@@ -13,6 +13,12 @@ const questions=[
 ]
 const i=computed(()=>props.page),page=computed(()=>pages[i.value])
 const light=ref(false), stars=ref(2), part=ref(0), q=ref(0), choice=ref(-1)
+watch(i,(page,previous)=>{
+  if(page!==previous){
+    q.value=0
+    choice.value=-1
+  }
+})
 const question=computed(()=>questions[q.value])
 const right=computed(()=>choice.value===question.value[2])
 const panel=ref(), title=ref()

@@ -1,9 +1,10 @@
 <script setup>
-import {ref,onBeforeUnmount} from 'vue'
+import {ref,onBeforeUnmount,watch} from 'vue'
 import {stages,validateLoop} from './loopPractice.js'
 const emit=defineEmits(['complete','repeat','advance'])
 const props=defineProps({count:Number})
 const index=ref(props.count),code=ref(''),message=ref(''),passed=ref(false),finished=ref(false)
+watch(()=>props.count,value=>{index.value=value;message.value='';passed.value=false;finished.value=false})
 const checking=ref(false)
 let mounted=true
 onBeforeUnmount(()=>{mounted=false})

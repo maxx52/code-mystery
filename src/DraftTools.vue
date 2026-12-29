@@ -10,11 +10,12 @@ function clear(){
   if(window.confirm('Очистить черновик? Последнее успешное решение сохранится.'))props.session.replace('')
 }
 function speak(){
+  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window))return
   const voice=new SpeechSynthesisUtterance(text.value)
   voice.lang='ru-RU'
   voice.volume=channelVolume('voice')
-  speechSynthesis.cancel()
-  speechSynthesis.speak(voice)
+  window.speechSynthesis.cancel()
+  window.speechSynthesis.speak(voice)
 }
 const speech=!!window.speechSynthesis
 </script>
