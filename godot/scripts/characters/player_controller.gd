@@ -115,22 +115,13 @@ func _persist_character_style(use_beta: bool) -> void:
 	config.save(CHARACTER_SETTINGS_PATH)
 
 func _light_classic(model: Node) -> void:
-	var palette := {}
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		for i in part.mesh.get_surface_count():
-			var base := part.mesh.surface_get_material(i) as StandardMaterial3D
-			if not base or base.albedo_texture or base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and not base.has_meta("harmonized"):
-				continue
-			var detail := 1 if part.name == &"cape" else (2 if base.resource_name == "hair" else 0)
-			var key := Vector2i(base.albedo_color.to_rgba32(), detail)
-			if not palette.has(key):
-				var fill := ShaderMaterial.new()
-				fill.shader = preload("res://shaders/hero_fill.gdshader")
-				fill.set_shader_parameter("dye", base.albedo_color)
-				fill.set_shader_parameter("detail", detail)
-				palette[key] = fill
-			part.set_surface_override_material(i, palette[key])
-	preload("res://scripts/characters/kira_details.gd").new().dress(model)
+		var base := part.mesh.surface_get_material(0) as StandardMaterial3D
+		if base and base.albedo_texture:
+			var fabric := ShaderMaterial.new()
+			fabric.shader = preload("res://shaders/kira_star.gdshader")
+			fabric.set_shader_parameter("portrait",base.albedo_texture)
+			part.material_override = fabric
 
 func _update_contact_shadow() -> void:
 	if not contact_shadow:
@@ -173,7 +164,7 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 	var old_model := _current_character_model()
 	if old_model != null and (old_model.name == "KiraBeta") == use_beta:
 		return
-	var model_path := BETA_MODEL if use_beta else "res://assets/models/hero.glb"
+	var model_path := BETA_MODEL if use_beta else "res://assets/models/kira_star.glb"
 	var packed := load(model_path) as PackedScene
 	if packed == null:
 		push_warning("Could not load character model: " + model_path)

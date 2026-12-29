@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/characters/player_controller.gd" id="1"]
-[ext_resource type="PackedScene" path="res://assets/models/hero.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/models/kira_star.glb" id="2"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule"]
 radius = 0.34
