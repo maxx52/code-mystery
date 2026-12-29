@@ -29,8 +29,8 @@ export function loadDraft(task, storage=()=>localStorage) {
     const saved=JSON.parse(raw)
     if(saved.version!==1 || saved.lesson!==task.lesson || saved.task!==task.id ||
        typeof saved.text!=='string' || (saved.success!==null && typeof saved.success!=='string') ||
-       saved.completed!==(saved.success!==null) || !Number.isSafeInteger(saved.attempts) || saved.attempts<0 ||
-       ![0,1,2,3].includes(saved.hint) || typeof saved.updated!=='string')throw Error()
+       typeof saved.completed!=='boolean'||(saved.completed&&saved.restart===true) || !Number.isSafeInteger(saved.attempts) || saved.attempts<0 ||
+       ![0,1,2,3].includes(saved.hint) || saved.updated!==null&&typeof saved.updated!=='string')throw Error()
     return saved
   } catch {
     errors.set(task.key,warning)
@@ -101,4 +101,10 @@ export function useDraft(code,lesson,index){
     return {task:t,record:draft(t),error:errors.get(t.key),...state,hint,checked,
       replace:text=>code.value=text}
   })
+}
+
+export function replaceDraft(task,next){
+  errors.delete(task.key)
+  records.set(task.key,next)
+  resets.set(task.key,(resets.get(task.key)||0)+1)
 }
