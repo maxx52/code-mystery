@@ -1,21 +1,17 @@
 shader_type spatial;
-render_mode blend_mix, depth_prepass_alpha, cull_disabled, unshaded;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
-uniform vec4 water_color : source_color = vec4(0.35, 0.78, 0.91, 0.82);
-uniform float flow_speed = 0.46;
+uniform vec4 water_color : source_color = vec4(0.35,0.78,0.91,0.82);
 
-void vertex() {
-	VERTEX.x += sin(VERTEX.y * 3.2 + TIME * flow_speed) * 0.10;
-	VERTEX.z += cos(VERTEX.y * 2.4 + TIME * flow_speed * 0.7) * 0.04;
-}
-
-void fragment() {
-	float flow = UV.y * 18.0 + TIME * flow_speed * 3.0;
-	float streaks = pow(max(0.0, sin(UV.x * 36.0 + sin(flow * 0.5) * 2.0)), 7.0);
-	float foam_line = smoothstep(0.0, 0.12, UV.y) * (1.0 - smoothstep(0.12, 0.34, UV.y));
-	float edges = smoothstep(0.0, 0.08, UV.x) * (1.0 - smoothstep(0.92, 1.0, UV.x));
-	float ripple = 0.84 + 0.12 * sin(flow + UV.x * 8.0) + streaks * 0.34;
-	ALBEDO = mix(water_color.rgb * ripple, vec3(0.78, 0.96, 1.0), foam_line * 0.68 + streaks * 0.28);
-	ALPHA = water_color.a * edges * (0.72 + streaks * 0.20 + foam_line * 0.2);
-	EMISSION = water_color.rgb * (0.08 + streaks * 0.18);
+void fragment(){
+	float x = UV.x;
+	float t = UV.y - TIME*0.74;
+	float current = x*89.0 + 1.3*sin(x*26.0 + t*7.0) + 0.6*cos(x*72.0-t*16.0);
+	float threads = pow(0.5+0.5*sin(current),4.0);
+	float spray = 0.5+0.5*cos(31.0*t+current*0.74);
+	float foam = smoothstep(0.77,0.965,UV.y+0.08*spray);
+	float edge = smoothstep(0.0,0.07,min(x,1.0-x));
+	float shine = 0.34*threads+0.12*spray + 0.25*(1.0-UV.y);
+	ALBEDO = mix(water_color.rgb*vec3(0.6,0.86,1.0),vec3(0.83,1.0,1.0),min(1.0,shine+foam));
+	ALPHA = edge * min(1.0,water_color.a+0.11*threads+foam);
 }

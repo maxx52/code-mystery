@@ -17,6 +17,8 @@ var emotion_state := "idle"
 
 func _ready() -> void:
 	_apply_saved_character_style()
+	if not _using_beta_character():
+		_tint_classic(get_child(0))
 	animator = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animator:
 		for animation_name in animator.get_animation_list():
@@ -63,6 +65,8 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 	var replacement := packed.instantiate()
 	replacement.name = "PixelBeta" if use_beta else "PixelModel"
 	replacement.scale = Vector3.ONE * 0.3
+	if not use_beta:
+		_tint_classic(replacement)
 	MaterialHarmonizer.harmonize_tree(replacement)
 	remove_child(old_model)
 	add_child(replacement)
@@ -127,3 +131,19 @@ func set_emotion_state(state: String) -> void:
 		clip = _find_animation("Fly")
 	if animator and not clip.is_empty() and (animator.current_animation != clip or not animator.is_playing()):
 		animator.play(clip, 0.22)
+
+# Only override the classic dragon's skin and wing membranes, leaving facial features intact.
+func _tint_classic(model: Node) -> void:
+	var skin := ShaderMaterial.new()
+	skin.shader = preload("res://shaders/hero_fill.gdshader")
+	skin.set_shader_parameter("detail",3)
+	skin.set_shader_parameter("dye",Color("29d7c6"))
+	var wing := skin.duplicate() as ShaderMaterial
+	wing.set_shader_parameter("detail",4)
+	wing.set_shader_parameter("dye",Color("b378ec"))
+	for part in model.find_children("*","MeshInstance3D",true,false):
+		var label := str(part.name)
+		if label.contains("membrane"):
+			part.material_override = wing
+		elif label in ["body","head"] or label.begins_with("leg") or label.begins_with("tail"):
+			part.material_override = skin

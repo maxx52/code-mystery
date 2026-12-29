@@ -2203,6 +2203,8 @@ func _add_grove(groups: Dictionary, center: Vector2, count: int, radius: float, 
 		var z := center.y + sin(angle) * ring * 0.76
 		if _near_lesson_or_route(Vector2(x, z), 11.5, 5.0):
 			continue
+		if theme == "hillside" and x < 37 and z > 5:
+			x = 38.0
 		var asset := "CommonTree_1"
 		var size := 0.88 + float((index * 3) % 5) * 0.07
 		if theme == "forest":
@@ -2322,10 +2324,23 @@ func _build_lake_and_waterfall() -> void:
 	add_child(pool)
 	var waterfall := MeshInstance3D.new()
 	waterfall.name = "Starbridge Silverfall"
-	var sheet := QuadMesh.new()
-	sheet.size = Vector2(7.5, 4.2)
-	waterfall.mesh = sheet
-	waterfall.position = Vector3(center.x, _river_surface_height(center, center.z - 14.0) + 1.8, center.z - 14.0)
+	# Water leaves the lip horizontally and accelerates down to the actual river level.
+	var landing_z := center.z - 10.5
+	var landing := _river_surface_height(center, landing_z)
+	var sheet := SurfaceTool.new()
+	sheet.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in 16:
+		for col in 24:
+			for corner: Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.DOWN,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
+				var uv := (Vector2(col,row)+corner)/Vector2(24,16)
+				var lateral := uv.x*2.0-1.0
+				var x := center.x+lateral*(2.45-uv.y*0.18)
+				var z := landing_z-2.85*(1.0-uv.y)+0.13*sin(7.0*lateral)
+				var y := landing-0.32+(3.9+0.12*cos(lateral*8.0))*(1.0-uv.y*uv.y)
+				sheet.set_uv(uv)
+				sheet.add_vertex(Vector3(x,y,z))
+	sheet.generate_normals()
+	waterfall.mesh = sheet.commit()
 	var veil := ShaderMaterial.new()
 	veil.shader = load("res://shaders/waterfall.gdshader")
 	veil.set_shader_parameter("water_color", Color(0.38, 0.78, 0.91, 0.82))
@@ -2333,10 +2348,18 @@ func _build_lake_and_waterfall() -> void:
 	waterfall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(waterfall)
 	var waterfall_rocks := {}
-	for i in range(10):
-		var x := center.x - 6.0 + float(i) * 1.33
-		if not _near_lesson_or_route(Vector2(x, center.z - 14.0), 0.0, 5.2):
-			_store_transform(waterfall_rocks, "Rock_Medium_2", Vector3(x, -0.15, center.z - 14.0), 0.0, Vector3(0.58, 0.7, 0.54))
+	for i in range(-2,3):
+		var pos := Vector3(center.x+i*1.86, -0.3, landing_z-4.05+0.24*cos(i*4.0))
+		var height := 1.05 if abs(i)<2 else (1.19 if i<0 else 1.30)
+		_store_transform(waterfall_rocks,"Rock_Big_1",pos,i*1.27,Vector3(0.82,height,0.89))
+	for side in [-1,1]:
+		for i in 4:
+			var bank := Vector3(center.x+side*(3.52+0.3*sin(i)), -0.25, landing_z-2.5+i*1.28)
+			_store_transform(waterfall_rocks,"Rock_Big_2",bank,i*0.59,Vector3(0.54,1.22-i*0.26+0.12*sin(2.4*i+side),0.59))
+	var ledge := StaticBody3D.new()
+	ledge.name = "Silverfall Ledge"
+	add_child(ledge)
+	_add_box_collider(ledge,Vector3(center.x,landing+1.05,landing_z-3.5),Vector3(8.7,4.0,3.8))
 	_scatter_asset_batches(N, waterfall_rocks, false)
 
 func _build_lesson_sites() -> void:
