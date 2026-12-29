@@ -88,16 +88,17 @@ func _ready() -> void:
 	_build_location("function-parameters", _build_mechanism_tower)
 	_build_location("creature-sanctuary", _build_sanctuary)
 	_build_location("magic-library", _build_magic_library)
+	preload("res://scripts/world/star_garden.gd").new().build(self)
 	_build_sky_magic()
 	_startup_mark("world")
 	player = PLAYER_SCENE.instantiate()
 	player.position = Vector3(0, _terrain_height(0, 14) + 0.06, 14)
 	add_child(player)
-	player.camera_pivot.rotation = Vector3(0.048, 0.12, 0)
+	player.camera_pivot.rotation = Vector3(0.095, 0.24, 0)
 	var spring_arm: SpringArm3D = player.get_node("CameraPivot/SpringArm3D")
-	spring_arm.spring_length = 7.4
+	spring_arm.spring_length = 5.2
 	var opening_camera: Camera3D = player.get_node("CameraPivot/SpringArm3D/Camera3D")
-	opening_camera.fov = 59.0
+	opening_camera.fov = 54.0
 	GodotVueBridge.report_camera_state(player.camera_pivot.rotation.y, player.camera_pivot.rotation.x, spring_arm.spring_length)
 	pixel = PIXEL_SCENE.instantiate()
 	pixel.position = Vector3(1.1, 1.8, 8)
@@ -1035,8 +1036,10 @@ func _build_portal_plaza() -> void:
 	add_child(portal_site)
 	quest_sites["portal"] = portal_site
 	_add_lesson_artifact("portal", Vector3(center.x + 1.65, floor_y + 0.79, center.z + 0.58), QUEST_COLORS[0])
-	var frame := _place_arch("DoorFrame_Round_Brick", Vector3(center.x, floor_y, center.z - 1.0), 0.0, Vector3(1.48, 1.55, 1.0), Color("eadbbd"))
-	if frame: frame.name = "Portal Plaza Rune Stone Arch"
+	var frame := preload("res://scripts/world/astral_gate.gd").new()
+	frame.name = "Portal Plaza Rune Stone Arch"
+	frame.position = Vector3(center.x, floor_y, center.z - 1.0)
+	add_child(frame)
 	# Recess the portal veil behind the stone plane; the torus never intersects it.
 	var ring := MeshInstance3D.new()
 	ring.name = "Central Portal Rune Rim"
@@ -1075,27 +1078,35 @@ func _build_portal_plaza() -> void:
 	light.light_energy = 2.4
 	light.omni_range = 6.0
 	add_child(light)
-	_add_portal_runes(center, floor_y)
 
-func _add_portal_runes(center: Vector3, floor_y: float) -> void:
-	var rune_mat := StandardMaterial3D.new()
-	rune_mat.albedo_color = Color("edca78")
-	rune_mat.metallic = 0.46
-	rune_mat.roughness = 0.36
-	rune_mat.emission_enabled = true
-	rune_mat.emission = Color("b98cff")
-	rune_mat.emission_energy_multiplier = 0.28
-	for side in [-1.0, 1.0]:
-		for index in range(3):
-			var rune := MeshInstance3D.new()
-			var glyph := PrismMesh.new()
-			glyph.size = Vector3(0.13, 0.25, 0.05)
-			rune.mesh = glyph
-			rune.position = Vector3(center.x + side * (1.34 + float(index % 2) * 0.08), floor_y + 0.9 + float(index) * 0.72, center.z - 0.94)
-			rune.rotation.z = side * 0.12
-			rune.material_override = rune_mat
-			rune.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(rune)
+func _connect_fountain(source: Vector3, target: Vector3) -> void:
+	var path := Curve3D.new()
+	path.add_point(source,Vector3.ZERO,Vector3(1.0,3.4,0))
+	path.add_point(source.lerp(target,.42)+Vector3.UP*1.44,Vector3(-1.3,1.1,0),Vector3(1.3,-1.1,0))
+	path.add_point(target,Vector3(-1.5,-1.52,1.2))
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var length := path.get_baked_length()
+	for i in 97:
+		var u := float(i)/96.0
+		var point := path.sample_baked(length*u,true)
+		var tangent := path.sample_baked(maxf(0,length*u-.04)).direction_to(path.sample_baked(minf(length,length*u+.04)))
+		for v in [0.0,1.0]:
+			strip.set_uv(Vector2(u,v))
+			strip.set_normal(tangent)
+			strip.add_vertex(point)
+		if i>0:
+			for k in [0,1,2,2,1,3]:
+				strip.add_index(2*(i-1)+k)
+	var current := MeshInstance3D.new()
+	current.name = "Astral Current"
+	current.mesh = strip.commit()
+	current.extra_cull_margin = 1.0
+	current.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var silk := ShaderMaterial.new()
+	silk.shader = preload("res://shaders/astral_current.gdshader")
+	current.material_override = silk
+	add_child(current)
 
 func _build_central_gardens() -> void:
 	var ground := _terrain_height(0.0, 1.5)
@@ -1209,6 +1220,7 @@ func _build_fountain(origin: Vector3) -> void:
 	gem_mat.roughness = 0.22
 	gem.material_override = gem_mat
 	add_child(gem)
+	_connect_fountain(gem.position,get_node("Portal Plaza Shimmer").position + Vector3.BACK*.28)
 
 func _make_fountain_streams() -> ArrayMesh:
 	var surface := SurfaceTool.new()

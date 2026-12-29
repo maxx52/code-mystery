@@ -50,6 +50,16 @@ func run() -> void:
 				if too_close:
 					failures.append("plant too close to paving: %s" % point)
 					break
+	# Check the combined garden including leaves and petals against future routes.
+	var garden := world.get_node("Star Garden") as MeshInstance3D
+	var cells := {}
+	for vertex: Vector3 in garden.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var position := garden.transform * vertex
+		cells[Vector2(position.x, position.z).snapped(Vector2(.12, .12))] = true
+	for cell: Vector2 in cells:
+		if world._near_courtyard_paving(cell, .085):
+			failures.append("garden reaches paving near %s" % cell)
+			break
 	if trunks.size() < 6 or paving.is_empty():
 		failures.append("missing courtyard trees or paving")
 	if checked == trunks.size():

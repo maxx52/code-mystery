@@ -1,5 +1,6 @@
 extends MeshInstance3D
-## Layered, snow-lit silhouettes beyond the walkable terrain.
+## Continuous rings outside the terrain. Each layer has its own skyline and haze.
+const SECTORS := 512
 var material := StandardMaterial3D.new()
 
 func build() -> void:
@@ -8,33 +9,42 @@ func build() -> void:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var noise := FastNoiseLite.new()
 	noise.seed = 713
-	noise.frequency = 0.064
+	noise.frequency = 0.025
 	noise.fractal_octaves = 5
-	for layer in 2:
-		var radius := 164.0 - 31.0*layer
-		var crest := Color("d396b5") if layer == 0 else Color("897dba")
-		var base := Color("6d6299") if layer == 0 else Color("453976")
+	var forest := RandomNumberGenerator.new()
+	forest.seed = 941
+	for layer in 3:
+		var radius := 215.0 - 49.0*layer
+		var mist: Color = [Color("c49cc8"),Color("9788bc"),Color("575885")][layer]
+		var shadow: Color = [Color("8068a4"),Color("554f8b"),Color("33305c")][layer]
 		var previous := Vector3.ZERO
-		var foot := Vector3.ZERO
-		for i in 513:
-			var radial := Vector3.FORWARD.rotated(Vector3.UP,TAU*float(i%512)/512.0)
-			var p := radial*radius
-			var ridge := absf(noise.get_noise_2d(p.x,p.z))
-			p.y = 25.0 - 11.0*layer + 7.0*sin(radial.x*14.0) + 18.0*ridge
+		var prior_edge := Vector3.ZERO
+		for i in SECTORS+1:
+			var a := TAU*float(i%SECTORS)/SECTORS
+			var radial := Vector3(sin(a),0,cos(a))
+			var peak := radial*radius
+			var n := noise.get_noise_2d(peak.x,peak.z)
+			var elevation := 0.122+0.044*sin(7*a+layer*2.7)+0.155*n
+			peak.y = radius*maxf(0.015,elevation*(1.0-layer*0.28))
+			var foot := radial*(radius-21.0) - Vector3.UP*7.0
+			var edge := peak.lerp(foot,clampf((peak.y-25.0)*.013+absf(n)*.21,.02,.36))
 			if i:
-				var low := p*Vector3(0.78,0,0.78) - Vector3.UP*5.0
-				var left := previous*Vector3(0.78,0,0.78) - Vector3.UP*5.0
-				var slope := clampf(0.43+(p.y-previous.y)*0.07,0.08,0.78)
-				var tint := crest.lerp(base,slope)
-				var mid := p.lerp(low,0.32+0.22*ridge)
-				# Sloping facets and a thin rose-lit cap above the valley haze.
-				var snow := crest.lightened(0.24) if p.y>27 else crest
-				_triangle(surface,previous,p,mid,snow,snow,tint)
-				_triangle(surface,previous,mid,foot,crest,tint,base)
-				_triangle(surface,left,foot,mid,base,base,tint)
-				_triangle(surface,left,mid,low,base,tint,base)
-			foot = p.lerp(p*Vector3(0.78,0,0.78)-Vector3.UP*5.0,0.32+0.22*ridge)
-			previous = p
+				var prior_foot := previous*Vector3(1,0,1)*((radius-21.0)/radius)-Vector3.UP*7.0
+				var slope := clampf(.43+(peak.y-previous.y)*.092,.08,.92)
+				var tint := shadow.lerp(mist,slope*.77)
+				var snow := Color("ffe1cb").lerp(Color("ac94c4"),slope) if layer==0 and peak.y>23 else tint
+				_triangle(surface,previous,peak,edge,snow,snow,tint)
+				_triangle(surface,previous,edge,prior_edge,snow,tint,tint)
+				_triangle(surface,prior_foot,prior_edge,edge,mist,tint,tint)
+				_triangle(surface,prior_foot,edge,foot,mist,tint,mist)
+				if layer == 2:
+					for k in 3:
+						var origin := previous.lerp(peak,k/3.0)-Vector3.UP*.27
+						var height := forest.randf_range(.85,3.8)
+						var half_width := Vector3(radial.z,0,-radial.x)*height*.21
+						_triangle(surface,origin-half_width,origin+half_width,origin+Vector3.UP*height,tint,tint,shadow)
+			previous = peak
+			prior_edge = edge
 	material.vertex_color_use_as_albedo = true
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED

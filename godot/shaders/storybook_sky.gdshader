@@ -46,17 +46,19 @@ vec3 twilight(vec3 dir) {
 	vec2 p = dir.xz/(1.0+y);
 	float mist = billows(p*8.0);
 	vec3 sky = mix(vec3(1.0,0.58,0.39),vec3(0.46,0.25,0.73),smoothstep(0.0,0.18,y));
-	sky = mix(sky,vec3(0.046,0.043,0.23),smoothstep(0.08,0.47,y));
-	float nebula = exp(-abs(dir.y + dir.x*0.42 - 0.48 + 0.23*(mist-0.5))*10.0);
-	sky += nebula*mist*vec3(0.24,0.13,0.56);
+	sky = mix(sky,vec3(0.022,0.034,0.19),smoothstep(0.06,0.37,y));
+	float nebula = exp(-abs(dir.y + dir.x*0.42 - 0.37 + 0.23*(mist-0.5))*10.0);
+	float filaments = billows(p*43.0);
+	sky += nebula*mist*filaments*vec3(0.36,0.24,0.83);
+	sky += vec3(.70,.80,1.0)*stars(p*265.0)*nebula*mist;
 	sky += (stars(p*54.0)+0.45*stars(p*173.0))*smoothstep(0.04,0.28,y)*vec3(1.25,1.24,1.38);
 	float moon = distance(dir, normalize(vec3(-0.54,0.31,-0.95)));
 	sky += vec3(0.48,0.53,0.85)*exp(-moon*14.0);
 	sky = mix(sky,vec3(1.0,0.96,0.83),1.0-smoothstep(0.035,0.038,moon));
-	float vapor = billows(dir.xz*1.35/(0.18+y)) + mist*0.22 - y*0.32;
-	vec3 silk = mix(vec3(1.0,0.68,0.54),vec3(0.65,0.33,0.76),smoothstep(0.05,0.28,y));
+	float vapor = billows(dir.xz*1.35/(0.18+y)) + mist*0.20 + filaments*0.095 - y*0.44;
+	vec3 silk = mix(vec3(1.0,0.68,0.54),vec3(0.77,0.41,0.78),smoothstep(0.05,0.28,y));
 	silk = mix(silk,vec3(0.23,0.14,0.48),smoothstep(0.52,0.79,vapor));
-	return mix(sky,silk,smoothstep(0.49,0.63,vapor)*smoothstep(0.0,0.07,y));
+	return mix(sky,silk,smoothstep(0.54,0.64,vapor)*smoothstep(0.0,0.07,y));
 }
 
 void sky() {

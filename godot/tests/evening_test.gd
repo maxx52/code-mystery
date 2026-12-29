@@ -7,6 +7,12 @@ func run() -> void:
 	var world = load("res://scenes/world/academy_redesign.tscn").instantiate()
 	root.add_child(world)
 	await process_frame
+	for landmark in ["Portal Plaza Rune Stone Arch", "Astral Current", "Star Garden", "Distant Violet Peaks"]:
+		var part := world.get_node_or_null(landmark) as MeshInstance3D
+		if not part or not part.is_visible_in_tree() or not part.mesh or part.mesh.get_surface_count() != 1:
+			push_error("Missing or unbatched entrance scenery: " + landmark)
+			quit(1)
+			return
 	var toggle: Button = world.hud.find_child("Evening", true, false)
 	if not toggle or world.academy_glass.is_empty() or get_nodes_in_group("entrance_lights").size() != 2:
 		push_error("Missing sky controls, windows or lamps")
