@@ -2,7 +2,7 @@
 
 [resource]
 resource_name = "Aged academy gold"
-albedo_color = Color(0.93, 0.67, 0.28, 1)
-metallic = 0.52
-roughness = 0.34
+albedo_color = Color(0.88, 0.72, 0.32, 1)
+metallic = 0.62
+roughness = 0.26
 cull_mode = 2

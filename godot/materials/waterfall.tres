@@ -4,6 +4,6 @@
 
 [resource]
 shader = ExtResource("1")
-shader_parameter/water_color = Color(0.34, 0.79, 0.94, 0.76)
-shader_parameter/flow_speed = 0.48
-shader_parameter/shimmer = 0.12
+shader_parameter/water_color = Color(0.28, 0.72, 0.88, 0.80)
+shader_parameter/flow_speed = 0.62
+shader_parameter/shimmer = 0.16
