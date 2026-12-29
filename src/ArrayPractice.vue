@@ -3,7 +3,7 @@ import { ref, watch, onBeforeUnmount } from 'vue'
 import { crystalColors, stages, validateArrayStage } from './arrayPractice.js'
 
 const props = defineProps({marks:Array, count: { type: Number, required: true } })
-const emit = defineEmits(['advance', 'repeat', 'close'])
+const emit = defineEmits(['advance', 'repeat', 'close', 'pixel-state'])
 const code = ref('')
 const message = ref('')
 const checking = ref(false)
@@ -46,7 +46,7 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
       <p v-if="session?.task.given">Уже есть · {{session.task.given}}</p>
       <p>{{ stages[count].task }}</p>
       <p class="note" v-if="session">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="array-code">Твой JavaScript</label>
-      <textarea :disabled="checking" id="array-code" v-model="code" maxlength="2000" spellcheck="false"></textarea><DraftTools :session="session" :busy="checking"/>
+      <textarea :disabled="checking" id="array-code" v-model="code" maxlength="2000" spellcheck="false"></textarea><DraftTools :session="session" :busy="checking" :code="code" @repeat-theory="emit(&quot;repeat&quot;)" @pixel-state="emit(&quot;pixel-state&quot;, $event)"/>
 
       <button :disabled="checking" @click="check">Применить заклинание</button>
       <details class="recap">

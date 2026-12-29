@@ -1,9 +1,12 @@
 <script setup>
 
-import {computed} from 'vue'
+import {computed,ref} from 'vue'
 import {explain} from './pixel.js'
 import {channelVolume} from './audioSettings.js'
-const props=defineProps({session:Object,busy:Boolean})
+import PixelTutorPanel from './PixelTutorPanel.vue'
+const props=defineProps({session:Object,busy:Boolean,code:String})
+const tutorOpen=ref(false)
+const emit=defineEmits(['repeat-theory','pixel-state'])
 const info=computed(()=>props.session.feedback||explain(props.session.task))
 const text=computed(()=>info.value.levels.slice(0,props.session.level).join(' '))
 function clear(){
@@ -26,7 +29,10 @@ const speech=!!window.speechSynthesis
     <button class="muted" :disabled="busy" @click="clear">Очистить редактор</button>
     <button v-if="session.record.success!==null" :disabled="busy" @click="session.replace(session.record.success)">Восстановить успешное решение</button>
     <button :disabled="busy||session.level===3" @click="session.hint">🐉 Подсказка {{Math.min(3,session.level+1)}} из 3</button>
+    <button type="button" :disabled="busy" @click="tutorOpen=!tutorOpen" :aria-expanded="tutorOpen">Помощь Пикселя</button>
   </div>
+
+  <PixelTutorPanel :open="tutorOpen" :code="props.code" :task="session.task" @close="tutorOpen=false" @repeat-theory="emit('repeat-theory')" @pixel-state="emit('pixel-state',$event)"/>
 
   <div v-if="session.level" aria-live="polite">
     <p v-for="line in info.levels.slice(0,session.level)" :key="line">{{line}}</p>

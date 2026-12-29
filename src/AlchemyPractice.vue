@@ -3,7 +3,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { alchemyStages, alchemyRecap, validateAlchemyStage } from './alchemyPractice.js'
 
 const props = defineProps({marks:Array, count: { type: Number, required: true } })
-const emit = defineEmits(['advance', 'repeat', 'close'])
+const emit = defineEmits(['advance', 'repeat', 'close', 'pixel-state'])
 const code = ref('')
 const message = ref('')
 const checking = ref(false)
@@ -93,7 +93,7 @@ watchDraft(code,()=>{message.value=''},{flush:'sync'})
         <pre class="given-code">{{ stage.starter }}</pre>
       </template>
       <p class="note" v-if="session">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="alchemy-code">Твой JavaScript</label>
-      <textarea :disabled="checking" id="alchemy-code" v-model="code" maxlength="2000" spellcheck="false" placeholder="Напиши свой код самостоятельно…"></textarea><DraftTools :session="session" :busy="checking"/>
+      <textarea :disabled="checking" id="alchemy-code" v-model="code" maxlength="2000" spellcheck="false" placeholder="Напиши свой код самостоятельно…"></textarea><DraftTools :session="session" :busy="checking" :code="code" @repeat-theory="emit(&quot;repeat&quot;)" @pixel-state="emit(&quot;pixel-state&quot;, $event)"/>
 
       <button :disabled="checking" @click="check">Проверить свойства</button>
       <details class="recap">
