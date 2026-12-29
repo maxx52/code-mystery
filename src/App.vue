@@ -83,7 +83,9 @@ function startGodotHandshake(){stopGodotHandshake();sendGodotHello();let tries=0
 function focusGodotFrame(){nextTick(()=>{const frame=godotFrame.value;if(!frame)return;frame.focus();try{frame.contentWindow?.focus();frame.contentDocument?.querySelector('canvas')?.focus()}catch{}})}
 function notifyGodotModal(opened){const target=godotFrame.value?.contentWindow;if(target)target.postMessage({source:'code-mystery-vue',payload:{type:'ui_modal',opened}},window.location.origin);if(!opened)focusGodotFrame()}
 function onGodotMessage(event){const message=event.data;if(event.origin!==window.location.origin||event.source!==godotFrame.value?.contentWindow||message?.source!=='code-mystery-godot')return;const payload=message.payload||{}
-if(payload.type==='player_state' && Number.isFinite(payload.position?.x) && Number.isFinite(payload.position?.z))
+// The bridge can announce readiness before the first playable frame.
+if(payload.type==='player_state' && Number.isFinite(payload.position?.x) && Number.isFinite(payload.position?.z)
+ && (pose.value || !godotFrame.value.contentDocument?.getElementById('status')))
  pose.value={x:payload.position.x,z:payload.position.z,grounded:payload.grounded}
 if(payload.type==='camera_state' && Number.isFinite(payload.yaw))yaw.value=payload.yaw
 if(payload.type==='ui_panel')worldPanel.value=!!payload.opened
@@ -105,7 +107,7 @@ onUnmounted(()=>{stopGodotHandshake();window.removeEventListener("keydown",key);
 <template>
 <div class="shell godot-fullscreen">
 <main class="layout"><section class="card world">
-<div class="viewport"><iframe ref="godotFrame" class="godot-frame" src="/godot/index.html" title="Академия тайного кода" allow="fullscreen 'self'; gamepad 'self'" allowfullscreen tabindex="0" @load="()=>{sendGodotProgress();startGodotHandshake();notifyGodotModal(blocked)}"></iframe>
+<div class="viewport"><iframe ref="godotFrame" class="godot-frame" src="/godot/index.html" title="Академия тайного кода" allow="fullscreen 'self'; gamepad 'self'" allowfullscreen tabindex="0" @load="()=>{pose=null;sendGodotProgress();startGodotHandshake();notifyGodotModal(blocked)}"></iframe>
 <QuestCompass v-if="goal && !quest && !settingsOpen && !bookOpen && !worldPanel" :goal="goal" godot :pose="pose" :yaw="yaw"/>
 </div>
 </section>
@@ -115,7 +117,7 @@ onUnmounted(()=>{stopGodotHandshake();window.removeEventListener("keydown",key);
  <ProgressDialog v-if="reset" :task="reset.task" :course="course" @applied="applied" @close="reset=null"/>
  <div v-if="warning" role="alert">{{warning}}</div>
 </Teleport>
-<button v-if="!blocked" class="open-solutions" @click="bookOpen=true">📖 Мои решения</button>
+<button v-if="pose && !blocked" class="open-solutions" @click="bookOpen=true">📖 Мои решения</button>
 <div v-if="bookOpen" class="overlay hud-panel" @wheel.stop @click.self="bookOpen=false"><section class="card modal" role="dialog" aria-modal="true" aria-label="Книга приключений"><button class="close" @click="bookOpen=false">×</button><small class="purple">АКАДЕМИЯ · ТЕКУЩАЯ ГЛАВА</small><h2>Книга приключений</h2><p>{{xp}} XP · Уровень {{level}} · Пройдено {{done.length}} из {{quests.length}}</p>
 <details><summary>🏆 Достижения · {{achievements.length}}</summary>
 <p>Закреплено тем {{mastered.length}} из {{Object.keys(challenges).length}}</p>
