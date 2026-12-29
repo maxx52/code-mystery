@@ -15,10 +15,24 @@ func run(player: AcademyPlayer) -> void:
 	if tree_collisions == null or tree_collisions.get_child_count() < 24:
 		failures.append("tree trunk collision shapes are missing")
 	print("PLAYER_START position=%s floor=%s layer=%d mask=%d" % [player.global_position, player.is_on_floor(), player.collision_layer, player.collision_mask])
+	await get_tree().create_timer(0.5).timeout
 	for action in ACTIONS:
 		var before: Vector3 = player.global_position
 		Input.action_press(action)
-		await get_tree().create_timer(0.35).timeout
+		if action == "move_back":
+			var original_follow := player.camera_follow_smoothing
+			# Reproduce the larger gap between body and pivot on a slow Web frame.
+			player.camera_follow_smoothing = 7.0
+			var shortest := player.spring_arm.spring_length
+			for frame in 21:
+				await get_tree().physics_frame
+				shortest = minf(shortest, player.spring_arm.get_hit_length())
+			player.camera_follow_smoothing = original_follow
+			print("REVERSE_CAMERA shortest=%.3f" % shortest)
+			if shortest < 2.0:
+				failures.append("camera collapsed while backing up on the open path")
+		else:
+			await get_tree().create_timer(0.35).timeout
 		Input.action_release(action)
 		await get_tree().create_timer(0.18).timeout
 		var displacement := player.global_position.distance_to(before)
@@ -63,6 +77,13 @@ func run(player: AcademyPlayer) -> void:
 	print("OBSTACLE_TEST displacement=%.3f blocked=%s" % [obstacle_displacement, hit_test_wall])
 	if not hit_test_wall or obstacle_displacement > 1.2:
 		failures.append("player did not stop at the obstacle collider")
+	# A real obstacle between the player and camera must still shorten the arm.
+	blocker.global_position = player.global_position + Vector3(0, 0, 3)
+	await get_tree().create_timer(0.35).timeout
+	var wall_distance := player.spring_arm.get_hit_length()
+	print("CAMERA_WALL distance=%.3f" % wall_distance)
+	if wall_distance < 2.0 or wall_distance > 3.2:
+		failures.append("camera failed to stop in front of the test wall")
 	blocker.queue_free()
 	await get_tree().create_timer(0.2).timeout
 	var y_before := player.global_position.y

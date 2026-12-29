@@ -44,6 +44,8 @@ var _web_blur_callback: JavaScriptObject
 func _ready() -> void:
 	camera_pivot = $CameraPivot
 	spring_arm = $CameraPivot/SpringArm3D
+	# The smoothed pivot can trail the body when backing up. Ignore only our own capsule.
+	spring_arm.add_excluded_object(get_rid())
 	visual_root = $VisualRoot
 	visual_root.rotation.y = PI
 	var hero_model := visual_root.get_child(0)
