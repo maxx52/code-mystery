@@ -99,7 +99,7 @@ onBeforeUnmount(()=>{live=false;clearTimeout(timer)})
   <strong>Что должно получиться на примере</strong><pre>{{stage.example}}</pre>
   <StudyHelp v-if="session" :task="session.task"/><label for="library-code">Твой JavaScript</label>
   <textarea id="library-code" v-model="code" :disabled="busy" maxlength="2000" spellcheck="false"></textarea>
-  <DraftTools :session="session" :busy="busy" :code="code" @repeat-theory="emit(&quot;repeat&quot;)" @pixel-state="emit(&quot;pixel-state&quot;, $event)"/>
+  <DraftTools :session="session" :busy="busy" :code="code" @repeat-theory="emit(&quot;repeat-theory&quot;)" @pixel-state="emit(&quot;pixel-state&quot;, $event)"/>
   <button :disabled="busy" @click="check">{{busy?'Проверяю…':'Зажечь печать'}}</button>
   <button class="muted" @click="emit('repeat')">Повторить вступление</button>
  </template>

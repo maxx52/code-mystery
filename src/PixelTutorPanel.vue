@@ -8,6 +8,15 @@ const emit=defineEmits(['close','repeat-theory','pixel-state','log'])
 const level=ref('simple')
 const open=ref(props.open!==false)
 const answer=ref(null)
+const storageKey=computed(()=>props.task?.key?'code-mystery-pixel-v1/'+props.task.key:null)
+try{
+  if(storageKey.value){
+    const saved=JSON.parse(localStorage.getItem(storageKey.value)||'null')
+    if(saved?.level&&PIXEL_LEVELS.some(x=>x.id===saved.level))level.value=saved.level
+  }
+}catch{}
+watch(level,value=>{try{if(storageKey.value)localStorage.setItem(storageKey.value,JSON.stringify({level:value}))}catch{}})
+watch(storageKey,(key,old)=>{if(key===old)return;try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(saved?.level&&PIXEL_LEVELS.some(x=>x.id===saved.level))level.value=saved.level}catch{}})
 const stepIndex=ref(-1)
 const steps=ref([])
 const analysis=computed(()=>analyzeDraft(props.code||''))

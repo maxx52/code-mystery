@@ -6,12 +6,20 @@
 - Изменённые файлы: пока нет.
 - Тесты: не запускались — нет изменений кода.
 - Осталось: довести изолированный пошаговый tracer до реальных снимков QuickJS, добавить браузерный сценарий на 4 разрешениях и защиту localStorage/voice.
-- Продолжение: реализовать QuickJS execution tracer and snapshots, then update AGENTS/report.
+- Продолжение: browser Edge verification and report, with the visual debugger clearly limited to Acorn snapshots until a crash-safe QuickJS tracer can be integrated.
 
 ## Этап 1 — локальный анализ и общий UI
 
 - Выполнено: добавлен `pixelTutor.js` с Acorn-анализом строк, переменных, member expressions, условий, циклов, функций, вызовов и return; добавлен общий `PixelTutorPanel.vue`; `DraftTools.vue` теперь предоставляет «Помощь Пикселя» всем practice-компонентам. Трёхуровневые explanations and actions/actions no solution are present. Static debugger snapshots currently track safe Acorn lines and variables; no eval/Function/DOM execution.
 - Изменённые файлы: `src/pixelTutor.js`, `src/pixelTutor.test.js`, `src/PixelTutorPanel.vue`, `src/DraftTools.vue`, `src/Rehearsal.vue`, Loop/While/Array/Alchemy/Tower/Sanctuary/Runic/Library practice components.
 - Тесты: `npm.cmd test` — 103/103 PASS. `npm.cmd run build` — PASS.
-- Осталось: real QuickJS step snapshots, browser Edge verification, screenshots, report and commits.
-- Продолжение: implement isolated execution snapshots in QuickJS sandbox and unit tests for limit/back/forward.
+- Осталось: browser Edge verification, screenshots, report and commits.
+- Продолжение: browser Edge verification and report, with the visual debugger clearly limited to Acorn snapshots until a crash-safe QuickJS tracer can be integrated.
+
+## Этап 2 — теория и сохранение настроек помощника
+
+- Выполнено: уровень объяснения сохраняется отдельно под ключом `code-mystery-pixel-v1/<task.key>` и восстанавливается при смене черновика; защита speechSynthesis и остановка на закрытии сохраняются; «Повторить теорию» переходит в раздел теории без изменения черновика.
+- Изменённые файлы: `src/PixelTutorPanel.vue`, `src/LessonWindow.vue`, practice components and Rehearsal event propagation.
+- Тесты: `npm.cmd test` — 103/103 PASS. `npm.cmd run build` — PASS.
+- Ограничение: реальные QuickJS step snapshots не включены после GC lifetime crash в экспериментальной реализации; debugger остаётся Acorn-based and explicitly not executing data-changing code.
+- Продолжение: add Edge UI script for lesson 11 and four resolutions.

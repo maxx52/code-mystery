@@ -2,7 +2,7 @@
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { stages, quiz, checkTower } from './tower.js'
 const props = defineProps({marks:Array,count:Number})
-const emit = defineEmits(['advance','repeat','close','pixel-state'])
+const emit = defineEmits(['advance','repeat','close','pixel-state','repeat-theory'])
 const stage = computed(()=>stages[props.count])
 const code=ref(''), busy=ref(false), message=ref('')
 
@@ -107,7 +107,7 @@ const saved = give()</pre>
     <pre class="source">{{stage[1]}}</pre>
     <p>{{stage[2]}}</p>
     <p class="note" v-if="session">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="tower-code">Твой код на JavaScript</label>
-    <textarea id="tower-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea><DraftTools :session="session" :busy="busy" :code="code" @repeat-theory="emit(&quot;repeat&quot;)" @pixel-state="emit(&quot;pixel-state&quot;, $event)"/>
+    <textarea id="tower-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea><DraftTools :session="session" :busy="busy" :code="code" @repeat-theory="emit(&quot;repeat-theory&quot;)" @pixel-state="emit(&quot;pixel-state&quot;, $event)"/>
     <p v-if="message" role="status">🐉 {{message}}</p>
     <button class="verify" :disabled="busy" @click="check">Проверить механизм</button>
 

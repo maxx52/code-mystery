@@ -3,7 +3,7 @@ import { ref, computed, onBeforeUnmount } from 'vue'
 import {feedExamples,feedGoal} from './feedExamples.js'
 import { stages, theory, quiz, checkSanctuary } from './sanctuary.js'
 const props = defineProps({marks:Array,count:Number})
-const emit = defineEmits(['advance','repeat','close','pixel-state'])
+const emit = defineEmits(['advance','repeat','close','pixel-state','repeat-theory'])
 const stage = computed(()=>stages[props.count])
 const code=ref(''), busy=ref(false), message=ref('')
 
@@ -120,7 +120,7 @@ for(let i=0; i&lt;park.length; i++){
       <p>Массив уже создан. Напиши только команду кормления. Сохрани имена и порядок карточек.</p>
     </div>
     <p class="note" v-if="session && count!==2">{{session.task.example}}</p><StudyHelp v-if="session" :task="session.task"/><label for="sanctuary-code">Твой код на JavaScript</label>
-    <textarea id="sanctuary-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea><DraftTools :session="session" :busy="busy" :code="code" @repeat-theory="emit(&quot;repeat&quot;)" @pixel-state="emit(&quot;pixel-state&quot;, $event)"/>
+    <textarea id="sanctuary-code" v-model="code" maxlength="2000" :disabled="busy" spellcheck="false"></textarea><DraftTools :session="session" :busy="busy" :code="code" @repeat-theory="emit(&quot;repeat-theory&quot;)" @pixel-state="emit(&quot;pixel-state&quot;, $event)"/>
     <p v-if="message" role="status">🐉 {{message}}</p>
     <button class="verify" :disabled="busy" @click="check">{{busy?'Проверяю…':count===2?'Проверить кормление':'Восстановить страницу'}}</button>
 

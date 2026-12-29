@@ -113,10 +113,10 @@ watch(()=>draft(task.value), (current,old)=>{
     <option v-for="(t,i) in tasks" :key="t.key" :value="i">{{solved(t)?'✓ ':''}}{{i+1}}. {{t.title}}</option>
    </select></label>
    <p v-if="solved(task)" role="status">✓ Задание пройдено. Можно повторить.</p>
-   <component v-if="practice" :is="practice" :marks="tasks.map(solved)" :key="task.key" :count="pos.index" @advance="advance" @repeat="movie=true" @close="emit('book')" @pixel-state="emit('pixel',$event)"/>
+   <component v-if="practice" :is="practice" :marks="tasks.map(solved)" :key="task.key" :count="pos.index" @advance="advance" @repeat="movie=true" @repeat-theory="go('theory')" @close="emit('book')" @pixel-state="emit('pixel',$event)"/>
    <template v-else>
     <h3>{{task.title}}</h3><p>{{task.instruction}}</p><p>{{task.example}}</p>
-    <Rehearsal exercise :task="task" :key="task.key" @solved="advance"/>
+    <Rehearsal exercise :task="task" :key="task.key" @solved="advance" @repeat-theory="go('theory')" @repeat="movie=true"/>
    </template>
   </template>
  </div>
