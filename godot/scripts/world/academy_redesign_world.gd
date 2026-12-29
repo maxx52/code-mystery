@@ -37,6 +37,7 @@ var player: AcademyPlayer
 var pixel: Node3D
 var hud: AcademyWorldHUD
 var nearby_site := ""
+var location_parts: Dictionary = {}
 var quest_sites: Dictionary = {}
 var lesson_artifacts: Dictionary = {}
 var progress_initialized := false
@@ -82,11 +83,11 @@ func _ready() -> void:
 	_startup_mark("nature")
 	_build_lake_and_waterfall()
 	_build_lesson_sites()
-	_build_crystal_site()
-	_build_spell_hall()
-	_build_mechanism_tower()
-	_build_sanctuary()
-	_build_magic_library()
+	_build_location("arrays", _build_crystal_site)
+	_build_location("functions", _build_spell_hall)
+	_build_location("function-parameters", _build_mechanism_tower)
+	_build_location("creature-sanctuary", _build_sanctuary)
+	_build_location("magic-library", _build_magic_library)
 	_build_sky_magic()
 	_startup_mark("world")
 	player = PLAYER_SCENE.instantiate()
@@ -841,29 +842,30 @@ func _build_courtyard() -> void:
 func _build_path_network() -> void:
 	# One mesh per route: no cobble tile batches under a second ribbon.
 	# A slightly raised circular court cleanly receives the curved road ends.
-	var routes := [
-		[Vector3(1,0,18), Vector3(4,0,23), Vector3(12,0,27), Vector3(12,0,32)],
-		[Vector3(0, 0, 14), Vector3(0, 0, 10), Vector3(2, 0, 6), Vector3(0, 0, 1.5), Vector3(0, 0, -6), Vector3(0, 0, -9)],
-		[Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16), Vector3(-30, 0, -19.65)],
-		[Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16), Vector3(30, 0, -19.65)],
-		[Vector3(-4, 0, 3), Vector3(-10, 0, 10), Vector3(-18, 0, 16), Vector3(-25, 0, 20), Vector3(-32, 0, 22)],
+	var routes := {
+		"creature-sanctuary": [Vector3(1,0,18), Vector3(4,0,23), Vector3(12,0,27), Vector3(12,0,32)],
+		"portal": [Vector3(0, 0, 14), Vector3(0, 0, 10), Vector3(2, 0, 6), Vector3(0, 0, 1.5), Vector3(0, 0, -6), Vector3(0, 0, -9)],
+		"library": [Vector3(-4, 0, 0), Vector3(-11, 0, -1), Vector3(-18, 0, -7), Vector3(-24, 0, -12), Vector3(-30, 0, -16), Vector3(-30, 0, -19.65)],
+		"robot": [Vector3(4, 0, 0), Vector3(11, 0, -1), Vector3(18, 0, -7), Vector3(24, 0, -12), Vector3(30, 0, -16), Vector3(30, 0, -19.65)],
+		"forest": [Vector3(-4, 0, 3), Vector3(-10, 0, 10), Vector3(-18, 0, 16), Vector3(-25, 0, 20), Vector3(-32, 0, 22)],
 		# The west approach now arrives at the buried start of the bridge ramp.
-		[Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
-		[Vector3(0, 0, 9.0), Vector3(0, 0, 14), Vector3(-4, 0, 19), Vector3(-8, 0, 23), Vector3(-9.7, 0, 24.3)],
-		[Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)],
-		[Vector3(0,0,14), Vector3(3,0,17), Vector3(6,0,21.6), Vector3(9,0,21.8), Vector3(10,0,19.5)],
-		[Vector3(0,0,14), Vector3(1,0,18), Vector3(-1,0,23), Vector3(0,0,29)],
+		"loops": [Vector3(4, 0, 4), Vector3(11, 0, 10), Vector3(16, 0, 14), Vector3(18, 0, 18), Vector3(19.9, 0, 22)],
+		"arrays": [Vector3(0, 0, 9.0), Vector3(0, 0, 14), Vector3(-4, 0, 19), Vector3(-8, 0, 23), Vector3(-9.7, 0, 24.3)],
+		"while": [Vector3(40, 0, 22), Vector3(42, 0, 26), Vector3(38, 0, 32), Vector3(30, 0, 40), Vector3(16, 0, 47), Vector3(0, 0, 52)],
+		"functions": [Vector3(0,0,14), Vector3(3,0,17), Vector3(6,0,21.6), Vector3(9,0,21.8), Vector3(10,0,19.5)],
+		"function-parameters": [Vector3(0,0,14), Vector3(1,0,18), Vector3(-1,0,23), Vector3(0,0,29)],
 		# The alchemy lab sits behind the workshop with a broad, level approach.
-		[Vector3(24, 0, -12), Vector3(22, 0, -20), Vector3(19, 0, -27), Vector3(16, 0, -34)]
-	]
+		"alchemy": [Vector3(24, 0, -12), Vector3(22, 0, -20), Vector3(19, 0, -27), Vector3(16, 0, -34)]
+	}
 	route_paths = []
 	paving_routes = []
 	paving_circles = []
 	_build_paved_plaza(Vector3(0, _terrain_height(0, 1.5) + 0.13, 1.5), 8.0)
-	for route in routes:
+	for id in routes:
 		# The terrain collider below these decorative ribbons is the walkable surface.
 		# Thin one-sided concave path colliders created invisible lips at route junctions.
-		_build_path_ribbon(route, 3.4, false)
+		# Reserve the full network for planting even while the actual path is hidden.
+		_build_location(id, _build_path_ribbon.bind(routes[id], 3.4, false))
 	# Keep planting and props clear of the full bridge deck as well as its paths.
 	route_paths.append([Vector3(19.8, 0, QUEST_POSITIONS["loops"].z), Vector3(44.2, 0, QUEST_POSITIONS["loops"].z)])
 
@@ -1291,13 +1293,25 @@ func _bench_part(bench: StaticBody3D, label: String, at: Vector3, size: Vector3,
 	bench.add_child(part, true)
 	_add_box_collider(bench, at, size)
 
+# Builders add several siblings to the world, including independent lights,
+# static bodies, trim and particles. Keep their paths intact for existing scripts.
+func _build_location(id: String, build: Callable) -> void:
+	var start := get_child_count()
+	build.call()
+	if not location_parts.has(id):
+		location_parts[id] = []
+	for index in range(start, get_child_count()):
+		var part := get_child(index) as Node3D
+		if part and not part.is_queued_for_deletion() and not part is Area3D:
+			location_parts[id].append(part)
+
 func _build_lesson_architecture() -> void:
-	_build_library_lodge((QUEST_POSITIONS["library"] as Vector3) + Vector3(0, 0, -9.0))
-	_build_robot_workshop((QUEST_POSITIONS["robot"] as Vector3) + Vector3(0, 0, -9.0))
-	_build_ancient_forest_gate(QUEST_POSITIONS["forest"] as Vector3)
-	_build_star_bridge(QUEST_POSITIONS["loops"] as Vector3)
-	_build_firefly_glen(QUEST_POSITIONS["while"] as Vector3)
-	_build_alchemy_lab(QUEST_POSITIONS["alchemy"] as Vector3)
+	_build_location("library", _build_library_lodge.bind((QUEST_POSITIONS["library"] as Vector3) + Vector3(0, 0, -9.0)))
+	_build_location("robot", _build_robot_workshop.bind((QUEST_POSITIONS["robot"] as Vector3) + Vector3(0, 0, -9.0)))
+	_build_location("forest", _build_ancient_forest_gate.bind(QUEST_POSITIONS["forest"] as Vector3))
+	_build_location("loops", _build_star_bridge.bind(QUEST_POSITIONS["loops"] as Vector3))
+	_build_location("while", _build_firefly_glen.bind(QUEST_POSITIONS["while"] as Vector3))
+	_build_location("alchemy", _build_alchemy_lab.bind(QUEST_POSITIONS["alchemy"] as Vector3))
 
 func _dress_lodge(origin: Vector3, workshop: bool) -> void:
 	var facade := preload("res://scripts/world/lodge_front.gd").new()
@@ -2659,7 +2673,8 @@ func _build_sky_magic() -> void:
 
 func _process(delta: float) -> void:
 	var time := Time.get_ticks_msec() * 0.001
-	_update_library(time,delta)
+	if lesson_artifacts["magic-library"].visible:
+		_update_library(time,delta)
 	for i in sanctuary_lights.size():
 		sanctuary_lights[i].visible = lesson_artifacts["creature-sanctuary"].visible and i < ProgressStore.sanctuary_count
 	for i in residents.size():
@@ -2667,7 +2682,7 @@ func _process(delta: float) -> void:
 		residents[i].position.y = (1.4 if i==2 else .1) + abs(sin(time*4+i))*(.52 if happy else .06)
 	for item in animated_props:
 		var node: MeshInstance3D = item.node
-		if is_instance_valid(node):
+		if is_instance_valid(node) and node.is_visible_in_tree():
 			node.position.y = item.origin.y + sin(time * 1.3 + item.phase) * 0.12
 			node.rotation.y = sin(time * 0.45 + item.phase) * 0.45
 	_performance_report_elapsed += delta
@@ -2723,6 +2738,11 @@ func _refresh_unlocks() -> void:
 		var area: Area3D = quest_sites[id]
 		if not available and nearby_site == id:
 			_on_site_exited(player,area)
+		# DISABLE_MODE_REMOVE on physics bodies also removes invisible walls
+		# and restores them on unlock. Nested meshes inherit parent visibility.
+		for part: Node3D in location_parts[id]:
+			part.visible = available
+			part.process_mode = Node.PROCESS_MODE_INHERIT if available else Node.PROCESS_MODE_DISABLED
 		artifact.visible = available
 		artifact.set_process(available)
 		area.monitoring = available

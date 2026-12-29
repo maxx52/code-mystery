@@ -20,10 +20,25 @@ func run() -> void:
 		var snapshot := {"done": completed}
 		store.apply_external(snapshot)
 		world._apply_progress(snapshot)
+		await physics_frame
+		await physics_frame
+		if _hall_blocked(world) != (count >= ids.find("functions")):
+			push_error("Spell hall collision out of sync at " + str(count))
+			quit(1)
+			return
 		requests.clear()
 		for i in ids.size():
 			var id = ids[i]
 			var visible: bool = i <= count
+			if world.location_parts.get(id,[]).is_empty():
+				push_error("Missing location for " + id)
+				quit(1)
+				return
+			for part in world.location_parts[id]:
+				if part.is_visible_in_tree() != visible or part.can_process() != visible:
+					push_error("Location mismatch for %s / %s" % [id,part.name])
+					quit(1)
+					return
 			var artifact = world.lesson_artifacts[id]
 			var area = world.quest_sites[id]
 			if artifact.is_visible_in_tree() != visible or area.monitoring != visible or world.hud.lesson_buttons[id].visible != visible:
@@ -56,5 +71,16 @@ func run() -> void:
 				push_error("Unexpected completion state for " + str(id))
 				quit(1)
 				return
+	await physics_frame
+	await physics_frame
+	if _hall_blocked(world) or world.mechanism_tower.is_visible_in_tree() or world.spell_hall.is_visible_in_tree():
+		push_error("Reset left visible buildings or invisible walls")
+		quit(1)
+		return
 	print("PASS: completion and scoped reset of ", ids.size(), " artifacts")
 	quit()
+
+func _hall_blocked(world: Node3D) -> bool:
+	var center: Vector3 = world.spell_hall.global_position + Vector3.UP*0.55
+	var ray := PhysicsRayQueryParameters3D.create(center+Vector3.BACK*2,center,1)
+	return not world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
