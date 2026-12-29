@@ -41,7 +41,18 @@
 - Подключай общий редактор с автосохранением через src/drafts.js, отдельным последним успешным решением и историей в книге. Восстанавливай точный текст, включая пустой, без запуска. Проверяй ошибки хранения и повторение без награды.
 - Проверяй адаптивность редактора, примеров, истории и подсказок на узком экране и доступность с клавиатуры.
 
-## Приёмка учебного окна 9.2
+## Приёмка учебного окна 9.3
+
+- Для acceptance 9.3 используй реальные Windows Edge только во временном профиле; не открывай и не очищай реальный browser profile пользователя.
+- Не вызывай `localStorage.clear()` и не удаляй существующие progress/draft keys. Копируй/восстанавливай only через `courseState.snapshot/restore/reset`.
+- Строго используй 0 рублей и не запускай платные генерации/сервисы. Не добавляй уроки или chapter 2 и не меняй `main`.
+- В отчётах допускай только PASS, FAIL, NOT TESTED. Не маркируй PASS непроверенную функцию, особенно native browser zoom/storage failure/browser close isolation.
+- For every lesson acceptance window verify: `LessonWindow`, Theory/Practice/Reinforcement tabs, TOC, back-to-book, intro replay, sound stop, draft exact restore, task reset/lesson reset/chapter reset, reward sync, 125% OS scale and narrow viewport.
+- Re-run only with explicit code action; never execute learner code for them, never reveal completed answers or hidden solution checks.
+- Keep the existing draft/editor/last success/history format and stable lesson/task IDs; fixes must have positive and negative regression tests.
+- 9.3 acceptance artifacts: `docs/learning/lesson-readiness-matrix.md`, `docs/learning/learning-quality-9.3-report.md`, screenshots under `docs/learning/learning-quality-9.3/`, and reproducible `scripts/learning/acceptance93.cjs`.
+
+# Приёмка учебного окна 9.2
 
 - Для каждого урока обязательны общая рамка LessonWindow, видимые панели, свободная навигация, оглавление и возврат в книгу. Прокручивается только содержание. Проверяй оба режима мира, маленькое окно и увеличение масштаба.
 - При повторном открытии и после F5 восстанавливай раздел, страницу, задание, точный черновик и последнее успешное решение. Код ученицы запускается только по её команде. Выбор страницы не даёт XP.
