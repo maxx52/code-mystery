@@ -93,7 +93,18 @@ body {
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-	</head>
+	<style>
+#status {background:#080c24;visibility:visible}
+#status-splash.fullsize--true {object-fit:cover;object-position:50% 32%}
+@media (max-aspect-ratio: 3/2), (min-aspect-ratio: 13/5) {
+ #status-splash.fullsize--true {object-fit:contain;object-position:center}
+}
+#status-progress {appearance:none;bottom:6%;width:min(48vw,620px);height:10px;border:1px solid #ffd58a;border-radius:20px;overflow:hidden;background:#0b1130;box-shadow:0 0 15px #1ee7ff6b}
+#status-progress::-webkit-progress-bar {background:#0b1130}
+#status-progress::-webkit-progress-value {background:linear-gradient(90deg,#7464ec,#34e5ef,#fff1ad);border-radius:20px}
+#status-progress::-moz-progress-bar {background:linear-gradient(90deg,#7464ec,#34e5ef,#fff1ad)}
+</style>
+</head>
 	<body>
 		<canvas id="canvas">
 			Your browser does not support the canvas tag.
@@ -104,7 +115,7 @@ body {
 		</noscript>
 
 		<div id="status">
-			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="Code Mystery">
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
 		</div>

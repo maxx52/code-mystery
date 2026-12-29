@@ -3,6 +3,10 @@ config_version=5
 
 [application]
 config/name="CODE MYSTERY — Академия"
+boot_splash/image="res://art/code-mystery.png"
+boot_splash/bg_color=Color(0.033, 0.045, 0.14, 1)
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 run/main_scene="res://scenes/world/academy_redesign.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
