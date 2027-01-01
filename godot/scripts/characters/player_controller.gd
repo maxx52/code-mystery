@@ -29,8 +29,11 @@ var anim_player: AnimationPlayer
 var state_anim_player: AnimationPlayer
 var motion_pose: Node3D
 var active_animation := ""
-var action_animation := ""
-var queued_action_animation := ""
+var _idle_timer := 0.0
+var _idle_cooldown := 0.0
+var _next_idle_time := 10.0
+var _idle_animations := ["IdleLookAround", "IdleAdjustHair", "IdleMagic"]
+var _last_idle_animation := ""
 var current_motion_state := MotionState.IDLE
 var current_motion_state_name := "Idle"
 var _camera_dragging := false
@@ -315,7 +318,32 @@ func _stop_camera_drag() -> void:
 func release_mouse() -> void:
 	_stop_camera_drag()
 
-func _set_zoom(value: float) -> void:
+func _update_idle_animations(delta: float, moving: bool) -> void:
+	if moving or not is_on_floor():
+		_idle_timer = 0.0
+		_idle_cooldown = 0.0
+		_next_idle_time = randf_range(8.0, 20.0)
+		return
+	if not action_animation.is_empty():
+		return
+	_idle_timer += delta
+	if _idle_timer >= _next_idle_time and _idle_cooldown <= 0.0:
+		# Pick a random idle animation different from last
+		var candidates := []
+		for anim in _idle_animations:
+			if anim != _last_idle_animation:
+				candidates.append(anim)
+		if candidates.is_empty():
+			candidates = _idle_animations
+		var chosen := candidates[randi() % candidates.size()]
+		var clip := _find_animation_name(chosen)
+		if not clip.is_empty():
+			play_character_action(clip)
+			_last_idle_animation = chosen
+			_idle_cooldown = 2.0
+		_idle_timer = 0.0
+		_next_idle_time = randf_range(8.0, 20.0)
+	_idle_cooldown = maxf(0.0, _idle_cooldown - delta)
 	spring_arm.spring_length = clampf(value, MIN_ZOOM, MAX_ZOOM)
 	GodotVueBridge.report_camera_state(camera_pivot.rotation.y, camera_pivot.rotation.x, spring_arm.spring_length, _camera_dragging)
 
@@ -366,6 +394,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_update_contact_shadow()
 	_update_motion_state(grounded_before_move, running)
+	_update_idle_animations(delta, moving)
 
 func _configure_imported_animation_loops() -> void:
 	if anim_player == null:
