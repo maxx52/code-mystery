@@ -23,7 +23,10 @@ static func harmonize_tree(root: Node) -> void:
 			var inst := node as MeshInstance3D
 			if inst.mesh == null:
 				continue
-			inst.mesh = _prepare_mesh(inst.mesh, mesh_cache, seen_materials)
+			var preserve_vertex_color := inst.material_override is ShaderMaterial
+			for surface in inst.get_surface_override_material_count():
+				preserve_vertex_color = preserve_vertex_color or inst.get_surface_override_material(surface) is ShaderMaterial
+			inst.mesh = _prepare_mesh(inst.mesh, mesh_cache, seen_materials, preserve_vertex_color)
 			_harmonize_material(inst.material_override, seen_materials)
 			for surface in inst.get_surface_override_material_count():
 				_harmonize_material(inst.get_surface_override_material(surface), seen_materials)
@@ -31,13 +34,15 @@ static func harmonize_tree(root: Node) -> void:
 			var multi := node as MultiMeshInstance3D
 			if multi.multimesh == null or multi.multimesh.mesh == null:
 				continue
-			multi.multimesh.mesh = _prepare_mesh(multi.multimesh.mesh, mesh_cache, seen_materials)
+			multi.multimesh.mesh = _prepare_mesh(multi.multimesh.mesh, mesh_cache, seen_materials, multi.material_override is ShaderMaterial)
 			_harmonize_material(multi.material_override, seen_materials)
 		elif node is CPUParticles3D:
 			_harmonize_material((node as CPUParticles3D).material_override, seen_materials)
 
-static func _prepare_mesh(mesh: Mesh, mesh_cache: Dictionary, seen_materials: Dictionary) -> Mesh:
-	var cache_key := mesh.get_instance_id()
+static func _prepare_mesh(mesh: Mesh, mesh_cache: Dictionary, seen_materials: Dictionary, preserve_vertex_color := false) -> Mesh:
+	# ShaderMaterial overrides can consume COLOR for semantic data (for example,
+	# Kira's bind-space eye mask). Keep variants separate and never whiten it.
+	var cache_key := "%d:%s" % [mesh.get_instance_id(), "preserve-color" if preserve_vertex_color else "harmonized"]
 	if not mesh_cache.has(cache_key):
 		var source: Mesh = mesh
 		var rebuilt: ArrayMesh = null
@@ -51,7 +56,7 @@ static func _prepare_mesh(mesh: Mesh, mesh_cache: Dictionary, seen_materials: Di
 				var surface_material := am.surface_get_material(surface)
 				var faces_harmonized: bool = surface_material is StandardMaterial3D \
 					and (surface_material as StandardMaterial3D).vertex_color_use_as_albedo
-				var force_white_color: bool = not faces_harmonized
+				var force_white_color: bool = not preserve_vertex_color and not faces_harmonized
 				var changed := false
 				if not (fmt & Mesh.ARRAY_FORMAT_TEX_UV):
 					var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]

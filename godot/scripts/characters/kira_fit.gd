@@ -23,8 +23,13 @@ static func prepare(part: MeshInstance3D) -> void:
 		if absf(p.x) > 0.60 and p.y > 0.95:
 			for k in range(i * 4, i * 4 + 4):
 				var name := str(part.skin.get_bind_name(bones[k]))
-				if (p.x > 0 and name.begins_with("Left")) or (p.x < 0 and name.begins_with("Right")):
-					bones[k] = binds["RightHand" if p.x > 0 else "LeftHand"]
+				var wrong_side := (p.x > 0 and name.begins_with("Left")) or (p.x < 0 and name.begins_with("Right"))
+				if wrong_side:
+					var target_side := "Right" if p.x > 0 else "Left"
+					var opposite_prefix := "Left" if p.x > 0 else "Right"
+					var same_anatomical_bone := target_side + name.trim_prefix(opposite_prefix)
+					var fallback := target_side + "Hand"
+					bones[k] = int(binds.get(same_anatomical_bone, binds[fallback]))
 		# A smooth lift at the tip of the fringe. Keep the forehead fixed.
 		var fringe := smoothstep(0.222, 0.255, p.z) * (1.0 - smoothstep(0.035, 0.14, absf(p.x + 0.078)))
 		fringe *= smoothstep(1.86, 1.97, p.y) * (1.0 - smoothstep(2.0, 2.16, p.y))

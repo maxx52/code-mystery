@@ -6,6 +6,7 @@ signal mouse_sensitivity_changed(value: float)
 signal graphics_profile_changed(profile: int)
 signal cursor_release_requested
 signal character_style_changed(use_beta: bool)
+signal reveal_skip_requested
 
 const QUESTS := [
 	["portal", "Пробуждение портала", 50],
@@ -31,6 +32,8 @@ var level_label: Label
 var fps_label: Label
 var sensitivity_slider: HSlider
 var character_style_button: OptionButton
+var reveal_panel: PanelContainer
+var reveal_label: Label
 
 func _ready() -> void:
 	_build_overlay()
@@ -114,8 +117,40 @@ func _build_overlay() -> void:
 	hint_label.add_theme_color_override("font_color", Color("fff6e8"))
 	hint_label.add_theme_stylebox_override("normal", _glass(Color(0.055, 0.075, 0.13, 0.76), Color("ddc38d")))
 	root.add_child(hint_label)
+	_build_reveal_panel(root)
 	_build_quest_panel(root)
 	_build_settings_panel(root)
+
+func _build_reveal_panel(root: Control) -> void:
+	reveal_panel = PanelContainer.new()
+	reveal_panel.name = "Location Reveal Toast"
+	reveal_panel.anchor_left = 0.5
+	reveal_panel.anchor_right = 0.5
+	reveal_panel.offset_left = -235
+	reveal_panel.offset_top = 112
+	reveal_panel.offset_right = 235
+	reveal_panel.offset_bottom = 184
+	reveal_panel.add_theme_stylebox_override("panel", _glass(Color(0.09, 0.08, 0.18, 0.94), Color("e9cf91")))
+	reveal_panel.visible = false
+	root.add_child(reveal_panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	reveal_panel.add_child(row)
+	reveal_label = Label.new()
+	reveal_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reveal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reveal_label.add_theme_color_override("font_color", Color("fff1d5"))
+	row.add_child(reveal_label)
+	var skip := _button("ПРОПУСТИТЬ")
+	skip.pressed.connect(func(): reveal_skip_requested.emit())
+	row.add_child(skip)
+
+func show_location_reveal(message: String) -> void:
+	if reveal_label: reveal_label.text = message
+	if reveal_panel: reveal_panel.visible = true
+
+func hide_location_reveal() -> void:
+	if reveal_panel: reveal_panel.visible = false
 
 func _build_quest_panel(root: Control) -> void:
 	quest_panel = _make_panel(root, Vector2(1.0, 0.0), Vector2(-395, 102), Vector2(-24, 650))

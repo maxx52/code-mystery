@@ -6,7 +6,7 @@ const WEB_STYLE_KEY := "code-mystery-character-style-v1"
 const BETA_MODEL := "res://assets/models/character_candidates/pixel_candidate.glb"
 
 @export var follow_target: Node3D
-@export var follow_offset := Vector3(-1.25, 1.9, -1.75)
+@export var follow_offset := Vector3(-0.95, 1.55, -0.55)
 @export var follow_speed := 3.2
 var phase := 0.0
 var animator: AnimationPlayer
@@ -88,7 +88,12 @@ func _process(delta: float) -> void:
 	var facing_basis := facing_root.global_basis if facing_root else follow_target.global_basis
 	var target := follow_target.global_position + facing_basis * follow_offset
 	target.y += sin(phase * 2.4) * 0.15
-	var next := global_position.lerp(target, minf(1.0, follow_speed * delta))
+	var target_velocity := (follow_target as CharacterBody3D).get_real_velocity() if follow_target is CharacterBody3D else Vector3.ZERO
+	var distance := global_position.distance_to(target)
+	var lead_time := clampf(distance * 0.055, 0.0, 0.22)
+	var predicted_target := target + target_velocity * lead_time
+	var catchup_speed := minf(10.0, follow_speed + maxf(0.0, distance - 1.9) * 2.7)
+	var next := global_position.move_toward(predicted_target, catchup_speed * delta)
 	if _using_beta_character() and follow_target is CollisionObject3D:
 		# Keep a wing span clear of walls even during a tight turn.
 		var origin := follow_target.global_position + Vector3.UP * 1.35

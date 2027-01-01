@@ -151,6 +151,7 @@ func _bind_character(model: Node) -> void:
 	space.sync = true
 	for label in ["Idle", "Walk", "Run"]:
 		var node := AnimationNodeAnimation.new()
+		node.resource_name = label
 		node.animation = _find_animation_name(label)
 		if node.animation == &"":
 			return
@@ -160,7 +161,7 @@ func _bind_character(model: Node) -> void:
 			node.timeline_length = 1.0
 			node.stretch_time_scale = true
 			node.loop_mode = Animation.LOOP_LINEAR
-		space.add_blend_point(node, float({"Idle":0.0, "Walk":walk_speed, "Run":run_speed}[label]))
+		space.add_blend_point(node, float({"Idle":0.0, "Walk":walk_speed, "Run":run_speed}[label]), int({"Idle":0, "Walk":1, "Run":2}[label]))
 	gait = AnimationTree.new()
 	model.add_child(gait)
 	gait.active = false
@@ -418,7 +419,7 @@ func _update_star() -> void:
 	if not magic_star.visible:
 		return
 	var t := anim_player.current_animation_position / maxf(0.01, anim_player.current_animation_length)
-	magic_star.scale = Vector3.ONE * maxf(0.001, smoothstep(0.12, 0.36, t) * (1.0 - smoothstep(0.65, 0.88, t)))
+	magic_star.scale = Vector3.ONE * maxf(0.001, smoothstep(0.05, 0.15, t) * (1.0 - smoothstep(0.78, 0.92, t)))
 	magic_star.rotation = Vector3(0, TAU * t, PI * t)
 	for i in magic_star.get_child_count():
 		var a := TAU * (i / 6.0 + t)
@@ -598,7 +599,8 @@ func play_character_action(animation_name: String, next_animation := "") -> void
 	action_animation = clip
 	queued_action_animation = next_animation
 	active_animation = clip
-	anim_player.speed_scale = 1.0
+	var gesture_duration := anim_player.get_animation(clip).length
+	anim_player.speed_scale = maxf(1.0, gesture_duration / 2.8) if animation_name in _idle_animations else 1.0
 	anim_player.play(clip, 0.14)
 
 func _connect_animation_finished() -> void:

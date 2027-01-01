@@ -1,6 +1,8 @@
 extends Node
 ## Protocol between embedded Godot Web and the existing Vue learning system.
 
+const BUILD_ID := "KIRA-11.3-b6e67ce-color-preserve"
+
 signal quest_requested(quest_id: String)
 signal progress_received(progress: Dictionary)
 signal quest_completed(quest_id: String)
@@ -34,7 +36,7 @@ func _ready() -> void:
 func _post_ready() -> void:
 	if _progress_received:
 		return
-	post_message({"type":"godot_ready", "version":"4.7.2", "progress":_progress_payload()})
+	post_message({"type":"godot_ready", "version":"4.7.2", "build_id":BUILD_ID, "progress":_progress_payload()})
 
 func request_quest(quest_id: String) -> void:
 	if not ProgressStore.unlocked(quest_id): return
@@ -51,14 +53,14 @@ func report_camera_drag_state(dragging: bool) -> void:
 func report_ui_panel(panel: String, opened: bool) -> void:
 	post_message({"type":"ui_panel", "panel":panel, "opened":opened})
 
-func report_performance(fps: int, profile: int) -> void:
-	post_message({"type":"performance_state", "fps":fps, "profile":profile})
+func report_performance(fps: int, profile: int, p99_frame_ms := 0.0, draw_calls := 0, primitives := 0, memory_bytes := 0) -> void:
+	post_message({"type":"performance_state", "fps":fps, "profile":profile, "p99_frame_ms":p99_frame_ms, "draw_calls":draw_calls, "primitives":primitives, "memory_bytes":memory_bytes})
 
 func report_character_style(use_beta: bool) -> void:
 	post_message({"type":"character_style_state", "style":"beta" if use_beta else "classic"})
 
-func report_player_state(position: Vector3, velocity: Vector3, grounded: bool, animation_state := "", animation_position := 0.0) -> void:
-	post_message({"type":"player_state", "position":{"x":position.x, "y":position.y, "z":position.z}, "velocity":{"x":velocity.x, "y":velocity.y, "z":velocity.z}, "grounded":grounded, "animation":animation_state, "animation_position":animation_position})
+func report_player_state(position: Vector3, velocity: Vector3, grounded: bool, animation_state := "", animation_position := 0.0, pixel_position := Vector3.ZERO, action_animation := "") -> void:
+	post_message({"type":"player_state", "position":{"x":position.x, "y":position.y, "z":position.z}, "velocity":{"x":velocity.x, "y":velocity.y, "z":velocity.z}, "grounded":grounded, "animation":animation_state, "action_animation":action_animation, "animation_position":animation_position, "pixelPosition":{"x":pixel_position.x, "y":pixel_position.y, "z":pixel_position.z}})
 
 func request_graphics_profile(profile: int) -> void:
 	post_message({"type":"graphics_profile", "profile":profile})
@@ -111,7 +113,7 @@ func _on_window_message(args: Array) -> void:
 			character_style_requested.emit(bool(message.get("useBeta", false)))
 		"bridge_hello":
 			# Vue asks again after a reload or if the first ready post was missed.
-			post_message({"type":"godot_ready", "version":"4.7.2", "progress":_progress_payload()})
+			post_message({"type":"godot_ready", "version":"4.7.2", "build_id":BUILD_ID, "progress":_progress_payload()})
 
 func _progress_payload() -> Dictionary:
 	return {"done":ProgressStore.done, "mastered":ProgressStore.mastered, "xp":ProgressStore.xp, "arrayCount":ProgressStore.array_count, "alchemyCount":ProgressStore.alchemy_count, "spellCount":ProgressStore.spell_count, "libraryCount":ProgressStore.library_count, "sanctuaryCount":ProgressStore.sanctuary_count, "towerCount":ProgressStore.tower_count}

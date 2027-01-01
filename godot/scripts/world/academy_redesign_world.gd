@@ -12,6 +12,7 @@ const GARDEN_TREES := [Vector2(12.8, 2.2), Vector2(16.5, 0.3), Vector2(15.0, 6.8
 const REST_AREAS := [Vector2(-6.5, 12.6), Vector2(6.7, 13.0)]
 const LESSON_ARTIFACT := preload("res://scripts/world/lesson_artifact.gd")
 const ARTIFACT_PATH := "res://assets/models/lesson_artifacts/"
+const KIRA_BUILD_ID := "KIRA-11.3-b6e67ce-color-preserve"
 const QUESTS := ["portal", "library", "robot", "forest", "loops", "while"]
 const QUEST_TITLES := ["Площадь портала", "Волшебная библиотека", "Мастерская механизмов", "Древние лесные ворота", "Звёздный мост", "Поляна светлячков"]
 const QUEST_COLORS := [Color("a56bff"), Color("6fc6ff"), Color("ffc56b"), Color("75e3b2"), Color("ffda72"), Color("b8f58f")]
@@ -53,12 +54,17 @@ var courtyard_grass: MultiMeshInstance3D
 var wind_grass: MultiMeshInstance3D
 var graphics_profile := 1
 var _performance_report_elapsed := 0.0
+var _frame_time_window: Array[float] = []
 var _player_report_elapsed := 0.0
 var route_paths: Array = []
 var paving_routes: Array = []
 var paving_circles: Array = []
 var alchemy_parts: Dictionary = {}
 var _material_cache: Dictionary = {}
+var _unlock_state: Dictionary = {}
+var _reveal_scales: Dictionary = {}
+var _reveal_tween: Tween
+var _reveal_particles: CPUParticles3D
 
 func _cached_material(key: String, make: Callable) -> Material:
 	if not _material_cache.has(key):
@@ -101,12 +107,14 @@ func _ready() -> void:
 	opening_camera.fov = 54.0
 	GodotVueBridge.report_camera_state(player.camera_pivot.rotation.y, player.camera_pivot.rotation.x, spring_arm.spring_length)
 	pixel = PIXEL_SCENE.instantiate()
-	pixel.position = Vector3(1.1, 1.8, 8)
 	add_child(pixel)
-	pixel.follow_offset.x = 1.15
-	pixel.set("follow_target", player)
+	var follower := pixel as PixelFollower
+	follower.follow_offset.x = 1.15
+	follower.follow_target = player
+	follower.global_position = player.global_position + player.visual_root.global_basis * follower.follow_offset
 	hud = HUD_SCENE.instantiate()
 	add_child(hud)
+	hud.reveal_skip_requested.connect(_skip_location_reveal)
 	player.set_world_hud(hud)
 	hud.evening_changed.connect(_set_evening)
 	hud.character_style_changed.connect(pixel.set_beta_character)
@@ -126,6 +134,8 @@ func _ready() -> void:
 	GodotVueBridge.sync_progress()
 	_apply_graphics_profile(1)
 	MaterialHarmonizer.harmonize_tree(self)
+	if OS.is_debug_build():
+		_report_kira_build_diagnostics()
 	_startup_mark("bridge")
 	if OS.has_feature("web"):
 		RenderingServer.frame_post_draw.connect(_startup_mark.bind("draw"), CONNECT_ONE_SHOT)
@@ -258,6 +268,25 @@ func _build_environment() -> void:
 func _build_clouds() -> void:
 	# Avoid broad transparent quads which read as blurry rectangles from the ground.
 	pass
+
+func _report_kira_build_diagnostics() -> void:
+	if not is_instance_valid(player): return
+	var model: Node3D = player._current_character_model()
+	var mesh := model.find_child("geometry_0", true, false) as MeshInstance3D if model else null
+	if mesh == null or mesh.mesh == null:
+		print("KIRA_DIAG build=%s model=%s mesh=missing" % [KIRA_BUILD_ID, model.name if model else "missing"])
+		return
+	var colors: PackedColorArray = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var left_eye := false
+	var right_eye := false
+	for color in colors:
+		if color.b > 0.16 and color.b < 0.22 and absf(color.g - 0.5) < 0.03 and absf(absf(color.r - 0.5) - 0.076) < 0.03:
+			if color.r < 0.5: left_eye = true
+			else: right_eye = true
+	var shader_name := "none"
+	if mesh.material_override is ShaderMaterial:
+		shader_name = str((mesh.material_override as ShaderMaterial).shader.resource_path)
+	print("KIRA_DIAG build=%s style=%s model=%s shader=%s color_vertices=%d left_eye=%s right_eye=%s" % [KIRA_BUILD_ID, "beta" if player._using_beta_character() else "classic", model.name, shader_name, colors.size(), left_eye, right_eye])
 
 func _set_evening(enabled: bool) -> void:
 	evening_mode = enabled
@@ -2931,6 +2960,7 @@ func _build_sky_magic() -> void:
 	add_child(mist)
 
 func _process(delta: float) -> void:
+	_frame_time_window.append(delta * 1000.0)
 	var time := Time.get_ticks_msec() * 0.001
 	if lesson_artifacts["magic-library"].visible:
 		_update_library(time,delta)
@@ -2947,13 +2977,19 @@ func _process(delta: float) -> void:
 	_performance_report_elapsed += delta
 	if _performance_report_elapsed >= 1.0:
 		_performance_report_elapsed = 0.0
-		GodotVueBridge.report_performance(Engine.get_frames_per_second(), graphics_profile)
+		var sorted_frame_times: Array[float] = []
+		sorted_frame_times.append_array(_frame_time_window)
+		sorted_frame_times.sort()
+		var p99_index := clampi(ceili(float(sorted_frame_times.size()) * 0.99) - 1, 0, maxi(0, sorted_frame_times.size() - 1))
+		var p99_frame_ms := sorted_frame_times[p99_index] if not sorted_frame_times.is_empty() else 0.0
+		GodotVueBridge.report_performance(Engine.get_frames_per_second(), graphics_profile, p99_frame_ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), OS.get_static_memory_usage())
+		_frame_time_window.clear()
 	if OS.has_feature("web") and player:
 		_player_report_elapsed += delta
-		if _player_report_elapsed >= 0.25:
+		if _player_report_elapsed >= 0.075:
 			_player_report_elapsed = 0.0
 			var animation_position := player.animation_position()
-			GodotVueBridge.report_player_state(player.global_position, player.velocity, player.is_on_floor(), player.current_motion_state_name, animation_position)
+			GodotVueBridge.report_player_state(player.global_position, player.velocity, player.is_on_floor(), player.current_motion_state_name, animation_position, pixel.global_position if is_instance_valid(pixel) else Vector3.ZERO, player.action_animation)
 
 func _on_site_entered(body: Node3D, area: Area3D) -> void:
 	if body == player and ProgressStore.unlocked(str(area.get_meta("quest_id"))):
@@ -2987,31 +3023,128 @@ func _complete_quest(quest_id: String, animate := true) -> void:
 	if lesson_artifacts.has(quest_id):
 		lesson_artifacts[quest_id].complete(animate)
 	if newly_done:
-		_refresh_unlocks()
+		_refresh_unlocks(animate)
 
-func _refresh_unlocks() -> void:
+func _refresh_unlocks(animate_new := false) -> void:
 	hud.refresh_lessons()
 	for id in lesson_artifacts:
 		var available := ProgressStore.unlocked(id)
+		var was_available: bool = _unlock_state.get(id, available)
 		var artifact: Node3D = lesson_artifacts[id]
 		var area: Area3D = quest_sites[id]
 		if not available and nearby_site == id:
 			_on_site_exited(player,area)
-		# DISABLE_MODE_REMOVE on physics bodies also removes invisible walls
-		# and restores them on unlock. Nested meshes inherit parent visibility.
-		for part: Node3D in location_parts[id]:
-			part.visible = available
-			part.process_mode = Node.PROCESS_MODE_INHERIT if available else Node.PROCESS_MODE_DISABLED
+		for part: Node3D in location_parts.get(id, []):
+			_set_location_part_available(part, available)
 		artifact.visible = available
 		artifact.set_process(available)
 		area.monitoring = available
-	crystal_garden.visible = ProgressStore.unlocked("arrays")
+		area.monitorable = available
+		_unlock_state[id] = available
+		if animate_new and available and not was_available:
+			_play_location_reveal(id)
+	var crystal_available := ProgressStore.unlocked("arrays")
+	_set_location_part_available(crystal_garden, crystal_available)
 	for seal in spell_hall.seals:
 		seal.visible = ProgressStore.unlocked("functions")
 	for item in flying_books + library_seals:
 		item.visible = ProgressStore.unlocked("magic-library")
 	for pet in residents:
 		pet.visible = ProgressStore.unlocked("creature-sanctuary")
+
+func _set_location_part_available(part: Node3D, available: bool) -> void:
+	if not is_instance_valid(part):
+		return
+	part.visible = available
+	part.process_mode = Node.PROCESS_MODE_INHERIT if available else Node.PROCESS_MODE_DISABLED
+	if part is CollisionObject3D:
+		if not part.has_meta("unlock_collision_layer"):
+			part.set_meta("unlock_collision_layer", part.collision_layer)
+			part.set_meta("unlock_collision_mask", part.collision_mask)
+		part.collision_layer = int(part.get_meta("unlock_collision_layer")) if available else 0
+		part.collision_mask = int(part.get_meta("unlock_collision_mask")) if available else 0
+	if part is CollisionShape3D:
+		if not part.has_meta("unlock_collision_disabled"):
+			part.set_meta("unlock_collision_disabled", part.disabled)
+		part.disabled = bool(part.get_meta("unlock_collision_disabled")) if available else true
+	for child in part.get_children():
+		if child is Node3D:
+			_set_location_part_available(child, available)
+
+func _play_location_reveal(id: String) -> void:
+	_skip_location_reveal()
+	if lesson_artifacts.has(id): lesson_artifacts[id].reveal()
+	if is_instance_valid(pixel): pixel.set_emotion_state("celebrate")
+	var titles := {"portal":"Площадь портала", "library":"Волшебная библиотека", "robot":"Мастерская механизмов", "forest":"Древние лесные ворота", "loops":"Звёздный мост", "while":"Поляна светлячков", "arrays":"Сад кристаллов", "alchemy":"Алхимическая лаборатория", "functions":"Зал древних заклинаний", "function-parameters":"Башня механизмов", "creature-sanctuary":"Заповедник существ", "magic-library":"Архив знаний"}
+	hud.show_location_reveal("Пиксель: Ура, хранитель! Открылась новая часть Академии — %s" % titles.get(id, "новая локация"))
+	var meshes: Array[MeshInstance3D] = []
+	for part: Node3D in location_parts.get(id, []):
+		if part is MeshInstance3D and not meshes.has(part): meshes.append(part)
+		for mesh: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+			if not meshes.has(mesh): meshes.append(mesh)
+	_reveal_scales.clear()
+	_reveal_tween = create_tween()
+	_reveal_tween.set_parallel(true)
+	for index in meshes.size():
+		var mesh := meshes[index]
+		if not is_instance_valid(mesh): continue
+		var original := mesh.scale
+		_reveal_scales[mesh] = original
+		mesh.scale = Vector3(original.x, signf(original.y) * maxf(absf(original.y) * 0.015, 0.001), original.z)
+		_reveal_tween.tween_property(mesh, "scale", original, 0.48).set_delay(minf(float(index) * 0.055, 1.25)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_reveal_tween.set_parallel(false)
+	_reveal_tween.tween_interval(2.0)
+	_reveal_tween.tween_callback(_finish_location_reveal)
+	_spawn_location_sparkles(id)
+
+func _spawn_location_sparkles(id: String) -> void:
+	if is_instance_valid(_reveal_particles): _reveal_particles.queue_free()
+	var center: Vector3 = QUEST_POSITIONS.get(id, QUEST_POSITIONS["portal"])
+	var particles := CPUParticles3D.new()
+	particles.name = "Location Reveal Sparkles"
+	particles.add_to_group("magic_particles")
+	particles.position = Vector3(center.x, _terrain_height(center.x, center.z) + 2.0, center.z)
+	particles.amount = 28
+	particles.lifetime = 2.7
+	particles.one_shot = true
+	particles.emitting = true
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	particles.emission_sphere_radius = 2.6
+	particles.direction = Vector3.UP
+	particles.spread = 180.0
+	particles.gravity = Vector3(0, -0.12, 0)
+	particles.initial_velocity_min = 0.22
+	particles.initial_velocity_max = 0.72
+	particles.scale_amount_min = 0.045
+	particles.scale_amount_max = 0.11
+	var mote := SphereMesh.new(); mote.radius = 0.08; mote.height = 0.16
+	particles.mesh = mote
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color("ffe7a5")
+	material.emission_enabled = true
+	material.emission = Color("ffd777")
+	material.emission_energy_multiplier = 1.6
+	particles.material_override = material
+	add_child(particles)
+	_reveal_particles = particles
+	particles.finished.connect(particles.queue_free)
+
+func _skip_location_reveal() -> void:
+	if _reveal_tween and _reveal_tween.is_running(): _reveal_tween.kill()
+	for mesh in _reveal_scales:
+		if is_instance_valid(mesh): mesh.scale = _reveal_scales[mesh]
+	_reveal_scales.clear()
+	if is_instance_valid(_reveal_particles): _reveal_particles.queue_free()
+	_reveal_particles = null
+	if is_instance_valid(hud): hud.hide_location_reveal()
+
+func _finish_location_reveal() -> void:
+	for mesh in _reveal_scales:
+		if is_instance_valid(mesh): mesh.scale = _reveal_scales[mesh]
+	_reveal_scales.clear()
+	_reveal_tween = null
+	if is_instance_valid(hud): hud.hide_location_reveal()
 
 
 func _apply_progress(progress: Dictionary) -> void:
@@ -3025,7 +3158,7 @@ func _apply_progress(progress: Dictionary) -> void:
 	for quest_id in progress.get("done", []):
 		if lesson_artifacts.has(quest_id) and not lesson_artifacts[quest_id].completed:
 			_complete_quest(str(quest_id), progress_initialized)
-	_refresh_unlocks()
+	_refresh_unlocks(progress_initialized)
 	progress_initialized = true
 
 func _capture_initial_frame(output_path: String) -> void:

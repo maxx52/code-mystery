@@ -1,0 +1,292 @@
+{
+  "profile": "C:\\Users\\gospe\\AppData\\Local\\Temp\\cm-kira113-edge-f57CtP",
+  "renderer": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "canvas": true
+  },
+  "elapsedMs": 137279,
+  "buildIds": [
+    "KIRA-11.3-b6e67ce-color-preserve"
+  ],
+  "actionAnimations": [
+    "IdleLookAround",
+    "IdleMagic",
+    "IdleAdjustHair"
+  ],
+  "startup": {
+    "marks": [
+      {
+        "name": "academy-ready-start",
+        "timeMs": 6614.800000011921
+      },
+      {
+        "name": "academy-sky",
+        "timeMs": 6629.300000011921
+      },
+      {
+        "name": "academy-architecture",
+        "timeMs": 8711.899999976158
+      },
+      {
+        "name": "academy-nature",
+        "timeMs": 11506.699999988079
+      },
+      {
+        "name": "academy-world",
+        "timeMs": 11715.800000011921
+      },
+      {
+        "name": "academy-characters",
+        "timeMs": 12680.399999976158
+      },
+      {
+        "name": "academy-bridge",
+        "timeMs": 13274
+      },
+      {
+        "name": "academy-draw",
+        "timeMs": 74475.69999998808
+      }
+    ],
+    "resources": [
+      {
+        "name": "index.wasm",
+        "durationMs": 527.6000000238419,
+        "transferBytes": 39515054,
+        "decodedBytes": 39514754
+      },
+      {
+        "name": "index.pck",
+        "durationMs": 832.6999999880791,
+        "transferBytes": 64423916,
+        "decodedBytes": 64423616
+      }
+    ]
+  },
+  "startState": {
+    "time": 78484.89999997616,
+    "action_animation": "",
+    "animation": "Idle",
+    "animation_position": 0.333333333333327,
+    "grounded": true,
+    "pixelPosition": {
+      "x": -1.14999997615814,
+      "y": 1.70502912998199,
+      "z": 14.5500001907349
+    },
+    "position": {
+      "x": 0,
+      "y": 0.0071796802803874,
+      "z": 14
+    },
+    "type": "player_state",
+    "velocity": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  },
+  "lastState": {
+    "time": 136824.19999998808,
+    "action_animation": "IdleAdjustHair",
+    "animation": "Idle",
+    "animation_position": 1.58055466666666,
+    "grounded": true,
+    "pixelPosition": {
+      "x": 1.66042804718018,
+      "y": 1.66813719272614,
+      "z": 26.4383239746094
+    },
+    "position": {
+      "x": 2.64881920814514,
+      "y": 0.0769025236368179,
+      "z": 25.6332874298096
+    },
+    "type": "player_state",
+    "velocity": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  },
+  "playerMessages": 643,
+  "cameraMessages": 65,
+  "performanceMessages": 55,
+  "walkSampleCount": 18,
+  "walkSampleMeanIntervalMs": 83.2823529418777,
+  "maxPlayerSampleIntervalMs": 4735.800000011921,
+  "meanPlayerSampleIntervalMs": 95.90451713393782,
+  "fps": {
+    "samples": [
+      8,
+      25,
+      24,
+      21,
+      26,
+      25,
+      15,
+      30,
+      34,
+      38,
+      38,
+      46,
+      43,
+      55,
+      57,
+      43,
+      53,
+      44,
+      45,
+      49,
+      59,
+      48,
+      35,
+      36,
+      36,
+      40,
+      52,
+      55,
+      60,
+      60,
+      60,
+      60,
+      60,
+      61,
+      60,
+      47,
+      48,
+      60,
+      60,
+      60,
+      60,
+      61,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      61,
+      60,
+      60,
+      60,
+      60
+    ],
+    "average": 48.69090909090909,
+    "steadyAverage": 51.48,
+    "steadyMin": 15,
+    "oneSecondP1": 8,
+    "oneSecondP99": 61
+  },
+  "frameP99Ms": {
+    "samples": [
+      149.999999999999,
+      50,
+      42.8,
+      138.5,
+      40.9090909090909,
+      138.633333333325,
+      34.7222222222222,
+      33.3333333333333,
+      26.6666666666667,
+      147.044973544966,
+      134.033333333333,
+      25.8666666666589,
+      136.466666666659,
+      20,
+      20.3777777777699,
+      138.2,
+      23.4,
+      142.6,
+      19.2,
+      135.399999999992,
+      147.366666666659,
+      140.399999999992,
+      141.233333333333,
+      136.9,
+      142.911111111111,
+      130.6,
+      20.0481481481402,
+      19.4444444444444,
+      16.6666666666667,
+      16.6666666666667,
+      16.6666666666667,
+      16.6666666666667,
+      16.6666666666667,
+      16.6666666666667,
+      16.6666666666667,
+      144.399999999992,
+      18.0555555555556,
+      18.0555555555556,
+      16.6666666666667,
+      16.6666666666667,
+      16.6666666666667,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666,
+      16.666
+    ],
+    "average": 55.5919917442812,
+    "max": 149.999999999999,
+    "steadyAverage": 52.70700910052752
+  },
+  "render": {
+    "drawCallsAverage": 174.72727272727272,
+    "drawCallsMax": 604,
+    "primitivesAverage": 725758.7272727273,
+    "memoryBytesAverage": 0,
+    "memoryBytesMax": 0
+  },
+  "pixelFollowDistance": {
+    "mean": 2.081559966183858,
+    "max": 4.230759504053644,
+    "samples": 643
+  },
+  "positionRange": {
+    "x": [
+      0,
+      3.65953040122986
+    ],
+    "z": [
+      14,
+      30.1206035614014
+    ]
+  },
+  "kiraDiagnostics": [],
+  "errors": [],
+  "consoleErrors": [
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)",
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)",
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)",
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)",
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)",
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)",
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)",
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)",
+    "WARNING: AnimationNodeBlendSpace1D::add_blend_point: No name provided, using safe index as reference. In the future, empty names will be deprecated, so explicitly passing a name is recommended.",
+    "   at: add_blend_point (scene/animation/animation_blend_space_1d.cpp:168)"
+  ],
+  "webglShaderErrors": [],
+  "video": "D:\\code-mystery\\docs\\graphics\\kira-quality-11.3\\kira-gameplay-edge.webm"
+}

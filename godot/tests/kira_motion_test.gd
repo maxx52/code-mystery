@@ -60,7 +60,16 @@ func check_classic_pose() -> void:
 		if point.b > 0.16 and point.b < 0.22 and absf(point.g - 0.5) < 0.03 and absf(absf(point.r - 0.5) - 0.076) < 0.03:
 			eyes[int(point.r > 0.5)] = true
 	check(valid, "hand weights stay on the same side")
-	check(eyes.all(func(value): return value), "portrait coordinates cover both eyes")
+	check(eyes.all(func(value): return value), "portrait coordinates cover both eyes before harmonizing")
+	MaterialHarmonizer.harmonize_tree(model)
+	var harmonized_part := model.find_child("geometry_0", true, false) as MeshInstance3D
+	var harmonized_colors: PackedColorArray = harmonized_part.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var harmonized_eyes := [false, false]
+	for point in harmonized_colors:
+		if point.b > 0.16 and point.b < 0.22 and absf(point.g - 0.5) < 0.03 and absf(absf(point.r - 0.5) - 0.076) < 0.03:
+			harmonized_eyes[int(point.r > 0.5)] = true
+	check(harmonized_part.material_override is ShaderMaterial, "custom Kira shader remains assigned after harmonizing")
+	check(harmonized_eyes.all(func(value): return value), "Kira portrait vertex COLOR survives world harmonizing")
 
 func _ready() -> void:
 	platform(0, 0, 240)
@@ -145,4 +154,41 @@ func _ready() -> void:
 	p.set_beta_character(false, false)
 	await frames(10)
 	check(p.gait.active and is_instance_valid(p.magic_star) and not p.magic_star.visible, "classic")
+	var directions := [["move_forward"], ["move_left"], ["move_back"], ["move_right"], ["move_forward", "move_left"], ["move_forward", "move_right"], ["move_back", "move_left"], ["move_back", "move_right"]]
+	for actions: Array in directions:
+		var before_position := p.global_position
+		for action: String in actions: Input.action_press(action)
+		await frames(14)
+		for action: String in actions: Input.action_release(action)
+		await frames(4)
+		check(Vector2(p.global_position.x - before_position.x, p.global_position.z - before_position.z).length() > 0.15, "direction moves: " + str(actions))
+	p._cancel_idle()
+	p._next_idle_time = 0.35
+	var was_a_pose := false
+	var idle_skeleton := p._current_character_model().find_child("Skeleton3D", true, false) as Skeleton3D
+	for _frame in 1800:
+		await frames(1)
+		var left_wrist := idle_skeleton.get_bone_global_pose(idle_skeleton.find_bone("LeftHand")).origin
+		var right_wrist := idle_skeleton.get_bone_global_pose(idle_skeleton.find_bone("RightHand")).origin
+		if left_wrist.y > 1.25 and right_wrist.y > 1.25 and absf(left_wrist.x) > 0.65 and absf(right_wrist.x) > 0.65:
+			was_a_pose = true
+	check(not was_a_pose, "no A-pose during 30 seconds of idle and gestures")
+	var companion := preload("res://scenes/characters/pixel.tscn").instantiate() as PixelFollower
+	add_child(companion)
+	companion.follow_target = p
+	companion.global_position = p.global_position + Vector3(0, 2, 6)
+	await frames(360)
+	var rest_distance := companion.global_position.distance_to(p.global_position)
+	check(rest_distance < 2.5, "Pixel returns to normal 1–2m shoulder orbit")
+	var peak_distance := rest_distance
+	Input.action_press("move_forward")
+	Input.action_press("run")
+	for _frame in 90:
+		await frames(1)
+		peak_distance = maxf(peak_distance, companion.global_position.distance_to(p.global_position))
+	Input.action_release("move_forward")
+	Input.action_release("run")
+	await frames(120)
+	var recovery_distance := companion.global_position.distance_to(p.global_position)
+	check(peak_distance < 4.5 and recovery_distance < 2.5, "Pixel catches up smoothly after a fast run")
 	get_tree().quit(1 if failures else 0)

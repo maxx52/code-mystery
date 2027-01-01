@@ -1,0 +1,104 @@
+[
+  {
+    "zoom": "100%",
+    "profile": "C:\\Users\\gospe\\AppData\\Local\\Temp\\cm-kira-zoom-edge-2qNPoj",
+    "measurement": {
+      "innerWidth": 1258,
+      "innerHeight": 662,
+      "devicePixelRatio": 1.25,
+      "visualScale": 1,
+      "screenWidth": 1536,
+      "iframe": {
+        "left": 0,
+        "right": 1258.4000244140625,
+        "top": 0,
+        "bottom": 662.4000244140625,
+        "width": 1258.4000244140625,
+        "height": 662.4000244140625
+      },
+      "canvas": {
+        "left": 0,
+        "right": 1257,
+        "top": 0,
+        "bottom": 661,
+        "width": 1257,
+        "height": 661,
+        "backingWidth": 1572,
+        "backingHeight": 827
+      },
+      "overflowX": false,
+      "overflowY": false,
+      "hasPlayer": true,
+      "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    "errors": []
+  },
+  {
+    "zoom": "125%",
+    "profile": "C:\\Users\\gospe\\AppData\\Local\\Temp\\cm-kira-zoom-edge-8z9e9f",
+    "measurement": {
+      "innerWidth": 1007,
+      "innerHeight": 530,
+      "devicePixelRatio": 1.5625,
+      "visualScale": 1,
+      "screenWidth": 1536,
+      "iframe": {
+        "left": 0,
+        "right": 1006.719970703125,
+        "top": 0,
+        "bottom": 529.9199829101562,
+        "width": 1006.719970703125,
+        "height": 529.9199829101562
+      },
+      "canvas": {
+        "left": 0,
+        "right": 1006,
+        "top": 0,
+        "bottom": 529,
+        "width": 1006,
+        "height": 529,
+        "backingWidth": 1573,
+        "backingHeight": 828
+      },
+      "overflowX": false,
+      "overflowY": false,
+      "hasPlayer": true,
+      "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    "errors": []
+  },
+  {
+    "zoom": "150%",
+    "profile": "C:\\Users\\gospe\\AppData\\Local\\Temp\\cm-kira-zoom-edge-celTbN",
+    "measurement": {
+      "innerWidth": 839,
+      "innerHeight": 441,
+      "devicePixelRatio": 1.875,
+      "visualScale": 1,
+      "screenWidth": 1536,
+      "iframe": {
+        "left": 0,
+        "right": 838.933349609375,
+        "top": 0,
+        "bottom": 441.60003662109375,
+        "width": 838.933349609375,
+        "height": 441.60003662109375
+      },
+      "canvas": {
+        "left": 0,
+        "right": 838.0000610351562,
+        "top": 0,
+        "bottom": 440.0000305175781,
+        "width": 838.0000610351562,
+        "height": 440.0000305175781,
+        "backingWidth": 1573,
+        "backingHeight": 826
+      },
+      "overflowX": false,
+      "overflowY": false,
+      "hasPlayer": true,
+      "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    "errors": []
+  }
+]
