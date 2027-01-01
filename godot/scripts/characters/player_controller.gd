@@ -29,6 +29,11 @@ var anim_player: AnimationPlayer
 var state_anim_player: AnimationPlayer
 var motion_pose: Node3D
 var active_animation := ""
+var action_animation := ""
+var queued_action_animation := ""
+var _fall_timer := 0.0
+var _is_falling := false
+var _jump_requested := false
 var _idle_timer := 0.0
 var _idle_cooldown := 0.0
 var _next_idle_time := 10.0
@@ -64,6 +69,7 @@ func _ready() -> void:
 	camera_pivot.top_level = true
 	camera_pivot.global_position = global_position + Vector3(0, 1.52, 0)
 	anim_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_setup_magic_attachment()
 	_connect_animation_finished()
 	_configure_imported_animation_loops()
 	_create_motion_state_animations()
@@ -125,6 +131,34 @@ func _light_classic(model: Node) -> void:
 			fabric.shader = preload("res://shaders/kira_star.gdshader")
 			fabric.set_shader_parameter("portrait",base.albedo_texture)
 			part.material_override = fabric
+
+func _setup_magic_attachment() -> void:
+	var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null:
+		return
+	# Find the right hand bone
+	var bone_idx := skeleton.find_bone("RightHand")
+	if bone_idx < 0:
+		return
+	var attachment := BoneAttachment3D.new()
+	attachment.name = "MagicAttachment"
+	attachment.bone_name = "RightHand"
+	skeleton.add_child(attachment)
+	# Add a small star mesh
+	var star_mesh := MeshInstance3D.new()
+	star_mesh.name = "MagicStar"
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.05
+	sphere.height = 0.1
+	star_mesh.mesh = sphere
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.85, 0.3, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.85, 0.3)
+	mat.emission_energy_multiplier = 2.0
+	star_mesh.material_override = mat
+	star_mesh.visible = false
+	attachment.add_child(star_mesh)
 
 func _update_contact_shadow() -> void:
 	if not contact_shadow:
@@ -335,7 +369,7 @@ func _update_idle_animations(delta: float, moving: bool) -> void:
 				candidates.append(anim)
 		if candidates.is_empty():
 			candidates = _idle_animations
-		var chosen := candidates[randi() % candidates.size()]
+		var chosen: String = candidates[randi() % candidates.size()]
 		var clip := _find_animation_name(chosen)
 		if not clip.is_empty():
 			play_character_action(clip)
@@ -344,6 +378,34 @@ func _update_idle_animations(delta: float, moving: bool) -> void:
 		_idle_timer = 0.0
 		_next_idle_time = randf_range(8.0, 20.0)
 	_idle_cooldown = maxf(0.0, _idle_cooldown - delta)
+
+
+func _update_fall_detection(delta: float, grounded_before_move: bool, running: bool) -> void:
+	var grounded := is_on_floor()
+	if grounded:
+		if _is_falling:
+			_is_falling = false
+			_fall_timer = 0.0
+			if _fall_timer > 0.2:
+				play_character_action("Land")
+		return
+	if not _is_falling:
+		if velocity.y < -1.0:
+			_fall_timer += delta
+			if _fall_timer > 0.15:
+				_is_falling = true
+				var clip := _find_animation_name("Fall")
+				if not clip.is_empty():
+					_set_locomotion_animation("Fall", 1.0)
+		return
+	_fall_timer += delta
+	if _fall_timer > 0.15 and action_animation.find("Fall") == -1:
+		var clip := _find_animation_name("Fall")
+		if not clip.is_empty():
+			_set_locomotion_animation("Fall", 1.0)
+
+
+func _set_zoom(value: float) -> void:
 	spring_arm.spring_length = clampf(value, MIN_ZOOM, MAX_ZOOM)
 	GodotVueBridge.report_camera_state(camera_pivot.rotation.y, camera_pivot.rotation.x, spring_arm.spring_length, _camera_dragging)
 
@@ -393,8 +455,11 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, walk_speed * 5.0 * delta)
 	move_and_slide()
 	_update_contact_shadow()
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	var moving := planar_speed > 0.18
 	_update_motion_state(grounded_before_move, running)
 	_update_idle_animations(delta, moving)
+	_update_fall_detection(delta, grounded_before_move, running)
 
 func _configure_imported_animation_loops() -> void:
 	if anim_player == null:
