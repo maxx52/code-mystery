@@ -5,6 +5,7 @@ signal quest_requested(quest_id: String)
 signal progress_received(progress: Dictionary)
 signal quest_completed(quest_id: String)
 signal graphics_profile_requested(profile: int)
+signal modal_changed(opened: bool)
 signal camera_cancel_requested
 signal pixel_state_requested(state: String)
 signal character_style_requested(use_beta: bool)
@@ -86,6 +87,7 @@ func _on_window_message(args: Array) -> void:
 	var message: Dictionary = parsed.get("payload", {})
 	match str(message.get("type", "")):
 		"ui_modal":
+			modal_changed.emit(bool(message.get("opened", false)))
 			if bool(message.get("opened", false)):
 				camera_cancel_requested.emit()
 		"graphics_profile":

@@ -24,30 +24,25 @@ func _init() -> void:
 		quit(1)
 		return
 	var expected_anims := ["Idle", "Walk", "Run", "JumpStart", "JumpLoop", "Land", "Fall", "IdleLookAround", "IdleAdjustHair", "IdleMagic"]
-	var found_count := 0
-	for anim_name in expected_anims:
-		for a in anim_player.get_animation_list():
-			if a.to_lower() == anim_name.to_lower():
-				found_count += 1
-				print("PASS: Animation '%s' found" % anim_name)
-				break
-	if found_count < 10:
-		print("FAIL: Only %d/10 animations found" % found_count)
+	if skeleton.get_bone_count() < 29:
+		print("FAIL: incomplete skeleton")
+		model.free()
 		quit(1)
 		return
-	print("PASS: All 10 animations found")
-	# Check animation tracks
-	for anim_name in expected_anims:
-		for a in anim_player.get_animation_list():
-			if a.to_lower() == anim_name.to_lower():
-				var anim := anim_player.get_animation(anim_name)
-				var tracks := anim.get_track_count()
-				if tracks == 0:
-					print("FAIL: Animation '%s' has no tracks" % anim_name)
-					quit(1)
-					return
-				print("PASS: Animation '%s' has %d tracks" % [anim_name, tracks])
-				break
-	print("PASS: All animations have tracks")
-	print("ALL TESTS PASSED")
+	for label in expected_anims.slice(0, 6):
+		if not anim_player.has_animation(label):
+			print("FAIL: missing imported clip ", label)
+			model.free()
+			quit(1)
+			return
+	print("Imported clips: ", anim_player.get_animation_list())
+	preload("res://scripts/characters/kira_gestures.gd").install(anim_player)
+	for label in expected_anims:
+		if not anim_player.has_animation(label) or anim_player.get_animation(label).get_track_count() == 0:
+			print("FAIL: missing or empty runtime clip ", label)
+			model.free()
+			quit(1)
+			return
+	print("PASS: all ten runtime clips have tracks")
+	model.free()
 	quit(0)

@@ -463,7 +463,7 @@ func _capture_character_diagnostics(output_dir: String) -> void:
 	pivot.rotation = Vector3(-0.04, 0.0, 0.0)
 	player.spring_arm.spring_length = 4.3
 	if player.anim_player and player.anim_player.has_animation("Walk"):
-		player.anim_player.play("Walk", 0.2)
+		player._set_locomotion_animation("Walk", 1.0)
 	await get_tree().create_timer(0.55).timeout
 	await RenderingServer.frame_post_draw
 	var walk_path := absolute_dir.path_join("07-kira-beta-walking.png")
@@ -2952,7 +2952,7 @@ func _process(delta: float) -> void:
 		_player_report_elapsed += delta
 		if _player_report_elapsed >= 0.25:
 			_player_report_elapsed = 0.0
-			var animation_position := player.anim_player.current_animation_position if player.anim_player and player.anim_player.is_playing() else 0.0
+			var animation_position := player.animation_position()
 			GodotVueBridge.report_player_state(player.global_position, player.velocity, player.is_on_floor(), player.current_motion_state_name, animation_position)
 
 func _on_site_entered(body: Node3D, area: Area3D) -> void:

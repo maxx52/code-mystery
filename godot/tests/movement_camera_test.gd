@@ -150,9 +150,9 @@ func run(player: AcademyPlayer) -> void:
 	Input.action_press("move_forward")
 	for _sample in 14:
 		await get_tree().create_timer(0.2).timeout
-		walk_positions.append(player.anim_player.current_animation_position)
-		if player.current_motion_state_name != "Walk" or player.anim_player.current_animation.to_lower() != "walk":
-			failures.append("continuous movement did not stay in Walk state (%s/%s)" % [player.current_motion_state_name, player.anim_player.current_animation])
+		walk_positions.append(player.animation_position())
+		if player.current_motion_state_name != "Walk" or not player.gait.active or player.active_animation.to_lower() != "walk":
+			failures.append("continuous movement did not stay in Walk state (%s/%s)" % [player.current_motion_state_name, player.active_animation])
 	Input.action_release("move_forward")
 	var walk_cycles := _count_animation_wraps(walk_positions)
 	print("ANIMATION_TEST state=Walk samples=%s wraps=%d" % [walk_positions, walk_cycles])
@@ -169,9 +169,9 @@ func run(player: AcademyPlayer) -> void:
 	Input.action_press("run")
 	for _sample in 14:
 		await get_tree().create_timer(0.2).timeout
-		run_positions.append(player.anim_player.current_animation_position)
-		if player.current_motion_state_name != "Run" or player.anim_player.current_animation.to_lower() != "run":
-			failures.append("continuous movement did not stay in Run state (%s/%s)" % [player.current_motion_state_name, player.anim_player.current_animation])
+		run_positions.append(player.animation_position())
+		if player.current_motion_state_name != "Run" or not player.gait.active or player.active_animation.to_lower() != "run":
+			failures.append("continuous movement did not stay in Run state (%s/%s)" % [player.current_motion_state_name, player.active_animation])
 	Input.action_release("run")
 	Input.action_release("move_forward")
 	var run_cycles := _count_animation_wraps(run_positions)

@@ -31,14 +31,15 @@ var motion_pose: Node3D
 var active_animation := ""
 var action_animation := ""
 var queued_action_animation := ""
-var _fall_timer := 0.0
-var _is_falling := false
-var _jump_requested := false
+const Gestures = preload("res://scripts/characters/kira_gestures.gd")
+var magic_star: MeshInstance3D
+var gait: AnimationTree
+var _air_time := 0.0
+var _modal_open := false
 var _idle_timer := 0.0
-var _idle_cooldown := 0.0
 var _next_idle_time := 10.0
 var _idle_animations := ["IdleLookAround", "IdleAdjustHair", "IdleMagic"]
-var _last_idle_animation := ""
+
 var current_motion_state := MotionState.IDLE
 var current_motion_state_name := "Idle"
 var _camera_dragging := false
@@ -68,10 +69,10 @@ func _ready() -> void:
 	# Keep yaw/pitch independent from the character and smooth only the rig position.
 	camera_pivot.top_level = true
 	camera_pivot.global_position = global_position + Vector3(0, 1.52, 0)
-	anim_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
-	_setup_magic_attachment()
-	_connect_animation_finished()
-	_configure_imported_animation_loops()
+	if not anim_player:
+		_bind_character(_current_character_model())
+	GodotVueBridge.modal_changed.connect(_on_modal_changed)
+	GodotVueBridge.quest_requested.connect(func(_id: String): _cancel_idle())
 	_create_motion_state_animations()
 	_load_settings()
 	if not GodotVueBridge.camera_cancel_requested.is_connected(release_mouse):
@@ -132,33 +133,62 @@ func _light_classic(model: Node) -> void:
 			fabric.set_shader_parameter("portrait",base.albedo_texture)
 			part.material_override = fabric
 
-func _setup_magic_attachment() -> void:
-	var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
-	if skeleton == null:
+func _bind_character(model: Node) -> void:
+	anim_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if not anim_player:
 		return
-	# Find the right hand bone
-	var bone_idx := skeleton.find_bone("RightHand")
-	if bone_idx < 0:
+	if not _using_beta_character():
+		Gestures.install(anim_player)
+		var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
+		if skeleton and skeleton.find_bone("RightHand") >= 0:
+			magic_star = Gestures.make_star(skeleton)
+	_connect_animation_finished()
+	_configure_imported_animation_loops()
+	var space := AnimationNodeBlendSpace1D.new()
+	space.min_space = 0.0
+	space.max_space = run_speed
+	space.sync = true
+	for label in ["Idle", "Walk", "Run"]:
+		var node := AnimationNodeAnimation.new()
+		node.animation = _find_animation_name(label)
+		if node.animation == &"":
+			return
+		if label != "Idle":
+			# One stride per shared second, independent of the source clip length.
+			node.use_custom_timeline = true
+			node.timeline_length = 1.0
+			node.stretch_time_scale = true
+			node.loop_mode = Animation.LOOP_LINEAR
+		space.add_blend_point(node, float({"Idle":0.0, "Walk":walk_speed, "Run":run_speed}[label]))
+	gait = AnimationTree.new()
+	model.add_child(gait)
+	gait.active = false
+	gait.anim_player = gait.get_path_to(anim_player)
+	gait.tree_root = space
+	gait.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+
+func _stop_gait() -> void:
+	if gait and gait.active:
+		gait.active = false
+		active_animation = ""
+
+func _advance_gait(speed: float, delta: float) -> void:
+	if not gait:
+		_set_locomotion_animation(current_motion_state_name, 1.0)
 		return
-	var attachment := BoneAttachment3D.new()
-	attachment.name = "MagicAttachment"
-	attachment.bone_name = "RightHand"
-	skeleton.add_child(attachment)
-	# Add a small star mesh
-	var star_mesh := MeshInstance3D.new()
-	star_mesh.name = "MagicStar"
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.05
-	sphere.height = 0.1
-	star_mesh.mesh = sphere
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.85, 0.3, 1.0)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.85, 0.3)
-	mat.emission_energy_multiplier = 2.0
-	star_mesh.material_override = mat
-	star_mesh.visible = false
-	attachment.add_child(star_mesh)
+	if not gait.active:
+		anim_player.stop(true)
+		gait.active = true
+	active_animation = current_motion_state_name
+	gait.set("parameters/blend_position", clampf(speed, 0, run_speed))
+	var rate := lerpf(1.0 / anim_player.get_animation("Walk").length, 1.0 / anim_player.get_animation("Run").length, clampf(inverse_lerp(walk_speed, run_speed, speed), 0, 1))
+	gait.advance(delta * rate)
+
+func animation_position() -> float:
+	if gait and gait.active:
+		var index := 2 if active_animation == "Run" else (1 if active_animation == "Walk" else 0)
+		return float(gait.get("parameters/%d/current_position" % index))
+	return anim_player.current_animation_position if anim_player and anim_player.is_playing() else 0.0
 
 func _update_contact_shadow() -> void:
 	if not contact_shadow:
@@ -216,14 +246,14 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 		_light_classic(replacement)
 	MaterialHarmonizer.harmonize_tree(replacement)
 	_update_contact_shadow()
-	anim_player = replacement.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	gait = null
+	magic_star = null
 	action_animation = ""
 	queued_action_animation = ""
 	active_animation = ""
-	_configure_imported_animation_loops()
-	if anim_player != null:
-		_connect_animation_finished()
-		_set_locomotion_animation("Idle", 1.0)
+	_idle_timer = 0
+	_bind_character(replacement)
+	_set_locomotion_animation("Idle", 1.0)
 	if persist:
 		_persist_character_style(use_beta)
 	GodotVueBridge.report_character_style(use_beta)
@@ -261,6 +291,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rotate_camera(event.relative.x, event.relative.y)
 		get_viewport().set_input_as_handled()
 	if event.is_action_pressed("interact"):
+		_cancel_idle()
 		play_character_action("Interact")
 		interacted.emit()
 		get_viewport().set_input_as_handled()
@@ -352,58 +383,45 @@ func _stop_camera_drag() -> void:
 func release_mouse() -> void:
 	_stop_camera_drag()
 
+func _on_modal_changed(opened: bool) -> void:
+	_modal_open = opened
+	if opened:
+		_cancel_idle()
+
+func _cancel_idle() -> void:
+	_idle_timer = 0.0
+	if action_animation in _idle_animations:
+		action_animation = ""
+		queued_action_animation = ""
+		_set_locomotion_animation("Idle", 1.0)
+	if magic_star:
+		magic_star.hide()
+
 func _update_idle_animations(delta: float, moving: bool) -> void:
-	if moving or not is_on_floor():
-		_idle_timer = 0.0
-		_idle_cooldown = 0.0
-		_next_idle_time = randf_range(8.0, 20.0)
+	if moving or current_motion_state != MotionState.IDLE or _modal_open or Input.is_action_pressed("run") or Input.is_action_pressed("interact"):
+		_cancel_idle()
 		return
 	if not action_animation.is_empty():
 		return
 	_idle_timer += delta
-	if _idle_timer >= _next_idle_time and _idle_cooldown <= 0.0:
-		# Pick a random idle animation different from last
-		var candidates := []
-		for anim in _idle_animations:
-			if anim != _last_idle_animation:
-				candidates.append(anim)
-		if candidates.is_empty():
-			candidates = _idle_animations
-		var chosen: String = candidates[randi() % candidates.size()]
-		var clip := _find_animation_name(chosen)
-		if not clip.is_empty():
-			play_character_action(clip)
-			_last_idle_animation = chosen
-			_idle_cooldown = 2.0
+	if _idle_timer >= _next_idle_time:
+		var roll := randf()
+		play_character_action("IdleLookAround" if roll < 0.45 else ("IdleAdjustHair" if roll < 0.8 else "IdleMagic"))
 		_idle_timer = 0.0
 		_next_idle_time = randf_range(8.0, 20.0)
-	_idle_cooldown = maxf(0.0, _idle_cooldown - delta)
 
-
-func _update_fall_detection(delta: float, grounded_before_move: bool, running: bool) -> void:
-	var grounded := is_on_floor()
-	if grounded:
-		if _is_falling:
-			_is_falling = false
-			_fall_timer = 0.0
-			if _fall_timer > 0.2:
-				play_character_action("Land")
+func _update_star() -> void:
+	if not magic_star:
 		return
-	if not _is_falling:
-		if velocity.y < -1.0:
-			_fall_timer += delta
-			if _fall_timer > 0.15:
-				_is_falling = true
-				var clip := _find_animation_name("Fall")
-				if not clip.is_empty():
-					_set_locomotion_animation("Fall", 1.0)
+	magic_star.visible = action_animation == "IdleMagic" and anim_player.is_playing()
+	if not magic_star.visible:
 		return
-	_fall_timer += delta
-	if _fall_timer > 0.15 and action_animation.find("Fall") == -1:
-		var clip := _find_animation_name("Fall")
-		if not clip.is_empty():
-			_set_locomotion_animation("Fall", 1.0)
-
+	var t := anim_player.current_animation_position / maxf(0.01, anim_player.current_animation_length)
+	magic_star.scale = Vector3.ONE * maxf(0.001, smoothstep(0.12, 0.36, t) * (1.0 - smoothstep(0.65, 0.88, t)))
+	magic_star.rotation = Vector3(0, TAU * t, PI * t)
+	for i in magic_star.get_child_count():
+		var a := TAU * (i / 6.0 + t)
+		magic_star.get_child(i).position = Vector3(cos(a), sin(a), sin(2 * a)) * 0.14
 
 func _set_zoom(value: float) -> void:
 	spring_arm.spring_length = clampf(value, MIN_ZOOM, MAX_ZOOM)
@@ -446,8 +464,9 @@ func _physics_process(delta: float) -> void:
 	var running := Input.is_action_pressed("run")
 	var target_speed := run_speed if running else walk_speed
 	if direction.length_squared() > 0.001:
-		velocity.x = direction.x * target_speed
-		velocity.z = direction.z * target_speed
+		var planar := Vector2(velocity.x, velocity.z).move_toward(Vector2(direction.x, direction.z) * target_speed, 46.0 * delta)
+		velocity.x = planar.x
+		velocity.z = planar.y
 		var target_rotation := atan2(direction.x, direction.z)
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_rotation, minf(1.0, turn_speed * delta))
 	else:
@@ -455,11 +474,13 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, walk_speed * 5.0 * delta)
 	move_and_slide()
 	_update_contact_shadow()
-	var planar_speed := Vector2(velocity.x, velocity.z).length()
-	var moving := planar_speed > 0.18
-	_update_motion_state(grounded_before_move, running)
-	_update_idle_animations(delta, moving)
-	_update_fall_detection(delta, grounded_before_move, running)
+	var actual := get_real_velocity()
+	var speed := Vector2(actual.x, actual.z).length()
+	if not is_on_floor() or input.length_squared() > 0.0:
+		_cancel_idle()
+	_update_motion_state(grounded_before_move, speed, delta)
+	_update_idle_animations(delta, speed > 0.18)
+	_update_star()
 
 func _configure_imported_animation_loops() -> void:
 	if anim_player == null:
@@ -468,8 +489,7 @@ func _configure_imported_animation_loops() -> void:
 	for animation_name in anim_player.get_animation_list():
 		var animation: Animation = anim_player.get_animation(animation_name)
 		var normalized := animation_name.to_lower()
-		if normalized.contains("idle") or normalized.contains("walk") or normalized.contains("run") or normalized.contains("fly"):
-			animation.loop_mode = Animation.LOOP_LINEAR
+		animation.loop_mode = Animation.LOOP_LINEAR if normalized in ["idle", "walk", "run", "fly", "jumploop", "fall"] else Animation.LOOP_NONE
 
 func _create_motion_state_animations() -> void:
 	state_anim_player = AnimationPlayer.new()
@@ -509,33 +529,39 @@ func _make_pose_animation(duration: float, keys: Array, loops := false) -> Anima
 		animation.track_insert_key(scale_track, float(key[0]), key[2])
 	return animation
 
-func _update_motion_state(grounded_before_move: bool, running: bool) -> void:
-	var grounded := is_on_floor()
-	var planar_speed := Vector2(velocity.x, velocity.z).length()
-	if not grounded:
-		if velocity.y > 0.0:
+func _update_motion_state(grounded_before_move: bool, speed: float, delta: float) -> void:
+	if not is_on_floor():
+		_air_time += delta
+		var rising := velocity.y > 0.0
+		if rising:
 			_set_pose_state(MotionState.JUMP, "Jump")
 		else:
 			_set_pose_state(MotionState.FALL, "Fall")
-		_set_locomotion_animation(current_motion_state_name if _using_beta_character() else "Idle", 1.0)
+		var clip := "Fall"
+		if rising:
+			clip = "Jump"
+			if anim_player and anim_player.has_animation("JumpStart"):
+				clip = "JumpStart" if _air_time < anim_player.get_animation("JumpStart").length else "JumpLoop"
+		if _find_animation_name(clip).is_empty():
+			clip = "Jump" if rising else "JumpLoop"
+		_set_locomotion_animation(clip, 1.0)
 		return
-	if not grounded_before_move and current_motion_state != MotionState.LAND:
+	var landed := not grounded_before_move and _air_time > 0.15
+	_air_time = 0.0
+	if landed:
 		_set_pose_state(MotionState.LAND, "Land")
-		_set_locomotion_animation(current_motion_state_name if _using_beta_character() else "Idle", 1.0)
+		_set_locomotion_animation("Land", 1.0)
 		return
 	if current_motion_state == MotionState.LAND and state_anim_player.is_playing():
-		_set_locomotion_animation(current_motion_state_name if _using_beta_character() else "Idle", 1.0)
 		return
-	var moving := planar_speed > 0.18
-	if moving and running:
+	if speed > walk_speed + 0.1:
 		_set_pose_state(MotionState.RUN, "Run")
-		_set_locomotion_animation("Run", planar_speed / run_speed)
-	elif moving:
+	elif speed > 0.18:
 		_set_pose_state(MotionState.WALK, "Walk")
-		_set_locomotion_animation("Walk", planar_speed / walk_speed)
 	else:
 		_set_pose_state(MotionState.IDLE, "Idle")
-		_set_locomotion_animation("Idle", 1.0)
+	if action_animation.is_empty():
+		_advance_gait(speed, delta)
 
 func _set_pose_state(state: int, state_name: String) -> void:
 	if current_motion_state == state:
@@ -555,6 +581,7 @@ func _set_locomotion_animation(animation_name: String, rate: float) -> void:
 	var clip_name := _find_animation_name(animation_name)
 	if clip_name.is_empty():
 		return
+	_stop_gait()
 	if clip_name != active_animation:
 		anim_player.play(clip_name, 0.12)
 		active_animation = clip_name
@@ -566,6 +593,7 @@ func play_character_action(animation_name: String, next_animation := "") -> void
 	var clip := _find_animation_name(animation_name)
 	if clip.is_empty():
 		return
+	_stop_gait()
 	action_animation = clip
 	queued_action_animation = next_animation
 	active_animation = clip
@@ -581,6 +609,8 @@ func _on_character_animation_finished(animation_name: StringName) -> void:
 		return
 	action_animation = ""
 	active_animation = ""
+	if magic_star:
+		magic_star.hide()
 	if not queued_action_animation.is_empty():
 		var next := queued_action_animation
 		queued_action_animation = ""
