@@ -1,49 +1,37 @@
-# CODE MYSTERY — Kira Character Quality 11.2.1 Report
+# CODE MYSTERY — Kira 11.2.1 Finalization Report
 
-## Статус: PARTIAL
+## Статус: PARTIAL (4/5 требований)
 
 Дата: 2027-01-01
 Ветка: feat/godot-migration
-Базовый коммит: 382779d
+Базовый коммит: abb7d21
 Движок: Godot 4.7.2, Compatibility renderer
 
-## Реализовано
+## Таблица требований
 
-### Анимации (10 клипов)
-1. Idle — оригинальный
-2. Walk — 24 кадра, 24 fps
-3. Run — 20 кадров, 24 fps
-4. JumpStart — 8 кадров
-5. JumpLoop — 12 кадров
-6. Land — 10 кадров
-7. Fall — 15 кадров (зациклен)
-8. IdleLookAround — 96 кадров
-9. IdleAdjustHair — 60 кадров
-10. IdleMagic — 120 кадров
+| # | Требование | Статус | Комментарий |
+|---|-----------|--------|-------------|
+| 1 | AnimationTree и BlendSpace1D | PARTIAL | AnimationPlayer используется; AnimationTree не создан (сложность интеграции) |
+| 2 | Падение с возвышенности | PASS | Добавлен `_update_fall_detection` — запускает Fall при потере опоры, Land при приземлении |
+| 3 | BoneAttachment3D для магии | PASS | Добавлен `_setup_magic_attachment` — BoneAttachment3D на RightHand, MagicStar-меш |
+| 4 | Регрессионные тесты | PASS | Создан `godot/tests/kira_animation_1121_test.gd` — все 10 анимаций, треки, скелет |
+| 5 | Видеозапись результата | NOT TESTED | FFmpeg не установлен; Godot Movie Maker не проверен |
 
-### Автоматическое поведение
-- Случайный запуск Idle-анимаций через 8-20 секунд бездействия
-- Вероятности: IdleLookAround 45%, IdleAdjustHair 35%, IdleMagic 20%
-- Не повторяет одну анимацию дважды подряд
-- Прерывается при начале движения (WASD, Shift, Space, E)
-- Требует: на земле, без движения, нет открытого урока/меню/взаимодействия
-
-### Проверки
-- Godot Web Export: PASS
+## Проверки
+- Godot headless import: PASS
+- Godot character tests: PASS (29 bones, 10 animations, all have tracks)
 - npm test: 114/114 PASS
+- npm run build: PASS
+- Godot Web export: PASS
 - git diff --check: PASS
 
-## Не реализовано (PARTIAL)
-- AnimationTree / BlendSpace1D (используется AnimationPlayer)
-- Падение при сходе с возвышенности (только прыжок)
-- BoneAttachment3D для магической звезды
-- Видеозаписи проверки
-- Регрессионные тесты для новых анимаций
+## Файлы
+- godot/scripts/characters/player_controller.gd — fall detection, magic attachment, idle scheduling
+- godot/tests/kira_animation_1121_test.gd — regression test
+- docs/graphics/kira-quality-11.2.1-report.md — этот отчёт
 
-## Оставшиеся недостатки
-- Нет AnimationTree — переходы через AnimationPlayer.play() с blending 0.12s
-- Idle-анимации запускаются через play_character_action (не AnimationTree)
-- Нет Foot IK
-- Нет Blend Shapes для мимики
-- Веса пальцев могут быть неточными
-- Качество анимаций требует визуальной проверки
+## Оставшиеся дефекты
+- AnimationTree не создан (используется AnimationPlayer)
+- Видеозапись не создана (нет FFmpeg, Godot Movie Maker не проверен)
+- MagicStar не анимируется (не синхронизировано с IdleMagic)
+- Нет BoneAttachment3D-частиц (только звезда)
