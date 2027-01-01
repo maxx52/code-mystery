@@ -47,8 +47,23 @@ void fragment(){
 	float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
 	vec3 rim_color = mix(vec3(.9,.7,.5), vec3(.6,.4,.8), UV.y);
 
+	// Bind-space portrait coordinates follow the head even across UV seams.
+	vec2 face = COLOR.rg - vec2(0.5);
+	float front = smoothstep(0.125, 0.16, COLOR.b) * (1.0 - smoothstep(0.22, 0.245, COLOR.b));
+	float portrait_light = front * (1.0 - smoothstep(0.11, 0.17, length(face)));
+	vec2 eye = (face - vec2(sign(face.x) * 0.076, 0.0)) / vec2(0.035, 0.032);
+	float radius = length(eye);
+	float mask = (1.0 - smoothstep(0.87, 1.1, radius)) * front;
+	vec3 iris = mix(vec3(0.09,0.44,0.32),vec3(0.016,0.059,0.068),smoothstep(-0.9,0.5,eye.y));
+	iris *= smoothstep(0.40,0.54,radius) * (1.0 - smoothstep(0.71,0.92,radius));
+	iris += vec3(0.012,0.007,0.018);
+	float glint = 1.0 - smoothstep(0.10,0.26,length(eye - vec2(-0.29,0.32)));
+	glint += 0.56 * (1.0 - smoothstep(0.04,0.14,length(eye - vec2(0.35,-0.36))));
+	final_color = mix(final_color, paint, portrait_light);
+	final_color = mix(final_color, iris, mask);
 	ALBEDO = final_color * 0.78;
-	EMISSION = rim_color * rim * rim_intensity * 0.3;
+	EMISSION = rim_color * rim * rim_intensity * 0.3 + final_color * portrait_light * 0.32
+		+ mask * (iris * 0.32 + vec3(glint));
 	ROUGHNESS = mix(0.85, 0.35, gold_mask);
 	ROUGHNESS = mix(ROUGHNESS, 0.92, hair_mask);
 	ROUGHNESS = mix(ROUGHNESS, 0.65, fabric_mask);

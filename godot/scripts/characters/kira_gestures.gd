@@ -5,11 +5,12 @@ static func install(player: AnimationPlayer) -> void:
 	var library := player.get_animation_library("")
 	if not library or not library.has_animation("Idle"):
 		return
+	_restore_cycles(library)
 	var poses := {
 		"IdleLookAround": {"Head": Vector3(-5, 32, 3), "Hips": Vector3(0, 5, 0)},
-		"IdleAdjustHair": {"Head": Vector3(4, -7, -8), "RightArm": Vector3(-39, 0, 25), "RightForearm": Vector3(-107, 12, -16), "RightHand": Vector3(10, -5, -12)},
-		"IdleMagic": {"Head": Vector3(13, 14, 0), "RightArm": Vector3(-26, 0, 12), "RightForearm": Vector3(-61, -8, 0), "RightHand": Vector3(12, 0, 0)},
-		"Fall": {"LeftArm": Vector3(10, 0, -40), "RightArm": Vector3(10, 0, 40), "Head": Vector3(12, 0, 0)}
+		"IdleAdjustHair": {"Head": Vector3(4, -7, -8), "RightArm": Vector3(-48, 0, 49), "RightForearm": Vector3(-85, 12, 32), "RightHand": Vector3(10, -5, -12)},
+		"IdleMagic": {"Head": Vector3(13, 14, 0), "RightArm": Vector3(-30, 0, 26), "RightForearm": Vector3(-45, -8, 0), "RightHand": Vector3(12, 0, 0)},
+		"Fall": {"LeftArm": Vector3(10, 0, -55), "RightArm": Vector3(10, 0, 55), "Head": Vector3(12, 0, 0)}
 	}
 	for name in poses:
 		if library.has_animation(name):
@@ -35,8 +36,6 @@ static func install(player: AnimationPlayer) -> void:
 					weight = 0.9 + 0.1 * sin(TAU * t)
 				clip.rotation_track_insert_key(i, t * clip.length, rest * Quaternion.from_euler(angles * (PI / 180.0) * weight))
 		library.add_animation(name, clip)
-
-	_restore_cycles(library)
 
 # The current export has constant rotation tracks. Leave authored motion intact.
 static func _restore_cycles(library: AnimationLibrary) -> void:
@@ -64,17 +63,19 @@ static func _restore_cycles(library: AnimationLibrary) -> void:
 				var swing := side * cos(phase)
 				var lift := maxf(0.0, side * sin(phase))
 				var pose := Vector3.ZERO
-				if label == "Idle":
+				if bone.ends_with("Arm"):
+					pose.z = -side * (33.0 + (sin(phase) if label == "Idle" else 0.0))
+					pose.x = -5.0 if label == "Idle" else -swing * (32.0 if running else 20.0)
+				elif bone.ends_with("Forearm"):
+					pose.z = side * 0.5
+					pose.x = -28.0 if label == "Idle" else -(48.0 if running else 23.0) - 7.0 * swing
+				elif label == "Idle":
 					if bone == "Head": pose.x = 1.6 * sin(phase)
 					if bone == "Hips": pose.z = 0.8 * sin(phase)
 				elif bone.ends_with("Thigh"):
 					pose.x = swing * (42.0 if running else 26.0)
 				elif bone.ends_with("Shin"):
 					pose.x = (68.0 if running else 37.0) * lift * lift
-				elif bone.ends_with("Arm"):
-					pose.x = -swing * (33.0 if running else 19.0)
-				elif bone.ends_with("Forearm"):
-					pose.x = -(48.0 if running else 12.0) - 7.0 * swing
 				elif bone == "Hips":
 					pose = Vector3(-7.0 if running else -2.0, 5.0 * swing, 2.8 * sin(phase))
 				elif bone == "Skirt":

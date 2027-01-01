@@ -36,6 +36,32 @@ func platform(y: float, z: float, depth: float) -> void:
 	floor_body.position = Vector3(0, y - 0.5, z)
 	add_child(floor_body)
 
+func check_classic_pose() -> void:
+	var model := p._current_character_model()
+	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	for side in ["Left", "Right"]:
+		var wrist := skeleton.get_bone_global_pose(skeleton.find_bone(side + "Hand")).origin
+		check(absf(wrist.x) > 0.43 and absf(wrist.x) < 0.59 and wrist.y < 1.12, side + " relaxed wrist")
+	var part := model.find_child("geometry_0", true, false) as MeshInstance3D
+	var arrays := part.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var valid := true
+	var eyes := [false, false]
+	for i in vertices.size():
+		var vertex := vertices[i]
+		if absf(vertex.x) > 0.8 and vertex.y > 0.95:
+			for k in range(i * 4, i * 4 + 4):
+				var joint := str(part.skin.get_bind_name(joints[k]))
+				if joint.begins_with("Left" if vertex.x > 0 else "Right"):
+					valid = false
+		var point := colors[i]
+		if point.b > 0.16 and point.b < 0.22 and absf(point.g - 0.5) < 0.03 and absf(absf(point.r - 0.5) - 0.076) < 0.03:
+			eyes[int(point.r > 0.5)] = true
+	check(valid, "hand weights stay on the same side")
+	check(eyes.all(func(value): return value), "portrait coordinates cover both eyes")
+
 func _ready() -> void:
 	platform(0, 0, 240)
 	platform(2, 20, 4)
@@ -46,6 +72,7 @@ func _ready() -> void:
 		if clip == &"Land": landings += 1)
 	await frames(20)
 	check(p.is_on_floor() and p.gait.active, "ground idle")
+	check_classic_pose()
 	p._next_idle_time = 0.05
 	await frames(6)
 	check(p.action_animation in p._idle_animations, "automatic gesture")

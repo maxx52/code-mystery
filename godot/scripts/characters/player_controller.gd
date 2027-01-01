@@ -128,6 +128,7 @@ func _light_classic(model: Node) -> void:
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		var base := part.mesh.surface_get_material(0) as StandardMaterial3D
 		if base and base.albedo_texture:
+			preload("res://scripts/characters/kira_fit.gd").prepare(part)
 			var fabric := ShaderMaterial.new()
 			fabric.shader = preload("res://shaders/kira_star.gdshader")
 			fabric.set_shader_parameter("portrait",base.albedo_texture)
