@@ -12,7 +12,7 @@ const GARDEN_TREES := [Vector2(12.8, 2.2), Vector2(16.5, 0.3), Vector2(15.0, 6.8
 const REST_AREAS := [Vector2(-6.5, 12.6), Vector2(6.7, 13.0)]
 const LESSON_ARTIFACT := preload("res://scripts/world/lesson_artifact.gd")
 const ARTIFACT_PATH := "res://assets/models/lesson_artifacts/"
-const KIRA_BUILD_ID := "KIRA-11.3-b6e67ce-color-preserve"
+const KIRA_BUILD_ID := preload("res://scripts/integration/godot_vue_bridge.gd").BUILD_ID
 const QUESTS := ["portal", "library", "robot", "forest", "loops", "while"]
 const QUEST_TITLES := ["Площадь портала", "Волшебная библиотека", "Мастерская механизмов", "Древние лесные ворота", "Звёздный мост", "Поляна светлячков"]
 const QUEST_COLORS := [Color("a56bff"), Color("6fc6ff"), Color("ffc56b"), Color("75e3b2"), Color("ffda72"), Color("b8f58f")]
@@ -65,12 +65,11 @@ var _unlock_state: Dictionary = {}
 var _reveal_scales: Dictionary = {}
 var _reveal_tween: Tween
 var _reveal_particles: CPUParticles3D
-# Staged loading: hide meshes initially, reveal progressively to avoid 61s first-frame GPU stall
-var _staged_loading := false
-var _staged_meshes: Array[MeshInstance3D] = []
-var _staged_mesh_idx := 0
-var _staged_batch_size := 8
-var _staged_draw_marked := false
+var _decor := preload("res://scripts/world/decor_queue.gd").new()
+var _first_draw := false
+var _essential_drawn := false
+var _playable := false
+var _decor_pending := OS.has_feature("web")
 
 func _cached_material(key: String, make: Callable) -> Material:
 	if not _material_cache.has(key):
@@ -142,14 +141,9 @@ func _ready() -> void:
 	MaterialHarmonizer.harmonize_tree(self)
 	if OS.is_debug_build():
 		_report_kira_build_diagnostics()
-	# Staged loading: hide all meshes, reveal progressively to avoid 61s first-frame GPU stall
-	if OS.has_feature("web"):
-		_collect_and_hide_meshes(self)
-		_staged_loading = true
-		set_process(true)
 	_startup_mark("bridge")
 	if OS.has_feature("web"):
-		RenderingServer.frame_post_draw.connect(_on_staged_first_draw, CONNECT_ONE_SHOT)
+		RenderingServer.frame_post_draw.connect(_on_first_draw, CONNECT_ONE_SHOT)
 	if "--day" not in OS.get_cmdline_user_args():
 		hud.find_child("Evening", true, false).button_pressed = true
 	for argument in OS.get_cmdline_user_args():
@@ -299,31 +293,31 @@ func _report_kira_build_diagnostics() -> void:
 		shader_name = str((mesh.material_override as ShaderMaterial).shader.resource_path)
 	print("KIRA_DIAG build=%s style=%s model=%s shader=%s color_vertices=%d left_eye=%s right_eye=%s" % [KIRA_BUILD_ID, "beta" if player._using_beta_character() else "classic", model.name, shader_name, colors.size(), left_eye, right_eye])
 
-# --- Staged loading helpers ---
+func _on_first_draw() -> void:
+	_startup_mark("draw") # Older diagnostic clients.
+	_startup_mark("first_frame")
+	_first_draw = true
+	_measure_essential_draw()
 
-func _collect_and_hide_meshes(root: Node) -> void:
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		for child in node.get_children():
-			stack.append(child)
-		if node is MeshInstance3D:
-			# Keep player and pixel character models visible from the start
-			var skip := false
-			var ancestor = node.get_parent()
-			while ancestor:
-				if ancestor == player or ancestor == pixel:
-					skip = true
-					break
-				ancestor = ancestor.get_parent()
-			if not skip:
-				node.hidden = true
-				_staged_meshes.append(node)
-	print("STAGED_LOAD: %d meshes hidden for progressive reveal" % _staged_meshes.size())
+func _measure_essential_draw() -> void:
+	var ground := get_node("Sculpted Meadow") as MeshInstance3D
+	var portal := get_node("Portal Plaza Shimmer") as MeshInstance3D
+	if not (player.is_visible_in_tree() and pixel.is_visible_in_tree()
+			and ground.is_visible_in_tree() and ground.layers != 0
+			and portal.is_visible_in_tree() and portal.layers != 0):
+		RenderingServer.frame_post_draw.connect(_measure_essential_draw, CONNECT_ONE_SHOT)
+		return
+	_essential_drawn = true
+	_startup_mark("essential_world_ready")
 
-func _on_staged_first_draw() -> void:
-	_startup_mark("draw")
-	_staged_draw_marked = true
+func _advance_startup() -> void:
+	if not _playable and _essential_drawn and progress_initialized and not player._modal_open \
+			and player.is_physics_processing() and player.is_on_floor():
+		_playable = true
+		_startup_mark("first_playable_frame")
+	if _decor_pending and _decor.advance():
+		_decor_pending = false
+		RenderingServer.frame_post_draw.connect(_startup_mark.bind("full_visible_world_ready"), CONNECT_ONE_SHOT)
 
 func _set_evening(enabled: bool) -> void:
 	evening_mode = enabled
@@ -2369,7 +2363,7 @@ func _build_nature() -> void:
 	_add_grove(trees, Vector2(-22.0, -36.0), 8, 9.5, "academy_edge")
 	_add_grove(trees, Vector2(22.0, -36.0), 8, 9.5, "academy_edge")
 	_add_grove(trees, Vector2(-8.0, -52.0), 6, 8.0, "academy_edge")
-	_scatter_asset_batches(N, trees, false)
+	_scatter_asset_batches(N, trees, false, true)
 	var tree_collision_body := StaticBody3D.new()
 	tree_collision_body.name = "Tree Trunk Collisions"
 	for asset in trees:
@@ -2419,12 +2413,12 @@ func _build_nature() -> void:
 	# Ferns in shaded groves near forest gate.
 	_add_flower_bed(ferns, Vector2(-46.0, 26.0), 10, "Fern_1", 4.0)
 	_add_flower_bed(ferns, Vector2(44.0, 12.0), 10, "Fern_2", 4.0)
-	_scatter_asset_batches(N, ferns, false)
+	_scatter_asset_batches(N, ferns, false, true)
 	var mushrooms := {}
 	_add_flower_bed(mushrooms, Vector2(-40.0, 21.0), 14, "Mushroom_RedCap", 4.5)
 	_add_flower_bed(mushrooms, Vector2(6.5, 57.0), 11, "Mushroom_Laetiporus", 4.5)
 	_add_flower_bed(mushrooms, Vector2(-48.0, 34.0), 9, "Mushroom_RedCap", 3.5)
-	_scatter_asset_batches(N, mushrooms, false)
+	_scatter_asset_batches(N, mushrooms, false, true)
 	var banks := {}
 	for side: float in [-1.0, 1.0]:
 		for index in range(16):
@@ -2446,11 +2440,13 @@ func _build_nature() -> void:
 			continue
 		var rock := "Rock_Medium_%d" % (index % 4 + 1)
 		_store_transform(moss_rocks, rock, Vector3(x, -0.10, z), float(index) * 0.5, Vector3(0.45, 0.30, 0.52))
-	_scatter_asset_batches(N, moss_rocks, false)
-	_scatter_asset_batches(N, banks, false)
+	_scatter_asset_batches(N, moss_rocks, false, true)
+	_scatter_asset_batches(N, banks, false, true)
 	var ridges := preload("res://scripts/world/valley_ridges.gd").new()
 	ridges.build()
 	add_child(ridges)
+	if _decor_pending:
+		_decor.defer_draw(ridges)
 	var distant_firs := {}
 	# Distant firs on the left side.
 	for index in range(16):
@@ -2460,7 +2456,7 @@ func _build_nature() -> void:
 	for index in range(12):
 		var x := 58.0 + float(index) * 9.0
 		_store_transform(distant_firs, "GiantPine_2", Vector3(x, 0.0, -58.0 - float(index % 3) * 4.0), 0, Vector3.ONE * 0.62)
-	_scatter_asset_batches(N, distant_firs, false)
+	_scatter_asset_batches(N, distant_firs, false, true)
 
 func _add_courtyard_flowers(groups: Dictionary, center: Vector2) -> void:
 	for index in range(32):
@@ -2575,7 +2571,7 @@ func _store_transform(groups: Dictionary, asset: String, at: Vector3, yaw: float
 	var grounded := Vector3(at.x, _terrain_height(at.x, at.z) + at.y, at.z)
 	groups[asset].append(Transform3D(basis, grounded))
 
-func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shadow: bool) -> void:
+func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shadow: bool, secondary := false) -> void:
 	for asset in groups:
 		var packed := load(resource_root + asset + ".gltf") as PackedScene
 		if packed == null: continue
@@ -2602,6 +2598,8 @@ func _scatter_asset_batches(resource_root: String, groups: Dictionary, cast_shad
 			batch.visibility_range_end_margin = 10.0
 			batch.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			add_child(batch)
+			if secondary and _decor_pending:
+				_decor.defer_draw(batch)
 			grass_batches.append(batch)
 		template.queue_free()
 
@@ -2699,7 +2697,7 @@ func _build_lake_and_waterfall() -> void:
 	ledge.name = "Silverfall Ledge"
 	add_child(ledge)
 	_add_box_collider(ledge,Vector3(center.x,landing+1.05,landing_z-3.5),Vector3(8.7,4.0,3.8))
-	_scatter_asset_batches(N, waterfall_rocks, false)
+	_scatter_asset_batches(N, waterfall_rocks, false, true)
 
 func _build_lesson_sites() -> void:
 	for i in QUESTS.size():
@@ -2997,21 +2995,8 @@ func _build_sky_magic() -> void:
 	add_child(mist)
 
 func _process(delta: float) -> void:
-	# Staged loading: progressive mesh reveal to avoid 61s first-frame GPU stall
-	if _staged_loading:
-		if not _staged_draw_marked:
-			return
-		var shown := 0
-		while _staged_mesh_idx < _staged_meshes.size() and shown < _staged_batch_size:
-			var mesh := _staged_meshes[_staged_mesh_idx]
-			if is_instance_valid(mesh):
-				mesh.hidden = false
-			_staged_mesh_idx += 1
-			shown += 1
-		if _staged_mesh_idx >= _staged_meshes.size():
-			_staged_loading = false
-			set_process(false)
-			print("STAGED_LOAD: all meshes revealed")
+	if _first_draw and (_decor_pending or not _playable):
+		_advance_startup()
 	_frame_time_window.append(delta * 1000.0)
 	var time := Time.get_ticks_msec() * 0.001
 	if lesson_artifacts["magic-library"].visible:
@@ -3084,6 +3069,8 @@ func _refresh_unlocks(animate_new := false) -> void:
 		var was_available: bool = _unlock_state.get(id, available)
 		var artifact: Node3D = lesson_artifacts[id]
 		var area: Area3D = quest_sites[id]
+		if not available and was_available:
+			_skip_location_reveal()
 		if not available and nearby_site == id:
 			_on_site_exited(player,area)
 		for part: Node3D in location_parts.get(id, []):

@@ -39,6 +39,10 @@ func configure(scene: PackedScene, color: Color, anchored := false) -> void:
 		add_child(spark)
 		sparks.append(spark)
 
+func reveal() -> void:
+	# Reuse the sparkle effect without marking a newly unlocked task complete.
+	celebration = 3.2
+
 func complete(animate: bool) -> void:
 	if not completed and animate:
 		celebration = 3.2

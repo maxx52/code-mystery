@@ -1,7 +1,7 @@
 extends Node
 ## Protocol between embedded Godot Web and the existing Vue learning system.
 
-const BUILD_ID := "KIRA-11.3-b6e67ce-color-preserve"
+const BUILD_ID := "KIRA-11.4.1-decor"
 
 signal quest_requested(quest_id: String)
 signal progress_received(progress: Dictionary)
