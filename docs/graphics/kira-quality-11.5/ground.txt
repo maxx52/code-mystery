@@ -1,0 +1,82 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS both boot meshes found
+PASS runtime skin weights normalized
+physics (0.0, 0.0, 0.0) (0.0, 1.0, 0.0) 0.10000000149012 0.78539818525314 0.0010000000475 0
+Idle [{ "height": -0.00000013620593, "center": (0.145158, 0.078826, -0.142296) }, { "height": 0.00000005315967, "center": (-0.143064, 0.075358, -0.138453) }]
+Idle n=3600 support=[-0.00000,0.00000] mean horizontal travel=0.00002 m/s
+stance n=7198 contact=[-0.00000019569416,0.00000014172065] slip=0.00002024061398 swaps=0
+max drift 0.00002728402615 lift [0.00000010244548, 0.00000014172065]
+PASS Idle contact, penetration, pose and duration
+PASS Idle planted shoe world slip
+PASS both feet after 60 seconds
+Walk n=1200 support=[-0.00000,0.00000] mean horizontal travel=0.24684 m/s
+stance n=1117 contact=[-0.00000025855843,0.00000024680048] slip=0.0415200439884 swaps=83
+max drift 0.01879882998765 lift [0.14999613165855, 0.14999632537365]
+PASS Walk contact, penetration, pose and duration
+PASS Walk planted shoe world slip
+PASS Walk repeated left strikes
+Walk measured stride=2.15967788696289 step=1.07983894348145 cycle seconds=0.49083333333333
+PASS Walk measured stride
+PASS Walk alternating stance and eight moving joints
+PASS Walk uninterrupted support
+Run n=1200 support=[-0.00000,0.06416] mean horizontal travel=1.77011 m/s
+stance n=591 contact=[-0.00000026100315,0.00000026228372] slip=0.05425258088655 swaps=97
+max drift 0.00694277463481 lift [0.31977081298828, 0.31999489665031]
+PASS Run contact, penetration, pose and duration
+PASS Run planted shoe world slip
+PASS Run repeated left strikes
+Run measured stride=3.04180518617021 step=1.52090259308511 cycle seconds=0.41666666666667
+PASS Run measured stride
+PASS Run alternating stance and eight moving joints
+PASS Run to Walk
+PASS Walk to Idle
+PASS backwards Run to Idle
+PASS move_back move_left
+PASS move_back move_right
+PASS move_forward move_left
+PASS move_forward move_right
+PASS 180 degree reversal
+PASS wall stops running cycle
+PASS jump/no double jump/land once ["Idle", "JumpStart", "JumpLoop", "Fall", "Land", "Idle"]
+PASS shadow remains on floor while airborne
+PASS moving jump ["Walk", "JumpStart", "JumpLoop", "Fall", "Land", "Walk"]
+PASS moving jump ["Run", "JumpStart", "JumpLoop", "Fall", "Land", "Run"]
+PASS ledge fall
+PASS ledge recovery
+PASS slope adaptation and shadow
+PASS walk uphill
+PASS alternate rig isolated
+PASS both boot meshes found
+PASS runtime skin weights normalized
+PASS restore classic and close lesson
+PASS Left wrist still relaxed
+PASS Right wrist still relaxed
+KIRA_DIAG build=KIRA-11.5 style=classic model=Hero shader=res://shaders/kira_star.gdshader color_vertices=15704 left_eye=true right_eye=true
+PASS both boot meshes found
+PASS runtime skin weights normalized
+PASS spawn
+site (0.0, 11.0) [{ "height": -0.00001440569758, "center": (0.145159, 0.139332, 10.85767) }, { "height": -0.00000580400229, "center": (-0.143063, 0.135857, 10.86152) }]
+PASS academy (0.0, 11.0)
+PASS walk at (0.0, 11.0)
+site (4.0, 16.0) [{ "height": 0.00000000372529, "center": (4.170977, 0.102862, 16.11008) }, { "height": 0.00000125542283, "center": (4.103373, 0.097628, 15.8299) }]
+PASS academy (4.0, 16.0)
+PASS walk at (4.0, 16.0)
+site (3.0, 3.0) [{ "height": -0.00000001490116, "center": (3.146817, 0.208829, 3.140548) }, { "height": -0.00000162422657, "center": (3.133826, 0.205355, 2.852593) }]
+PASS academy (3.0, 3.0)
+PASS walk at (3.0, 3.0)
+site (-5.0, 5.0) [{ "height": -0.00000043213367, "center": (-4.85702, 0.208823, 5.144491) }, { "height": -0.00000251829624, "center": (-4.862173, 0.205359, 4.856285) }]
+PASS academy (-5.0, 5.0)
+PASS walk at (-5.0, 5.0)
+site (-6.5, 13.4) [{ "height": -0.00000004470348, "center": (-6.357574, 0.210323, 13.545) }, { "height": -0.00000187754631, "center": (-6.361609, 0.20686, 13.25677) }]
+PASS academy (-6.5, 13.4)
+PASS walk at (-6.5, 13.4)
+site (0.0, -11.2) [{ "height": 0.00031481683254, "center": (0.142294, 0.115655, -11.05504) }, { "height": 0.00000090897083, "center": (0.138454, 0.114872, -11.34329) }]
+PASS academy (0.0, -11.2)
+PASS walk at (0.0, -11.2)
+PASS path to plaza
+PASS raised plaza takeoff and return: -0.00000211596489
+bridge max gap 0.02516022324562
+PASS bridge traversal and contact
+PASS capsule, velocities and floor parameters every physics tick
+GROUND failures=0
