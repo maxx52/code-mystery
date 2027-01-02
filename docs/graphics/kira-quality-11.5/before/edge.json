@@ -1,0 +1,10 @@
+{
+  "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "errors": [],
+  "build": "KIRA-11.4.1-decor",
+  "fps": 34.90839398571724,
+  "low1": 9.348290598290017,
+  "maxFrameMs": 199.60000000000582,
+  "frames": 612,
+  "over50": 11
+}
