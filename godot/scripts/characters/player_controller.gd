@@ -32,6 +32,13 @@ var active_animation := ""
 var action_animation := ""
 var queued_action_animation := ""
 const Gestures = preload("res://scripts/characters/kira_gestures.gd")
+const Feet = preload("res://scripts/characters/kira_feet.gd")
+var feet: Feet
+var contact_view: Node3D
+var foot_camera := false
+var saved_zoom := 0.0
+var saved_angles := Vector3.ZERO
+var profile_feet := false
 var magic_star: MeshInstance3D
 var gait: AnimationTree
 var _air_time := 0.0
@@ -79,6 +86,7 @@ func _ready() -> void:
 		GodotVueBridge.camera_cancel_requested.connect(release_mouse)
 	if OS.has_feature("web"):
 		_install_web_mouse_bridge()
+		profile_feet = bool(JavaScriptBridge.eval("window.__profileKiraFeet === true",true))
 	if world_hud:
 		_connect_hud()
 	_set_locomotion_animation("Idle", 1.0)
@@ -135,10 +143,13 @@ func _light_classic(model: Node) -> void:
 			part.material_override = fabric
 
 func _bind_character(model: Node) -> void:
+	feet = null
 	anim_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if not anim_player:
 		return
 	if not _using_beta_character():
+		feet = Feet.new(self,model)
+		anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		Gestures.install(anim_player)
 		var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 		if skeleton and skeleton.find_bone("RightHand") >= 0:
@@ -156,7 +167,7 @@ func _bind_character(model: Node) -> void:
 		if node.animation == &"":
 			return
 		if label != "Idle":
-			# One stride per shared second, independent of the source clip length.
+			# Shared normalized stride, advanced in metres by the controller.
 			node.use_custom_timeline = true
 			node.timeline_length = 1.0
 			node.stretch_time_scale = true
@@ -181,10 +192,18 @@ func _advance_gait(speed: float, delta: float) -> void:
 	if not gait.active:
 		anim_player.stop(true)
 		gait.active = true
+		if feet: feet.phase = 0.0
+	if feet and active_animation == "Idle" and speed > 0.18:
+		# Restart both ground cycles together after the independent idle clock.
+		gait.active = false
+		gait.active = true
+		feet.phase = 0.0
 	active_animation = current_motion_state_name
 	gait.set("parameters/blend_position", clampf(speed, 0, run_speed))
-	var rate := lerpf(1.0 / anim_player.get_animation("Walk").length, 1.0 / anim_player.get_animation("Run").length, clampf(inverse_lerp(walk_speed, run_speed, speed), 0, 1))
-	gait.advance(delta * rate)
+	if feet:
+		gait.advance(feet.advance(speed,walk_speed,run_speed,delta))
+	else:
+		gait.advance(delta / anim_player.get_animation(active_animation).length)
 
 func animation_position() -> float:
 	if gait and gait.active:
@@ -214,18 +233,20 @@ func _update_contact_shadow() -> void:
 		plane.material = material
 		contact_shadow.mesh = plane
 		add_child(contact_shadow)
-	contact_shadow.visible = is_on_floor()
-	if contact_shadow.visible:
-		# Paths sit 6 cm above the terrain and plazas 13 cm. Keep the
-		# shadow close to solid decks and raised platforms elsewhere.
-		var lift := 0.027
-		for i in get_slide_collision_count():
-			var hit := get_slide_collision(i)
-			if hit.get_normal().y > 0.7 and hit.get_collider().name == "Meadow Heightmap Collision":
-				lift = 0.15
-				break
-		contact_shadow.position = Vector3.UP * lift
-		contact_shadow.basis = Basis(Quaternion(Vector3.UP, get_floor_normal()))
+	var ground := {}
+	if feet:
+		ground = feet.ground
+	else:
+		var query := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.34,global_position-Vector3.UP*6,1|Feet.SURFACE,[get_rid()])
+		ground = get_world_3d().direct_space_state.intersect_ray(query)
+	contact_shadow.visible = not ground.is_empty()
+	if ground:
+		var normal: Vector3 = ground.normal
+		if normal.y < 0: normal = -normal
+		var fade := smoothstep(0,2.4,global_position.y-ground.position.y)
+		contact_shadow.global_position = ground.position + normal*0.008
+		contact_shadow.global_basis = Basis(Quaternion(Vector3.UP,normal)).scaled(Vector3.ONE*lerpf(0.83,0.54,fade))
+		contact_shadow.mesh.material.albedo_color.a = lerpf(1.0,0.18,fade)
 
 func set_beta_character(use_beta: bool, persist := true) -> void:
 	if motion_pose == null:
@@ -247,7 +268,6 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 	if not use_beta:
 		_light_classic(replacement)
 	MaterialHarmonizer.harmonize_tree(replacement)
-	_update_contact_shadow()
 	gait = null
 	magic_star = null
 	action_animation = ""
@@ -261,11 +281,37 @@ func set_beta_character(use_beta: bool, persist := true) -> void:
 	GodotVueBridge.report_character_style(use_beta)
 
 func _process(delta: float) -> void:
+	if foot_camera:
+		camera_pivot.global_position = global_position + Vector3.UP*0.50
+		return
 	var target := global_position + Vector3(0, 1.52, 0)
 	var blend := 1.0 - exp(-camera_follow_smoothing * delta)
 	camera_pivot.global_position = camera_pivot.global_position.lerp(target, blend)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and not _modal_open:
+		match event.physical_keycode:
+			KEY_G:
+				if contact_view:
+					contact_view.queue_free()
+					contact_view = null
+				else:
+					contact_view = preload("res://scripts/characters/kira_contact_view.gd").new()
+					add_child(contact_view)
+			KEY_F:
+				foot_camera = not foot_camera
+				if foot_camera:
+					saved_zoom = spring_arm.spring_length
+					saved_angles = camera_pivot.rotation
+					camera_pivot.rotation = Vector3(-0.09,0,0)
+					spring_arm.spring_length = 1.94
+				else:
+					camera_pivot.rotation = saved_angles
+					spring_arm.spring_length = saved_zoom
+				GodotVueBridge.report_camera_state(camera_pivot.rotation.y,camera_pivot.rotation.x,spring_arm.spring_length)
+			KEY_T:
+				if profile_feet:
+					Engine.time_scale = 0.14 if Engine.time_scale == 1.0 else 1.0
 	# In Web exports the DOM bridge owns world drag and wheel camera input.
 	# Godot's GUI still receives mouse events first so HUD buttons remain clickable.
 	if OS.has_feature("web") and (event is InputEventMouseButton or event is InputEventMouseMotion):
@@ -475,13 +521,30 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, walk_speed * 5.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, walk_speed * 5.0 * delta)
 	move_and_slide()
-	_update_contact_shadow()
 	var actual := get_real_velocity()
 	var speed := Vector2(actual.x, actual.z).length()
 	if not is_on_floor() or input.length_squared() > 0.0:
 		_cancel_idle()
 	_update_motion_state(grounded_before_move, speed, delta)
 	_update_idle_animations(delta, speed > 0.18)
+	# Manual mixers run first; there is exactly one final leg writer per tick.
+	if feet:
+		if not gait.active:
+			anim_player.advance(delta)
+			if is_on_floor():
+				feet.advance(speed,walk_speed,run_speed,delta)
+		var landing := 0.0
+		if current_motion_state == MotionState.LAND and state_anim_player.is_playing():
+			landing = sin(PI*state_anim_player.current_animation_position/state_anim_player.current_animation_length)
+		feet.solve(self,delta,_air_time,landing)
+	_update_contact_shadow()
+	if contact_view:
+		contact_view.update_view(self,feet,active_animation)
+	if profile_feet and feet:
+		GodotVueBridge.post_message({"type":"foot_sample","phase":feet.phase,"clip":active_animation,
+			"ik":feet.elapsed_us,"skeleton":feet.skeleton_us,"rays":feet.queries,
+			"left":feet.contacts[0].gap,"right":feet.contacts[1].gap,
+			"x":global_position.x,"z":global_position.z,"y":global_position.y,"vy":velocity.y})
 	_update_star()
 
 func _configure_imported_animation_loops() -> void:
@@ -500,36 +563,14 @@ func _create_motion_state_animations() -> void:
 	state_anim_player.callback_mode_process = AnimationPlayer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 	add_child(state_anim_player)
 	var library := AnimationLibrary.new()
-	library.add_animation("Jump", _make_pose_animation(0.34, [
-		[0.0, Vector3(0, 0.02, 0), Vector3(1, 1, 1)],
-		[0.13, Vector3(0, 0.16, 0), Vector3(1.02, 1.04, 1.02)],
-		[0.34, Vector3(0, 0.02, 0), Vector3(1, 1, 1)]
-	]))
-	library.add_animation("Fall", _make_pose_animation(0.62, [
-		[0.0, Vector3(0, 0.03, 0), Vector3(1, 1, 1)],
-		[0.31, Vector3(0, 0.09, 0), Vector3(1.015, 0.99, 1.015)],
-		[0.62, Vector3(0, 0.03, 0), Vector3(1, 1, 1)]
-	], true))
-	library.add_animation("Land", _make_pose_animation(0.28, [
-		[0.0, Vector3(0, 0.02, 0), Vector3(1, 1, 1)],
-		[0.07, Vector3(0, -0.035, 0), Vector3(1.04, 0.90, 1.04)],
-		[0.28, Vector3(0, 0.02, 0), Vector3(1, 1, 1)]
-	]))
+	# State clocks only. The capsule supplies the entire ballistic trajectory.
+	for label in ["Jump","Fall","Land"]:
+		var clock := Animation.new()
+		clock.length = {"Jump":0.34,"Fall":0.62,"Land":0.28}[label]
+		if label == "Fall": clock.loop_mode = Animation.LOOP_LINEAR
+		library.add_animation(label,clock)
 	state_anim_player.add_animation_library("", library)
 	state_anim_player.animation_finished.connect(_on_motion_pose_finished)
-
-func _make_pose_animation(duration: float, keys: Array, loops := false) -> Animation:
-	var animation := Animation.new()
-	animation.length = duration
-	animation.loop_mode = Animation.LOOP_LINEAR if loops else Animation.LOOP_NONE
-	var position_track := animation.add_track(Animation.TYPE_VALUE)
-	animation.track_set_path(position_track, NodePath("VisualRoot/MotionPose:position"))
-	var scale_track := animation.add_track(Animation.TYPE_VALUE)
-	animation.track_set_path(scale_track, NodePath("VisualRoot/MotionPose:scale"))
-	for key in keys:
-		animation.track_insert_key(position_track, float(key[0]), key[1])
-		animation.track_insert_key(scale_track, float(key[0]), key[2])
-	return animation
 
 func _update_motion_state(grounded_before_move: bool, speed: float, delta: float) -> void:
 	if not is_on_floor():

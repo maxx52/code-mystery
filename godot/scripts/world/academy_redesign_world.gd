@@ -622,7 +622,9 @@ func _build_academy() -> void:
 		_add_stained_glass(Vector3(x, 1.01, front_z + 0.04), 1.01, Color("7fb6c0"))
 		_add_stained_glass(Vector3(x, 4.03, front_z + 0.04), 1.01, Color("f0b98a"))
 	_fit_arch("Door_8_Round", Vector3(0.0, -0.02, front_z - 0.02), 0.0, Vector3(1.18, 1.10, 1.0), Color("8c6241"))
-	_fit_arch("Stairs_Exterior_Straight", Vector3(0, -0.29, -10.62), 0.0, Vector3(1.32, 0.40, 1.30), Color("e0c9a2"))
+	var stairs := _fit_arch("Stairs_Exterior_Straight", Vector3(0, -0.29, -10.62), 0.0, Vector3(1.32, 0.40, 1.30), Color("e0c9a2"))
+	for flight in stairs.find_children("*","MeshInstance3D",true,false):
+		AcademyPlayer.Feet.register_surface(flight)
 	_build_castle_towers()
 	_build_buttresses()
 	_build_parapet_battlements()
@@ -1144,6 +1146,7 @@ func _build_paved_plaza(center: Vector3, radius: float, surface_name := "Academy
 	plaza.material_override = material
 	plaza.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plaza, true)
+	AcademyPlayer.Feet.register_surface(plaza)
 	# The terrain provides the single continuous collision surface at plaza seams.
 
 func _build_path_ribbon(points: Array, width: float, add_collision := true) -> void:
@@ -1208,6 +1211,7 @@ func _build_path_ribbon(points: Array, width: float, add_collision := true) -> v
 	ribbon.material_override = material
 	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ribbon)
+	AcademyPlayer.Feet.register_surface(ribbon)
 	if add_collision:
 		_add_walkable_surface_collision(ribbon.mesh, "Academy Route Paving Collision")
 
@@ -1726,6 +1730,7 @@ func _build_star_bridge(center: Vector3) -> void:
 	deck.material_override = paving
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(deck)
+	AcademyPlayer.Feet.register_surface(deck)
 	_build_bridge_stonework(center, x_min, x_max, deck_half_width)
 	var bridge_collision := StaticBody3D.new()
 	bridge_collision.name = "Starbridge Continuous Walkable Collision"

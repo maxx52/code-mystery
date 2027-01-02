@@ -17,7 +17,6 @@ shape = SubResource("Capsule")
 [node name="VisualRoot" type="Node3D" parent="."]
 
 [node name="Hero" parent="VisualRoot" instance=ExtResource("2")]
-position = Vector3(0, 0.02, 0)
 
 [node name="CameraPivot" type="Node3D" parent="."]
 position = Vector3(0, 1.52, 0)
