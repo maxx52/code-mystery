@@ -5,6 +5,14 @@ static func install(player: AnimationPlayer) -> void:
 	var library := player.get_animation_library("")
 	if not library or not library.has_animation("Idle"):
 		return
+	# Imported clips are shared across instances. Never bake another shoulder
+	# offset into a previously generated Idle after a costume switch.
+	var local := AnimationLibrary.new()
+	for label in library.get_animation_list():
+		local.add_animation(label, library.get_animation(label).duplicate(true))
+	player.remove_animation_library("")
+	player.add_animation_library("", local)
+	library = local
 	_restore_cycles(library)
 	var poses := {
 		"IdleLookAround": {"Head": Vector3(-5, 32, 3), "Hips": Vector3(0, 5, 0)},
@@ -65,12 +73,12 @@ static func _restore_cycles(library: AnimationLibrary) -> void:
 				var pose := Vector3.ZERO
 				if bone.ends_with("Arm"):
 					# Hands down by the sides (relaxed), never spread in an A-pose.
-					pose.z = side * -30.0
+					pose.z = -side * (35.0 + (0.7 * sin(phase) if label == "Idle" else 0.0))
 					pose.x = -5.0 if label == "Idle" else -swing * (32.0 if running else 20.0)
 					pose.y = 0.0
 				elif bone.ends_with("Forearm"):
 					pose.z = side * 0.5
-					pose.x = -28.0 if label == "Idle" else -(48.0 if running else 23.0) - 7.0 * swing
+					pose.x = -32.0 if label == "Idle" else -(48.0 if running else 23.0) - 7.0 * swing
 				elif label == "Idle":
 					if bone == "Head": pose.x = 1.6 * sin(phase)
 					if bone == "Hips": pose.z = 0.8 * sin(phase)
@@ -89,6 +97,7 @@ static func _restore_cycles(library: AnimationLibrary) -> void:
 				continue
 			while clip.track_get_key_count(i):
 				clip.track_remove_key(i, 0)
+			clip.track_set_interpolation_type(i, Animation.INTERPOLATION_LINEAR)
 			for k in angles.size():
 				clip.rotation_track_insert_key(i, clip.length * k / 32.0, rest * Quaternion.from_euler(angles[k] * (PI / 180.0)))
 

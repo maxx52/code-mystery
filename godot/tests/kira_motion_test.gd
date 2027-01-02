@@ -70,6 +70,24 @@ func check_classic_pose() -> void:
 			harmonized_eyes[int(point.r > 0.5)] = true
 	check(harmonized_part.material_override is ShaderMaterial, "custom Kira shader remains assigned after harmonizing")
 	check(harmonized_eyes.all(func(value): return value), "Kira portrait vertex COLOR survives world harmonizing")
+	# Verify actual skinned vertices, not only the two wrist pivots.
+	var skin_matrices: Array[Transform3D] = []
+	for b in part.skin.get_bind_count():
+		var bone := skeleton.find_bone(part.skin.get_bind_name(b))
+		skin_matrices.append(skeleton.get_bone_global_pose(bone) * part.skin.get_bind_pose(b))
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	for side in [-1, 1]:
+		var center := Vector3.ZERO
+		var count := 0
+		for i in vertices.size():
+			if vertices[i].x * side < 0.84 or vertices[i].y < 0.95:
+				continue
+			for k in range(i * 4, i * 4 + 4):
+				center += (skin_matrices[joints[k]] * vertices[i]) * weights[k]
+			count += 1
+		center /= maxf(count, 1)
+		print("SKIN hand ", side, " ", center, " vertices ", count)
+		check(count > 30 and absf(center.x) > 0.42 and absf(center.x) < 0.61 and center.y < 0.99, "relaxed hand surface " + str(side))
 
 func _ready() -> void:
 	platform(0, 0, 240)
@@ -154,6 +172,7 @@ func _ready() -> void:
 	p.set_beta_character(false, false)
 	await frames(10)
 	check(p.gait.active and is_instance_valid(p.magic_star) and not p.magic_star.visible, "classic")
+	check_classic_pose()
 	var directions := [["move_forward"], ["move_left"], ["move_back"], ["move_right"], ["move_forward", "move_left"], ["move_forward", "move_right"], ["move_back", "move_left"], ["move_back", "move_right"]]
 	for actions: Array in directions:
 		var before_position := p.global_position
