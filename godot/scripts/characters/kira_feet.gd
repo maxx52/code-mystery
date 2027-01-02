@@ -106,7 +106,7 @@ func _prepare_shoes(part: MeshInstance3D) -> void:
 		if not shoe.has(v):
 			for j in range(4*i,4*i+4):
 				var name := str(part.skin.get_bind_name(bones[j]))
-				if name.ends_with("Boot") or name.ends_with("Toe") or name.ends_with("Shin"):
+				if name.ends_with("Boot") or name.ends_with("Toe") or name.ends_with("Shin") or name.ends_with("Thigh"):
 					bones[j] = binds.Skirt
 			continue
 		var side := int(v.x > 0)
@@ -156,8 +156,11 @@ func solve(body: CharacterBody3D, delta: float, air_time: float, landing: float)
 	var grounded := body.is_on_floor()
 	var blend := 1.0-exp(-35.0*delta)
 	ground = floor_at(body.global_position,6)
-	var height: float = ground.position.y-body.global_position.y if grounded and ground else 0.0
-	pelvis = move_toward(pelvis,clampf(height,-0.13,0.20),delta*1.6)
+	# Carry the launch surface's visual datum along the ballistic arc.
+	# Never chase the ray downwards over a ledge or on the way up.
+	if grounded and ground:
+		var height: float = ground.position.y-body.global_position.y
+		pelvis = move_toward(pelvis,clampf(height,-0.13,0.20),delta*1.6)
 	var cycle := phase*TAU
 	var hip: Vector3 = rest.Hips.origin
 	hip.y += pelvis
@@ -200,7 +203,8 @@ func _leg(i: int, body: CharacterBody3D, air_time: float, blend: float, grounded
 		height = clampf(hit.position.y-probe.y,-0.16,0.25)
 		normal = sk.global_basis.inverse()*hit.normal
 	normals[i] = normals[i].lerp(normal,blend).normalized()
-	offsets[i] = move_toward(offsets[i],height,3.9*delta)
+	if grounded:
+		offsets[i] = move_toward(offsets[i],height,3.9*delta)
 	var slope: Vector3 = normals[i] if grounded else Vector3.UP
 	var basis := Basis(Quaternion(Vector3.UP,slope))*Basis(Vector3.RIGHT,pitch)
 	var toe_basis := basis*Basis(Vector3.RIGHT,flex)
@@ -214,9 +218,7 @@ func _leg(i: int, body: CharacterBody3D, air_time: float, blend: float, grounded
 		if slope.dot(pos) < low:
 			low = slope.dot(pos)
 			point = pos
-	target.y = lift-low/slope.y
-	if grounded:
-		target.y += offsets[i]+slope.z*0.08/slope.y
+	target.y = lift-low/slope.y + (offsets[i]+slope.z*0.08/slope.y if grounded else pelvis)
 	# Limit reach on slopes and at full extension. Preserve vertical contact.
 	var thigh := side+"Thigh"
 	var start := sk.get_bone_global_pose(ids.Hips)*sk.get_bone_rest(ids[thigh]).origin

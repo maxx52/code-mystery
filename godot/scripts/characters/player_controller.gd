@@ -172,7 +172,7 @@ func _bind_character(model: Node) -> void:
 			node.timeline_length = 1.0
 			node.stretch_time_scale = true
 			node.loop_mode = Animation.LOOP_LINEAR
-		space.add_blend_point(node, float({"Idle":0.0, "Walk":walk_speed, "Run":run_speed}[label]), int({"Idle":0, "Walk":1, "Run":2}[label]))
+		space.add_blend_point(node, float({"Idle":0.0, "Walk":walk_speed, "Run":run_speed}[label]), -1, label)
 	gait = AnimationTree.new()
 	model.add_child(gait)
 	gait.active = false
@@ -207,8 +207,7 @@ func _advance_gait(speed: float, delta: float) -> void:
 
 func animation_position() -> float:
 	if gait and gait.active:
-		var index := 2 if active_animation == "Run" else (1 if active_animation == "Walk" else 0)
-		return float(gait.get("parameters/%d/current_position" % index))
+		return float(gait.get("parameters/%s/current_position" % active_animation))
 	return anim_player.current_animation_position if anim_player and anim_player.is_playing() else 0.0
 
 func _update_contact_shadow() -> void:

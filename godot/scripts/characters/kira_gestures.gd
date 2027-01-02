@@ -18,7 +18,7 @@ static func install(player: AnimationPlayer) -> void:
 		"IdleLookAround": {"Head": Vector3(-5, 32, 3), "Hips": Vector3(0, 5, 0)},
 		"IdleAdjustHair": {"Head": Vector3(4, -7, -8), "RightArm": Vector3(-48, 0, 49), "RightForearm": Vector3(-85, 12, 32), "RightHand": Vector3(10, -5, -12)},
 		"IdleMagic": {"Head": Vector3(13, 14, 0), "RightArm": Vector3(-30, 0, 26), "RightForearm": Vector3(-45, -8, 0), "RightHand": Vector3(12, 0, 0)},
-		"Fall": {"LeftArm": Vector3(10, 0, -55), "RightArm": Vector3(10, 0, 55), "Head": Vector3(12, 0, 0)}
+		"Fall": {"LeftArm": Vector3(-21, 0, -13), "RightArm": Vector3(15, 0, 11), "Head": Vector3(12, 0, 0)}
 	}
 	for name in poses:
 		if library.has_animation(name):
@@ -47,7 +47,7 @@ static func install(player: AnimationPlayer) -> void:
 
 # The current export has constant rotation tracks. Leave authored motion intact.
 static func _restore_cycles(library: AnimationLibrary) -> void:
-	for label in ["Idle", "Walk", "Run"]:
+	for label in ["Idle", "Walk", "Run", "JumpStart", "JumpLoop", "Land"]:
 		if not library.has_animation(label):
 			continue
 		var clip := library.get_animation(label)
@@ -70,7 +70,16 @@ static func _restore_cycles(library: AnimationLibrary) -> void:
 				var phase := TAU * k / 32.0
 				var swing := side * cos(phase)
 				var pose := Vector3.ZERO
-				if bone.ends_with("Arm"):
+				if label in ["JumpStart","JumpLoop","Land"]:
+					# Only fill constant arm tracks in the imported ballistic clips.
+					if bone.ends_with("Arm"):
+						pose.z = -side * (27.0 if label == "Land" else 24.0)
+						pose.x = -12.0 if label == "Land" else side * 22.0
+					elif bone.ends_with("Forearm"):
+						pose.x = -38.0
+					else:
+						break
+				elif bone.ends_with("Arm"):
 					# Hands down by the sides (relaxed), never spread in an A-pose.
 					pose.z = -side * (35.0 + (0.7 * sin(phase) if label == "Idle" else 0.0))
 					pose.x = -5.0 if label == "Idle" else -swing * (32.0 if running else 20.0)
@@ -85,6 +94,8 @@ static func _restore_cycles(library: AnimationLibrary) -> void:
 					pose = Vector3(-7.0 if running else -2.0, 5.0 * swing, 2.8 * sin(phase))
 				elif bone == "Skirt":
 					pose.x = 4.0 * sin(2.0 * phase)
+				elif bone == "Spine":
+					pose.y = -4.0 * cos(phase)
 				else:
 					break
 				angles.append(pose)
