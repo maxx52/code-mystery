@@ -64,8 +64,10 @@ static func _restore_cycles(library: AnimationLibrary) -> void:
 				var lift := maxf(0.0, side * sin(phase))
 				var pose := Vector3.ZERO
 				if bone.ends_with("Arm"):
-					pose.z = -side * (33.0 + (sin(phase) if label == "Idle" else 0.0))
+					# Hands down by the sides (relaxed), never spread in an A-pose.
+					pose.z = side * -30.0
 					pose.x = -5.0 if label == "Idle" else -swing * (32.0 if running else 20.0)
+					pose.y = 0.0
 				elif bone.ends_with("Forearm"):
 					pose.z = side * 0.5
 					pose.x = -28.0 if label == "Idle" else -(48.0 if running else 23.0) - 7.0 * swing

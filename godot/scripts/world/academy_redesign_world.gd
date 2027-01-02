@@ -65,6 +65,12 @@ var _unlock_state: Dictionary = {}
 var _reveal_scales: Dictionary = {}
 var _reveal_tween: Tween
 var _reveal_particles: CPUParticles3D
+# Staged loading: hide meshes initially, reveal progressively to avoid 61s first-frame GPU stall
+var _staged_loading := false
+var _staged_meshes: Array[MeshInstance3D] = []
+var _staged_mesh_idx := 0
+var _staged_batch_size := 8
+var _staged_draw_marked := false
 
 func _cached_material(key: String, make: Callable) -> Material:
 	if not _material_cache.has(key):
@@ -136,9 +142,14 @@ func _ready() -> void:
 	MaterialHarmonizer.harmonize_tree(self)
 	if OS.is_debug_build():
 		_report_kira_build_diagnostics()
+	# Staged loading: hide all meshes, reveal progressively to avoid 61s first-frame GPU stall
+	if OS.has_feature("web"):
+		_collect_and_hide_meshes(self)
+		_staged_loading = true
+		set_process(true)
 	_startup_mark("bridge")
 	if OS.has_feature("web"):
-		RenderingServer.frame_post_draw.connect(_startup_mark.bind("draw"), CONNECT_ONE_SHOT)
+		RenderingServer.frame_post_draw.connect(_on_staged_first_draw, CONNECT_ONE_SHOT)
 	if "--day" not in OS.get_cmdline_user_args():
 		hud.find_child("Evening", true, false).button_pressed = true
 	for argument in OS.get_cmdline_user_args():
@@ -287,6 +298,32 @@ func _report_kira_build_diagnostics() -> void:
 	if mesh.material_override is ShaderMaterial:
 		shader_name = str((mesh.material_override as ShaderMaterial).shader.resource_path)
 	print("KIRA_DIAG build=%s style=%s model=%s shader=%s color_vertices=%d left_eye=%s right_eye=%s" % [KIRA_BUILD_ID, "beta" if player._using_beta_character() else "classic", model.name, shader_name, colors.size(), left_eye, right_eye])
+
+# --- Staged loading helpers ---
+
+func _collect_and_hide_meshes(root: Node) -> void:
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+		if node is MeshInstance3D:
+			# Keep player and pixel character models visible from the start
+			var skip := false
+			var ancestor = node.get_parent()
+			while ancestor:
+				if ancestor == player or ancestor == pixel:
+					skip = true
+					break
+				ancestor = ancestor.get_parent()
+			if not skip:
+				node.hidden = true
+				_staged_meshes.append(node)
+	print("STAGED_LOAD: %d meshes hidden for progressive reveal" % _staged_meshes.size())
+
+func _on_staged_first_draw() -> void:
+	_startup_mark("draw")
+	_staged_draw_marked = true
 
 func _set_evening(enabled: bool) -> void:
 	evening_mode = enabled
@@ -2960,6 +2997,21 @@ func _build_sky_magic() -> void:
 	add_child(mist)
 
 func _process(delta: float) -> void:
+	# Staged loading: progressive mesh reveal to avoid 61s first-frame GPU stall
+	if _staged_loading:
+		if not _staged_draw_marked:
+			return
+		var shown := 0
+		while _staged_mesh_idx < _staged_meshes.size() and shown < _staged_batch_size:
+			var mesh := _staged_meshes[_staged_mesh_idx]
+			if is_instance_valid(mesh):
+				mesh.hidden = false
+			_staged_mesh_idx += 1
+			shown += 1
+		if _staged_mesh_idx >= _staged_meshes.size():
+			_staged_loading = false
+			set_process(false)
+			print("STAGED_LOAD: all meshes revealed")
 	_frame_time_window.append(delta * 1000.0)
 	var time := Time.get_ticks_msec() * 0.001
 	if lesson_artifacts["magic-library"].visible:
