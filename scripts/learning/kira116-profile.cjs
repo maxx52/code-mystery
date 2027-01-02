@@ -50,9 +50,14 @@ async function run() {
       window.segments = {}
       window.perf = []
       window.feet = null
+      window.slowFrames = []
       let last = null
       const loop = t => {
-        if (last !== null) (window.segments[window.segName] ||= []).push(t - last)
+        if (last !== null) {
+          const dt = t - last
+          if (dt > 100) window.slowFrames.push({seg: window.segName, ms: dt})
+          ;(window.segments[window.segName] ||= []).push(dt)
+        }
         last = t
         requestAnimationFrame(loop)
       }
@@ -118,13 +123,17 @@ async function run() {
     })
     await seg('walk-academy', 11000 * u, () => keys(['a'], 11000 * u))
 
-    const data = await page.evaluate(() => ({segments: window.segments, perf: window.perf, foot: window.foot}))
+    const data = await page.evaluate(() => ({segments: window.segments, perf: window.perf, foot: window.foot, slowFrames: window.slowFrames}))
     const all = Object.entries(data.segments).filter(([n]) => n !== 'boot').flatMap(([, t]) => t)
     const perf = data.perf
+    const warmFrames = 90
+    const warmed = Object.entries(data.segments).filter(([n]) => n !== 'boot').flatMap(([, t]) => t.slice(warmFrames))
     const result = {
       label, flags, seconds, viewport, renderer, errors,
       build: perf.length ? undefined : undefined,
       total: stats(all),
+      totalWarm: stats(warmed),
+      slowFrames: data.slowFrames || [],
       segments: Object.fromEntries(Object.entries(data.segments).map(([n, t]) => [n, stats(t)])),
       raw: data.segments,
       perfSamples: perf.length,
