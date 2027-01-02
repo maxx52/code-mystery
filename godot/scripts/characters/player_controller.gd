@@ -30,6 +30,7 @@ var state_anim_player: AnimationPlayer
 var motion_pose: Node3D
 var active_animation := ""
 var action_animation := ""
+var _animation_names := {}
 var queued_action_animation := ""
 const Gestures = preload("res://scripts/characters/kira_gestures.gd")
 const Feet = preload("res://scripts/characters/kira_feet.gd")
@@ -39,6 +40,9 @@ var foot_camera := false
 var saved_zoom := 0.0
 var saved_angles := Vector3.ZERO
 var profile_feet := false
+var no_feet := false
+var no_solver := false
+var no_shadow := false
 var magic_star: MeshInstance3D
 var gait: AnimationTree
 var _air_time := 0.0
@@ -87,6 +91,9 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		_install_web_mouse_bridge()
 		profile_feet = bool(JavaScriptBridge.eval("window.__profileKiraFeet === true",true))
+		no_feet = bool(JavaScriptBridge.eval("window.__kira116?.noFeet === true",true))
+		no_solver = bool(JavaScriptBridge.eval("window.__kira116?.noSolver === true",true))
+		no_shadow = bool(JavaScriptBridge.eval("window.__kira116?.noShadow === true",true))
 	if world_hud:
 		_connect_hud()
 	_set_locomotion_animation("Idle", 1.0)
@@ -144,10 +151,11 @@ func _light_classic(model: Node) -> void:
 
 func _bind_character(model: Node) -> void:
 	feet = null
+	_animation_names = {}
 	anim_player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if not anim_player:
 		return
-	if not _using_beta_character():
+	if not _using_beta_character() and not no_feet:
 		feet = Feet.new(self,model)
 		anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		Gestures.install(anim_player)
@@ -232,6 +240,9 @@ func _update_contact_shadow() -> void:
 		plane.material = material
 		contact_shadow.mesh = plane
 		add_child(contact_shadow)
+	if no_shadow:
+		contact_shadow.visible = false
+		return
 	var ground := {}
 	if feet:
 		ground = feet.ground
@@ -527,7 +538,7 @@ func _physics_process(delta: float) -> void:
 	_update_motion_state(grounded_before_move, speed, delta)
 	_update_idle_animations(delta, speed > 0.18)
 	# Manual mixers run first; there is exactly one final leg writer per tick.
-	if feet:
+	if feet and not no_solver:
 		if not gait.active:
 			anim_player.advance(delta)
 			if is_on_floor():
@@ -662,9 +673,14 @@ func _on_character_animation_finished(animation_name: StringName) -> void:
 func _find_animation_name(needle: String) -> String:
 	if anim_player == null:
 		return ""
+	var key := needle.to_lower()
+	if _animation_names.has(key):
+		return _animation_names[key]
 	for animation_name in anim_player.get_animation_list():
-		if animation_name.to_lower() == needle.to_lower():
+		if animation_name.to_lower() == key:
+			_animation_names[key] = animation_name
 			return animation_name
+	_animation_names[key] = ""
 	return ""
 
 func _on_motion_pose_finished(animation_name: StringName) -> void:
